@@ -12,3 +12,7 @@ artifacts/
 .local/
 .local-*/
 design/reference-images/
+.omc/
+data/
+*.db
+*.db-*

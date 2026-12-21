@@ -1,0 +1,139 @@
+import { Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, RGBAFormat, Vector2, Vector3, Vector4 } from 'three';
+import { fbm, noise3 } from './noise.ts';
+
+export const MAX_LAMPS = 14;
+
+/** Uniform objects shared by every material, so the whole world changes light together. */
+export const U = {
+  uTime: { value: 0 },
+  uSunDir: { value: new Vector3(0.5, 0.4, 0.3).normalize() },
+  uSunCol: { value: new Color(1, 0.8, 0.6) },
+  uSkyTop: { value: new Color(0.2, 0.4, 0.8) },
+  uSkyMid: { value: new Color(0.6, 0.7, 0.8) },
+  uSkyLow: { value: new Color(1, 0.8, 0.6) },
+  uFogCol: { value: new Color(0.6, 0.7, 0.75) },
+  uGlowCol: { value: new Color(1, 0.75, 0.45) },
+  /** density, mist height, mist falloff, mist amount */
+  uFog: { value: new Vector4(0.006, 0, 0.12, 0.35) },
+  uRimCol: { value: new Color(0.5, 0.6, 0.8) },
+  uNight: { value: 0 },
+  uLampPower: { value: 1 },
+  /** Sweeps 0 to 1 to light the town in order. A lamp is on once this passes its phase. */
+  uIgnite: { value: 1 },
+  uLamp: { value: Array.from({ length: MAX_LAMPS }, () => new Vector4(0, -999, 0, 1)) },
+  uLampCol: { value: Array.from({ length: MAX_LAMPS }, () => new Vector3()) },
+  /** direction x, direction z, strength, gust phase */
+  uWind: { value: new Vector4(0.8, 0.6, 0.5, 0) },
+  uPlayer: { value: new Vector3(0, -999, 0) },
+  uDetail: { value: null as DataTexture | null },
+  /** Slopes of the detail texture: RG for soft noise, BA for brush strokes. */
+  uDetailN: { value: null as DataTexture | null },
+  uRes: { value: new Vector2(1, 1) },
+};
+
+/** One tiling texture carries all surface detail: R soft noise, G brush strokes, B cells, A fine grain. */
+export function makeDetailTextures(size = 256): void {
+  const data = new Uint8Array(size * size * 4);
+  const cells: [number, number][] = [];
+  const grid = 10;
+  for (let j = 0; j < grid; j++) for (let i = 0; i < grid; i++) cells.push([(i + noise3(i, j, 91)) / grid, (j + noise3(i, j, 47)) / grid]);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = x / size, v = y / size, o = (y * size + x) * 4;
+      const soft = fbm(u * 6, v * 6, 3, 5, 6);
+      const strokes = 0.62 * noise3(u * 5, v * 48, 7, 0) + 0.38 * noise3(u * 11, v * 96, 21, 0);
+      const wrapped = 0.62 * noise3(u * 5 - 5, v * 48, 7, 0) + 0.38 * noise3(u * 11 - 11, v * 96, 21, 0);
+      const seam = Math.max(0, (u - 0.85) / 0.15);
+      let near = 9, second = 9;
+      const gx = Math.floor(u * grid), gy = Math.floor(v * grid);
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        const ci = gx + di, cj = gy + dj;
+        const c = cells[((cj + grid) % grid) * grid + ((ci + grid) % grid)]!;
+        const px = c[0] + Math.floor(ci / grid) - u, py = c[1] + Math.floor(cj / grid) - v;
+        const d = Math.hypot(px, py) * grid;
+        if (d < near) { second = near; near = d; } else if (d < second) second = d;
+      }
+      const grain = fbm(u * 40, v * 40, 11, 2, 40);
+      data[o] = soft * 255;
+      data[o + 1] = (strokes * (1 - seam) + wrapped * seam) * 255;
+      data[o + 2] = Math.min(1, second - near) * 255;
+      data[o + 3] = grain * 255;
+    }
+  }
+  const slopes = new Uint8Array(size * size * 4);
+  const at = (x: number, y: number, ch: number) => data[(((y + size) % size) * size + ((x + size) % size)) * 4 + ch]!;
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const o = (y * size + x) * 4;
+    for (const [ch, k, gain] of [[0, 0, 5], [1, 2, 2.2]] as const) {
+      slopes[o + k] = 127.5 + Math.max(-127, Math.min(127, (at(x + 1, y, ch) - at(x - 1, y, ch)) * gain));
+      slopes[o + k + 1] = 127.5 + Math.max(-127, Math.min(127, (at(x, y + 1, ch) - at(x, y - 1, ch)) * gain));
+    }
+  }
+  const tex = (d: Uint8Array<ArrayBuffer>) => {
+    const t = new DataTexture(d, size, size, RGBAFormat);
+    t.wrapS = t.wrapT = RepeatWrapping;
+    t.magFilter = LinearFilter;
+    t.minFilter = LinearMipmapLinearFilter;
+    t.generateMipmaps = true;
+    t.anisotropy = 8;
+    t.needsUpdate = true;
+    return t;
+  };
+  U.uDetail.value = tex(data);
+  U.uDetailN.value = tex(slopes);
+}
+
+/** GLSL shared by every shader in the world: air, lamps and the painted light ramp. */
+export const GLSL_WORLD = /* glsl */ `
+uniform float uTime, uNight, uLampPower, uIgnite;
+uniform vec3 uSunDir, uSunCol, uSkyTop, uSkyMid, uSkyLow, uFogCol, uGlowCol, uRimCol, uPlayer;
+uniform vec4 uFog, uWind;
+uniform vec4 uLamp[LAMPS];
+uniform vec3 uLampCol[LAMPS];
+uniform sampler2D uDetail, uDetailN;
+
+vec3 skyColor(vec3 d) {
+  float h = clamp(d.y, -0.08, 1.0);
+  vec3 c = mix(uSkyLow, uSkyMid, smoothstep(-0.04, 0.24, h));
+  c = mix(c, uSkyTop, smoothstep(0.14, 0.78, h));
+  float s = max(dot(d, uSunDir), 0.0);
+  c += uGlowCol * (0.42 * pow(s, 5.0) + 0.5 * pow(s, 42.0)) * (1.0 - 0.6 * uNight);
+  return c;
+}
+vec3 air(vec3 col, vec3 wpos, vec3 cam) {
+  vec3 v = wpos - cam;
+  float dist = length(v);
+  vec3 dir = v / max(dist, 0.001);
+  float far = 1.0 - exp(-pow(dist * uFog.x, 1.35));
+  // Mist pools low and thickens over distance, like breath over water.
+  float low = exp(-max(wpos.y - uFog.y, 0.0) * uFog.z);
+  float mist = uFog.w * low * (1.0 - exp(-dist * 0.016));
+  float wisps = texture2D(uDetail, wpos.xz * 0.006 + uTime * vec2(0.0016, 0.0009)).r;
+  mist *= 0.45 + 1.1 * wisps;
+  float a = clamp(far + mist * (1.0 - far), 0.0, 1.0);
+  float s = pow(max(dot(dir, uSunDir), 0.0), 6.0);
+  vec3 f = mix(uFogCol, uGlowCol, s * 0.62 * (1.0 - 0.5 * uNight));
+  f = mix(f, skyColor(vec3(dir.x, max(dir.y, 0.02), dir.z)), smoothstep(0.55, 1.0, far));
+  return mix(col, f, a);
+}
+vec3 lampLight(vec3 p, vec3 n) {
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < LAMPS; i++) {
+    vec3 d = uLamp[i].xyz - p;
+    float r = uLamp[i].w;
+    float k = length(d) / r;
+    if (k >= 1.0) continue;
+    float fall = 1.0 - k * k;
+    fall = fall * fall / (1.0 + 7.0 * k * k);
+    float ndl = dot(n, d / max(length(d), 0.001)) * 0.62 + 0.38;
+    sum += uLampCol[i] * fall * max(ndl, 0.0);
+  }
+  return sum * uLampPower;
+}
+float paintRamp(float d) {
+  float w = clamp((d + 0.18) / 1.18, 0.0, 1.0);
+  return mix(w, smoothstep(0.08, 0.62, w), 0.55);
+}
+`;
+
+export const worldUniforms = () => ({ ...U });

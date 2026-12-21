@@ -1,0 +1,85 @@
+// What the game asks of the screen, and what the screen tells the game. The interface is plain DOM over the canvas.
+import type { Coat, IsleCard, News, Wish } from '../../shared/protocol.ts';
+
+export interface Choice { id: string; label: string; quiet?: boolean }
+/** A tag tied to something in the world. One at a time. Walking away is a full answer. */
+export interface Prompt { key: string; text: string; small?: string; choices: Choice[]; /** Screen position of the thing, or null to sit at the lower middle. */ at: { x: number; y: number } | null }
+export interface Tag { id: string; x: number; y: number; /** 0 far to 1 near */ near: number; name: string; kind: 'person' | 'companion' | 'town'; live?: boolean; says?: string; mine?: boolean }
+
+export type ComposeKind = 'thing' | 'hat' | 'isle' | 'wish' | 'tell' | 'chat';
+export interface Compose {
+  kind: ComposeKind;
+  title: string;
+  /** Grey words that finish themselves. The first shows; the rest rotate. Tab or a tap takes the one on show. */
+  ghosts: string[];
+  /** Called while typing, so grey words can follow what is already written. */
+  more?: (typed: string) => string | null;
+  /** Shown after a sketch: what it is, honestly. */
+  note?: string;
+  choices?: Choice[];
+}
+export interface AgentCard { state: 'none' | 'invited' | 'knocking' | 'here' | 'quiet'; name?: string; code?: string; invitation?: string; match?: string; left?: number; hue?: number; meet: boolean; friends: boolean }
+export interface Bead { id: string; label: string; why: string; strength: number }
+export interface Settings { sound: boolean; quietPond: boolean; steady: boolean; tapToHold: boolean; quality: 'low' | 'mid' | 'high'; bigText: boolean }
+export interface MyIsle { exists: boolean; name: string; door: 'me' | 'link' | 'open'; repo: string | null; json: string | null }
+
+export type PanelKind = 'menu' | 'agent' | 'isle' | 'lake' | 'beads' | 'me' | 'settings' | 'news' | 'say' | 'about' | 'wishes';
+export interface PanelData {
+  agent: AgentCard;
+  beads: Bead[];
+  settings: Settings;
+  me: { name: string; coat: Coat; keyLink: string; friendLink: string; friends: boolean };
+  isle: MyIsle;
+  isles: IsleCard[];
+  news: News[];
+  wishes: Wish[];
+  phrases: readonly string[];
+  /** Honest status, for example 'Just you right now' or 'Playing alone. The town is not reachable.' */
+  company: string;
+}
+
+/** Everything the player can do through the screen. */
+export interface UiEvents {
+  press(): void;
+  release(): void;
+  quiet(): void;
+  choose(prompt: string, choice: string): void;
+  ghost(taken: boolean): void;
+  submit(kind: ComposeKind, text: string): void;
+  composeChoice(kind: ComposeKind, choice: string): void;
+  composeClose(kind: ComposeKind): void;
+  open(panel: PanelKind): void;
+  close(): void;
+  phrase(n: number): void;
+  setting<K extends keyof Settings>(key: K, value: Settings[K]): void;
+  dress(coat: Coat, name: string | null): void;
+  agent(what: 'invite' | 'mine' | 'not-mine' | 'home' | 'meet-on' | 'meet-off' | 'paste', text?: string): void;
+  isle(what: 'start' | 'go' | 'door-me' | 'door-link' | 'door-open' | 'save-file' | 'open-file' | 'link' | 'leave', text?: string): void;
+  sail(isle: string): void;
+  bead(id: string, what: 'not-me' | 'forget-all' | 'stop' | 'start'): void;
+  copied(what: 'friend' | 'key' | 'invitation' | 'gap'): void;
+}
+
+export interface Ui {
+  /** The one button. `label` changes with what a press would do; `charge` fills its ring; null hides it. */
+  button(look: { label: string; icon: 'paw' | 'tail' | 'hop' | 'bite' | 'none'; charge?: number; small?: string } | null): void;
+  prompt(p: Prompt | null): void;
+  ghost(text: string | null): void;
+  /** A quiet line at the lower middle that fades by itself. Newer lines replace older ones. */
+  line(text: string, seconds?: number): void;
+  tags(list: Tag[]): void;
+  compose(c: Compose | null): void;
+  panel(kind: PanelKind | null, data?: PanelData): void;
+  /** Refresh whatever is open. */
+  data(data: PanelData): void;
+  /** Water sheeting off the lens, 0 to 1. */
+  lens(wet: number): void;
+  /** Fade to or from black or white, for journeys. */
+  veil(amount: number, tone?: 'dark' | 'mist'): void;
+  /** Left thumb on a touch screen, -1 to 1 each way. */
+  readonly stick: { x: number; y: number };
+  /** True while typing or in a panel, so keys do not move the beaver. */
+  readonly busy: boolean;
+  hud(on: boolean): void;
+}
+export type CreateUi = (root: HTMLElement, on: UiEvents) => Ui;

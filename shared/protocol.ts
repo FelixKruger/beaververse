@@ -1,0 +1,82 @@
+// Everything that crosses the wire between a browser and a room. The same room runs on the server and, alone, in the browser.
+import type { Isle, Placed } from './isle.ts';
+import type { LogShape } from './log.ts';
+import type { Arrival, Ripple, Stump, Wave } from './pond.ts';
+import type { Thing } from './thing.ts';
+
+export const PROTOCOL = 1;
+
+export const MODES = ['stand', 'walk', 'run', 'swim', 'air', 'flail', 'flop', 'ride', 'hold', 'rear', 'slap', 'sit', 'chew', 'carry', 'shove', 'wave', 'shake', 'dizzy'] as const;
+export type Mode = (typeof MODES)[number];
+/** Things you can say to strangers. Friends who came by your link can type. */
+export const PHRASES = ['Hello!', 'Come with me', 'Slap when I land', 'Again!', 'Look at this', 'Nice one', 'Thank you', 'Shall we make something?', 'I have to go. Bye!', 'Ha!'] as const;
+
+export interface Coat { fur: number; scarf: string; hat: string | null }
+export interface Person { id: string; name: string; coat: Coat; at: [number, number, number]; yaw: number; mode: Mode; companion: Companion | null }
+/** A flying light. `live` only while a real agent is connected. */
+export interface Companion { name: string; wings: number; hue: number; beat: number; live: boolean; owner: string }
+
+export interface RimLog { id: string; slot: number; log: LogShape; by: string; mark: number; at: number; plain?: boolean }
+/** A finished ring, hoisted up to splint the tree. */
+export interface Band { n: number; logs: RimLog[]; at: number }
+/** Something standing in an open spot in town. */
+export interface TownThing { id: string; spot: string; thing: Thing; by: string; mark: number; at: number; from?: string; rings: { by: string; mark: number }[]; state: 'shown' | 'waiting' }
+export interface Wish { id: string; spot: string | null; text: string; by: string; at: number; state: 'waiting' | 'building' | 'built' | 'not-this-time'; note?: string }
+/** What an agent suggests to its own person. Nothing exists until they say yes. */
+export interface Offer { id: string; what: 'log' | 'thing' | 'hat' | 'isle'; slot?: number; spot?: string; log?: LogShape; thing?: Thing; isle?: Partial<Isle>; why: string }
+/** What happened to things you made, since you were last here. Only ever true events. */
+export interface News { kind: 'answered' | 'raised' | 'changed' | 'hung' | 'thrown' | 'built' | 'visited'; at: number; text: string; go?: [number, number, number] }
+
+export type ToRoom =
+  | { t: 'hello'; v: number; key: string | null; name: string | null; coat: Coat; room: string | null }
+  | { t: 'move'; at: [number, number, number]; yaw: number; mode: Mode; vy: number }
+  | { t: 'slap'; stump: Stump | null; x: number; z: number; beat: number; hold: number; off: number }
+  | { t: 'log'; slot: number; log: LogShape }
+  | { t: 'thing'; spot: string; thing: Thing; from?: string }
+  | { t: 'plonk-hat'; thing: Thing }
+  | { t: 'undo'; id: string }
+  | { t: 'wish'; spot: string | null; text: string }
+  | { t: 'phrase'; n: number }
+  | { t: 'say'; text: string }
+  | { t: 'paw'; to: string; yes?: boolean }
+  | { t: 'coat'; coat: Coat; name: string | null }
+  | { t: 'report'; id: string }
+  | { t: 'agent-invite' }
+  | { t: 'agent-mine'; yes: boolean }
+  | { t: 'agent-home' }
+  | { t: 'agent-tell'; text: string; pointing: string | null }
+  | { t: 'agent-allow'; meet: boolean }
+  | { t: 'offer-answer'; id: string; yes: boolean }
+  | { t: 'isle-save'; isle: Isle }
+  | { t: 'isle-link'; repo: string }
+  | { t: 'ping'; at: number };
+
+export type ToYou =
+  | { t: 'welcome'; you: Person; key: string; room: string; friends: boolean; zero: number; now: number; people: Person[]; rim: RimLog[]; bands: Band[]; things: TownThing[]; hat: TownThing | null; waves: Wave[]; wishes: Wish[]; isles: IsleCard[]; isle: Isle | null; news: News[]; logs: number }
+  | { t: 'join'; person: Person }
+  | { t: 'leave'; id: string }
+  | { t: 'moves'; m: [id: string, x: number, y: number, z: number, yaw: number, mode: number, vy: number][] }
+  | { t: 'wave'; wave: Wave }
+  | { t: 'ripple'; ripple: Ripple }
+  | { t: 'arrive'; a: Arrival; who: string[] }
+  | { t: 'rim'; log: RimLog }
+  | { t: 'raise'; band: Band; rim: RimLog[] }
+  | { t: 'thing'; thing: TownThing }
+  | { t: 'gone'; id: string }
+  | { t: 'hat'; hat: TownThing }
+  | { t: 'kept'; id: string; what: string }
+  | { t: 'no'; what: string; why: string }
+  | { t: 'said'; by: string; text: string; from: 'person' | 'companion' }
+  | { t: 'paw'; from: string; yes?: boolean }
+  | { t: 'coat'; id: string; coat: Coat; name: string }
+  | { t: 'agent'; state: 'none' | 'invited' | 'knocking' | 'here' | 'quiet'; code?: string; invitation?: string; companion?: Companion; match?: string; left?: number }
+  | { t: 'agent-said'; text: string }
+  | { t: 'offer'; offer: Offer }
+  | { t: 'wish'; wish: Wish }
+  | { t: 'isles'; isles: IsleCard[] }
+  | { t: 'news'; news: News[] }
+  | { t: 'pong'; at: number; now: number };
+
+/** One light on the lake. */
+export interface IsleCard { id: string; name: string; by: string; hue: number; seed: number; what: string; repo?: string; door: 'link' | 'open' }
+export type { Placed };

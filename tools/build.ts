@@ -1,0 +1,27 @@
+// Bundles the game into dist/. Plain files, so GitHub Pages or any static host can serve them.
+import { build } from 'esbuild';
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
+const root = resolve(import.meta.dirname, '..');
+
+/** `only` builds a single page, so one broken bench never blocks another. */
+export async function bundle({ dev = false, out = join(root, 'dist'), only = '' } = {}): Promise<void> {
+  if (!dev) rmSync(out, { recursive: true, force: true });
+  mkdirSync(out, { recursive: true });
+  const entries: Record<string, string> = {};
+  if (!only.startsWith('bench/') && existsSync(join(root, 'src/main.ts'))) entries.main = join(root, 'src/main.ts');
+  if (only.startsWith('bench/')) entries[only] = join(root, `${only}.ts`);
+  else if (dev && !only) for (const f of readdirSync(join(root, 'bench'))) if (f.endsWith('.ts')) entries[`bench/${f.slice(0, -3)}`] = join(root, 'bench', f);
+  await build({
+    entryPoints: entries, outdir: out, bundle: true, format: 'esm', target: 'es2022', splitting: true, chunkNames: 'chunks/[name]-[hash]',
+    minify: !dev, sourcemap: dev ? 'inline' : false, logLevel: 'warning', define: { __DEV__: String(dev) },
+  });
+  if (existsSync(join(root, 'public'))) cpSync(join(root, 'public'), out, { recursive: true });
+  if (existsSync(join(root, 'world'))) cpSync(join(root, 'world'), join(out, 'world'), { recursive: true });
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename)) {
+  await bundle();
+  console.log('Built dist/');
+}
