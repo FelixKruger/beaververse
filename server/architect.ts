@@ -34,6 +34,7 @@ export class Architect {
     const saved = store.privateGet?.(SWITCH_ROW);
     this.switches = { ...OPEN_TOWN, ...(saved ? JSON.parse(saved) : {}) };
     ledger.recorded.add(f => this.hear(f));
+    ledger.reloaded.add(() => this.together());
     // A server restart can interrupt a model request. Pending work still gets the plain decision.
     for (const p of slots(ledger.world.pieces)) {
       if (onlyTown(p) && !this.latest('piece', p.id) && (p.state === 'waiting' || (ledger.world.reports[p.id]?.length ?? 0) >= RULES.reports)) this.piece(p, false);
@@ -62,7 +63,7 @@ export class Architect {
       const w = this.world.wishes.find(w => w.id === (f.k === 'ruling' ? f.ruling.id : f.id));
       if (w) this.priority(w);
     }
-    if (f.k === 'piece' || f.k === 'ruling' || f.k === 'review' || f.k === 'back' || f.k === 'wish' || f.k === 'wish-paw') this.together();
+    if (f.k === 'piece' || f.k === 'ruling' || f.k === 'review' || f.k === 'back' || f.k === 'undo' || f.k === 'report' || f.k === 'wish' || f.k === 'wish-paw') this.together();
   }
   /** The one thing the whole town is making. Picked by counting what beavers want, so anybody can check it. When it is finished, or nobody comes near it, the next one follows without anybody being asked. */
   private together(): void {

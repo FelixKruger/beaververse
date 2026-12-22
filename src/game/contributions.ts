@@ -2,6 +2,7 @@ import { Vector3 } from 'three';
 import { SPOTS, PLACES } from '../../shared/plan.ts';
 import type { P3 } from '../../shared/plan.ts';
 import { slotAt } from '../../shared/pond.ts';
+import { sketchSpot } from '../../shared/together.ts';
 import type { ContributionsData } from '../ui/contributions.ts';
 import { BUILD, PANEL, TOGETHER } from '../ui/words.ts';
 import type { Game } from './game.ts';
@@ -38,7 +39,7 @@ export class Contributions {
   act(what: string, id?: string): void {
     const g = this.game;
     if (what === 'thing' || what === 'together') {
-      const spot = this.data.empty[0];
+      const spot = what === 'together' ? sketchSpot(this.data.empty) : this.data.empty[0];
       if (spot) { g.open(null); g.making.start('thing', '', spot); }
       else g.ui.line(what === 'together' ? TOGETHER.full : BUILD.openSpot, 6);
     } else if (what === 'isle') g.sailing.ask('start');

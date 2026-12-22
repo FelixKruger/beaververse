@@ -121,11 +121,11 @@ export const TOGETHER = {
   title: 'Together', make: 'Make one', now: (name: string) => `The whole town is making ${name}.`,
   count: (have: number, need: number, makers: number) => have ? `${have} of ${need} so far, by ${makers} ${makers === 1 ? 'beaver' : 'beavers'}.` : `None of ${need} yet. Yours could be the first.`,
   lone: 'It takes at least two beavers. Invite somebody, or wait for one.',
-  next: 'When it is finished the Architect picks the next one from everybody\u2019s wishes.',
+  next: 'Up to two each. Shared wishes help pick what comes next.',
   lanterns: (n: number) => n === 1 ? 'One lantern on the pond, for one thing finished together.' : `${n} things finished together. The pond keeps a lantern for each, as far as they fit.`,
   sign: (name: string, have: number, need: number) => `Together: ${name}, ${have} of ${need}`,
   done: (name: string, makers: number) => `${name[0]!.toUpperCase()}${name.slice(1)}: finished, by ${makers} beavers. A new lantern is on the pond.`,
-  full: 'Every spot is taken. Stand by something and change it, that counts too.',
+  full: 'No room for a new sketch. Stand by a thing and choose “Change it”. Changes can count too.',
 };
 export const PEOPLE = {
   invite: 'Invite a friend', watch: 'Watch for a visitor', watching: 'Watching for a visitor',
@@ -214,7 +214,7 @@ export const ISLE = {
   new: 'Start a new island',
   newMore: 'Your other islands stay as they are.',
   all: 'All my islands',
-  waiting: 'Not saved in town yet. Safe in this browser.',
+  waiting: 'Not saved in town yet. Download a copy before you leave.',
   here: 'You are here',
   tools: 'Change or share it',
   name: 'Its name',
@@ -308,7 +308,7 @@ export const ME = {
   linkedYes: 'It is mine', linkedNo: 'Leave it',
   /** The town said no at the door. These stay on screen until somebody presses the button. */
   roomNo: (why: string) => `${why} You are in the open town instead.`, roomOk: 'All right', reload: 'Reload', again: 'Try again', here: 'Be here instead',
-  noMemory: 'This browser has no room to remember you. Copy your private beaver link in Pockets to come back as the same beaver.',
+  noMemory: 'This browser couldn’t save everything. Download any waiting islands and copy your private beaver link in Pockets.',
 };
 
 /* ---------- Say something ---------- */

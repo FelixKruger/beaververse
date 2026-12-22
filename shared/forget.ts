@@ -15,6 +15,7 @@ export function forgotten(world: World, owner: string, take: boolean): World {
   delete w.news[owner];
   for (const [who, notes] of Object.entries(w.news)) w.news[who] = notes.filter((n) => n.who !== owner && !old(n) && !(n.about && (theirs.has(n.about) || wished.has(n.about))));
   const standing = new Set([...Object.values(w.pieces).flat().filter(p => !(take && p.by === owner)), ...w.rim, ...w.bands.flatMap(b => b.logs)].filter(p => !(take && p.by === owner)).map(p => p.id));
+  for (const i of [...Object.values(w.isles), ...Object.values(w.links), ...Object.values(w.removed)]) standing.add(i.id);
   for (const [key, ids] of Object.entries(w.reports)) { const left = ids.filter(id => id !== owner); if (left.length && standing.has(key)) w.reports[key] = left; else delete w.reports[key]; }
   for (const key of Object.keys(w.verdicts)) if (!standing.has(key)) delete w.verdicts[key];
   const logs = <T extends { by: string; maker?: string; mark: number }>(all: T[]) => all.filter(n => !(take && n.by === owner)).map(n => n.by === owner ? { ...n, by: 'forgotten', maker: undefined, mark: 0 } : n);

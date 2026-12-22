@@ -397,7 +397,7 @@ function change(w: World, f: Fact): Told[] {
     case 'report': {
       const by = (w.reports[f.id] ??= []);
       if (!by.includes(f.by)) by.push(f.by);
-      if (!f.desk && by.length >= RULES.reports && !w.verdicts[f.id]) w.verdicts[f.id] = 'hidden';
+      if (!f.desk && by.length >= RULES.reports && (!w.verdicts[f.id] || (w.verdicts[f.id] === 'cleared' && onLake(w).some(i => i.id === f.id)))) w.verdicts[f.id] = 'hidden';
       break;
     }
     case 'ruling': keepRuling(w, f.ruling, f.ruling.target === 'piece' ? pieceById(w, f.ruling.id) : null, tell); break;
@@ -432,7 +432,9 @@ function change(w: World, f: Fact): Told[] {
         const name = themeCalled(f.finished.theme)?.name, makers = new Set(f.finished.pieces.flatMap((id) => pieceById(w, id)?.by ?? []));
         if (name) for (const by of makers) tell(by, { kind: 'built', at: f.at, text: `The whole town finished ${name}, with something of yours in it. A new lantern is on the pond.`, go: [0, POND.rim, POND.f + 3] });
       }
-      w.together = { theme: f.theme, at: f.at, because: f.because, who: f.who };
+      // The next piece can arrive in the same millisecond. Break ties by ledger order, including on replay.
+      const alreadyHere = Object.values(w.pieces).flat().filter(p => p.at === f.at).map(p => p.id);
+      w.together = { theme: f.theme, at: f.at, because: f.because, who: f.who, alreadyHere };
       break;
     }
     case 'wish-is': {
@@ -459,6 +461,8 @@ const thrownText = (n: number) => (n === 1 ? 'Old Plonk was thrown at the bell o
 /** Everything the town remembers. Every Room on the same Store shares one. */
 export class Ledger {
   readonly recorded = new Set<(fact: Fact) => void>();
+  /** Changes made outside record(), after the entire batch or replacement snapshot is in place. */
+  readonly reloaded = new Set<() => void>();
   /** Moments that change nothing in town but belong in somebody's diary. */
   readonly moments = new Set<(owner: string, flop: Flop) => void>();
   readonly world: World = emptyWorld();
@@ -589,6 +593,7 @@ export class Ledger {
     this.heavy.clear(); for (const i of [...Object.values(next.isles), ...Object.values(next.removed)]) this.heavy.set(i.id, JSON.stringify(i.isle).length);
     for (const room of this.rooms) room.erased(owner);
     this.since = 0; this.weight = 0;
+    for (const listen of this.reloaded) listen();
   }
   erased(key: string): boolean { return this.store.privateGet?.(`forgot:${sha256('erased:'+key)}`) === '1'; }
   expect(keeper: Keeper, allow: Map<string, Allowance>, until: number): void {
@@ -619,7 +624,11 @@ export class Ledger {
     for (const [hat, n] of this.thrown) { this.thrown.delete(hat); this.record({ k: 'thrown', at: now, hat, n }); }
   }
   /** Take in what another program has written to the same store. */
-  catchUp(): void { for (const f of this.store.others()) this.take(f); }
+  catchUp(): void {
+    const facts = this.store.others();
+    for (const f of facts) this.take(f);
+    if (facts.length) for (const listen of this.reloaded) listen();
+  }
   private save(): void { this.catchUp(); if (!this.since) return; this.store.snapshot(this.world); this.since = 0; this.weight = 0; let letters = 0; for (const n of this.heavy.values()) letters += n; this.spent.facts += Math.ceil(letters / 400_000); }
   /** Before the lights go out. */
   close(now: number): void { for (const by of this.digging.keys()) this.finishEarth(by); this.flush(now); this.save(); }
@@ -1200,6 +1209,7 @@ export class Room {
     if (!o || o === p || p.hidden.has(o.me.id) || o.hidden.has(p.me.id)) return 'They are not here any more.';
     const where = o.me.place ?? null;
     const kept = where && Object.entries(this.ledger.world.isles).find(([, entry]) => entry.id === where);
+    if (kept && (kept[1].by ?? kept[0]) !== p.me.id && offLake(this.ledger.world, kept[1].id)) return 'That island is off the lake for now.';
     const isle = kept ? kept[1].isle : where ? townIsle(where) : null;
     if (where && (!isle || (kept && !islandDoor(isle.door, (kept[1].by ?? kept[0]) === p.me.id, this.friends)))) return 'That island\u2019s door is closed.';
     if (o.me.mode === 'hold' || o.me.mode === 'ride') return 'They are still in the flume.';
@@ -1263,6 +1273,7 @@ export class Room {
   }
   /** Somebody has been forgotten. Nothing this room still holds in its head may name them. */
   erased(person: string): void {
+    this.showTogether();
     this.flops.erase(person); this.pitches.delete(person); this.unplan(person); this.gestures.leave(person);
     for (const q of this.people.values()) { q.knows.delete(person); q.hidden.delete(person); }
     const dusk = this.flops.atBell(this.now());
@@ -1476,7 +1487,11 @@ export class Room {
       case 'review': this.refresh(); this.offTheLake(f.id); break;
       case 'log': case 'piece': case 'undo': case 'back': this.refresh(); break;
       case 'ruling':
-        if (f.ruling.target === 'piece') { this.refresh(); break; }
+        if (f.ruling.target === 'piece') {
+          this.refresh();
+          for (const p of this.people.values()) this.sendMade(p);
+          break;
+        }
         // A ruling on a wish changes whether the words are visible.
       case 'wish': case 'wish-is': case 'wish-paw': {
         const wish = w.wishes.find((q) => q.id === (f.k === 'wish' ? f.wish.id : f.k === 'ruling' ? f.ruling.id : f.id));
@@ -1501,8 +1516,8 @@ export class Room {
     return now && { t: 'together', theme: now.theme, because: now.because, have: got.length, makers: makersOf(got), finished: w.finished.length };
   }
   private toldTogether = '';
-  private showTogether(f: Fact): void {
-    const now = this.togetherNow(), text = JSON.stringify(now), done = f.k === 'together' ? f.finished : undefined;
+  private showTogether(f?: Fact): void {
+    const now = this.togetherNow(), text = JSON.stringify(now), done = f?.k === 'together' ? f.finished : undefined;
     if (!now || (text === this.toldTogether && !done)) return;
     this.toldTogether = text;
     this.everyone(done ? { ...now, done: { theme: done.theme, makers: done.makers } } : now);

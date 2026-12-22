@@ -3,14 +3,15 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Desk } from '../server/desk.ts';
 import { liveTown } from '../server/live.ts';
+import { gate } from '../shared/gates.ts';
 import { PROTOCOL } from '../shared/protocol.ts';
 import type { ToYou } from '../shared/protocol.ts';
-import { MemoryStore, newKey } from '../shared/room.ts';
-import type { KeptWish, World } from '../shared/room.ts';
+import { Ledger, MemoryStore, newKey } from '../shared/room.ts';
+import type { Fact, KeptWish, World } from '../shared/room.ts';
 import { sketch } from '../shared/sketch.ts';
 import { SPOTS } from '../shared/plan.ts';
 import type { Thing } from '../shared/thing.ts';
-import { brought, choose, EACH, fits, ideasLeft, NEED, themeCalled, THEMES, wanted } from '../shared/together.ts';
+import { brought, choose, EACH, fits, ideasLeft, NEED, sketchSpot, themeCalled, THEMES, wanted } from '../shared/together.ts';
 
 const named = (name: string, habits: Thing['habits'] = []): Thing => ({ v: 1, kind: 'thing', name, parts: [{ s: 'ball', p: [0, 0.3, 0], z: [0.6, 0.6, 0.6], c: '#8a5d36' }], habits });
 const wish = (id: string, text: string, by: string, paws: string[] = [], more: Partial<KeptWish> = {}): KeptWish => ({ id, text, by, at: 1, spot: null, state: 'waiting', room: null, offered: true, sharing: 'small', votes: paws.map((p) => ({ by: p, group: p })), ...more });
@@ -27,12 +28,19 @@ function town(store = new MemoryStore()) {
   return { live, heard, come, last, world: live.ledger.world };
 }
 
+test('Make one skips the hanging spot and knows when the ground is full', () => {
+  assert.equal(sketchSpot(['wish-branch', 'west-lawn']), 'west-lawn');
+  assert.equal(sketchSpot(['wish-branch']), undefined);
+  assert.equal(sketchSpot([]), undefined);
+});
+
 test('every idea the town gives you can be drawn from its words, and counts', () => {
   assert.equal(new Set(THEMES.map((t) => t.id)).size, THEMES.length);
   for (const t of THEMES) for (const idea of t.ideas) {
     const s = sketch(idea, { kind: 'thing', size: 1.6, seed: 7 });
     assert.ok(s && !s.missed.length, `${idea}: ${s?.missed}`);
     assert.ok(fits(t, s.thing), `${t.id}: ${s.thing.name}`);
+    assert.deepEqual(gate(s.thing, SPOTS[0]!, []).why, [], idea);
   }
   const seats = themeCalled('seats')!, homes = themeCalled('houses')!, near = themeCalled('neighbours')!;
   for (const no of ['A visitor', 'Nestor', 'Catalogue', 'Householder']) assert.ok(![seats, homes, near].some((t) => fits(t, named(no))), no);
@@ -41,10 +49,10 @@ test('every idea the town gives you can be drawn from its words, and counts', ()
 
 test('the Architect counts beavers, not wishes, and never gives the same thing twice running', () => {
   const w = { ...town().world, wishes: [], finished: [], together: null } as unknown as World;
-  assert.match(choose(w).because, /none yet/);
+  assert.match(choose(w).because, /none when we started/);
   w.wishes.push(...Array.from({ length: 6 }, (_, i) => wish(`a${i}`, 'a bench please', 'one')), wish('b', 'A bell by the bridge', 'two', ['three', 'four']));
   assert.equal(wanted(w).get('seats'), 1, 'six wishes from one beaver are one beaver');
-  assert.deepEqual(choose(w), { theme: 'sounds', because: 'Because 3 beavers want something like it.' });
+  assert.deepEqual(choose(w), { theme: 'sounds', because: 'Because 3 beavers wanted something like it.' });
   w.wishes.push(...Array.from({ length: 9 }, (_, i) => wish(`p${i}`, 'a tiny house', `h${i}`, [], i % 2 ? { room: 'GARDEN' } : { offered: undefined, sharing: undefined })));
   assert.equal(wanted(w).get('houses'), undefined, 'wishes kept to yourself or to friends say nothing here');
   w.together = { theme: 'sounds', at: 1, because: '', who: 'architect' };
@@ -100,9 +108,82 @@ test('a thing taken back stops counting, and with the Architect off nothing move
   assert.equal((await ask({ theme: 'free money' }, { Cookie: cookie })).status, 409);
 });
 
+test('only the standing version counts, and taking back a change can finish the theme', () => {
+  const t = town(), ada = t.come('ada'), bo = t.come('bo');
+  const bench = sketch('a bench for two', { kind: 'thing', size: 1.4, seed: 3 })!.thing;
+  ada('fire-side', bench); ada('fire-side', bench);
+  assert.equal(t.last('bo').have, 1);
+  ada('fire-side', { ...bench, name: 'A table' });
+  const table = t.world.pieces['fire-side']!.at(-1)!;
+  assert.equal(t.last('bo').have, 0);
+  const cy = t.come('cy');
+  cy('willow-bank', bench); bo('east-lawn', bench); bo('big-root', bench);
+  assert.equal(t.last('bo').have, 3);
+  t.live.ledger.record({ k: 'undo', by: table.by, id: table.id, at: clock.now });
+  assert.equal(t.world.finished.length, 1);
+  assert.equal(t.last('bo').have, 0);
+});
+
+test('the night shift can finish a theme through the shared store without another visitor doing anything', () => {
+  const store = new MemoryStore(), incoming: Fact[] = [];
+  store.others = () => incoming.splice(0);
+  const t = town(store), ada = t.come('ada'), bo = t.come('bo');
+  const bench = sketch('a bench for two', { kind: 'thing', size: 1.4, seed: 3 })!.thing;
+  ada('fire-side', bench); ada('willow-bank', bench); bo('east-lawn', bench);
+  const at = ++clock.now;
+  incoming.push({ k: 'piece', at, piece: { id: 'night-seat', by: 'night', at, room: null, state: 'shown', mark: 0, rings: [], spot: 'big-root', thing: bench } });
+  t.live.ledger.catchUp();
+  assert.equal(t.world.finished.length, 1);
+  assert.equal(t.last('ada').have, 0);
+  assert.equal(t.last('bo').done?.makers, 3);
+});
+
+test('forgetting a maker and their things updates the other windows too', () => {
+  const t = town(), ada = t.come('ada');
+  t.come('bo');
+  ada('fire-side', sketch('a bench for two', { kind: 'thing', size: 1.4, seed: 3 })!.thing);
+  assert.equal(t.last('bo').have, 1);
+  const me = t.heard.ada!.find(m => m.t === 'welcome')!;
+  t.live.ledger.forget(me.you.id, true, me.key);
+  assert.equal(t.last('bo').have, 0);
+});
+
+test('pieces on either side of a theme change in the same millisecond belong to just one theme', () => {
+  const store = new MemoryStore(), t = town(store), at = ++clock.now;
+  t.come('watcher');
+  const put = (spot: string, by: string) => t.live.ledger.record({ k: 'piece', at, piece: {
+    id: spot, by, at, room: null, state: 'shown', mark: 0, rings: [], spot, thing: named('A bench with a lamp'),
+  } });
+  put('fire-side', 'ada');
+  assert.ok(t.live.architect.ownerTurnsTo('lights'));
+  put('east-lawn', 'bo'); put('west-lawn', 'bo');
+  assert.deepEqual(brought(t.world).map(p => p.id), ['east-lawn', 'west-lawn']);
+  assert.deepEqual(brought(new Ledger(store, at, Math.random).world), brought(t.world));
+  put('willow-bank', 'ada'); put('big-root', 'ada');
+  assert.equal(t.world.finished.length, 1);
+  assert.equal(t.last('watcher').have, 0);
+  assert.equal(t.heard.watcher!.filter(m => m.t === 'together' && m.done).length, 1);
+});
+
+test('a bench made among friends counts only when the whole town can see it', () => {
+  const t = town(), friend = t.come('cy', 'new');
+  t.come('ada');
+  const bench = sketch('a bench for two', { kind: 'thing', size: 1.4, seed: 3 })!.thing;
+  friend('fire-side', bench);
+  assert.equal(t.last('ada').have, 1);
+  friend('east-lawn', { ...bench, name: 'Bench at example.com' });
+  assert.equal(t.world.pieces['east-lawn']!.at(-1)!.state, 'waiting');
+  assert.equal(t.last('ada').have, 1);
+  assert.equal(t.last('cy').have, 1);
+});
+
 test('two beavers who love the same bench may both have one, and nobody is asked', () => {
   const t = town(), ada = t.come('ada'), bo = t.come('bo'), bench = sketch('a bench for two', { kind: 'thing', size: 1.4, seed: 3 })!.thing;
-  ada('fire-side', bench); bo('willow-bank', bench);
+  ada('fire-side', bench);
+  const made = (name: string) => t.heard[name]!.findLast(m => m.t === 'made')!;
+  assert.ok(!made('bo').empty.includes('fire-side'), 'Make one must not send Bo to the spot Ada just filled');
+  assert.equal(made('ada').entries[0]!.state, 'standing');
+  bo('willow-bank', bench);
   for (const spot of ['fire-side', 'willow-bank']) assert.equal(t.world.pieces[spot]!.at(-1)!.state, 'shown', spot);
   assert.ok(!t.world.rulings.some((r) => r.choice === 'ask'));
 });

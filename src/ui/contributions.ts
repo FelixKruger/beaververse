@@ -1,6 +1,6 @@
 import type { Made } from '../../shared/contributions.ts';
 import { SPOTS } from '../../shared/plan.ts';
-import { EACH, NEED, themeCalled } from '../../shared/together.ts';
+import { EACH, NEED, sketchSpot, themeCalled } from '../../shared/together.ts';
 import type { UiEvents } from './contract.ts';
 import { cut } from './cut.ts';
 import { h } from './dom.ts';
@@ -19,7 +19,8 @@ export function buildSheet(data: ContributionsData | undefined, on: UiEvents): N
       h('p', { class: 'small' }, TOGETHER.count(now.have, NEED, now.makers), now.have >= EACH && now.makers === 1 ? ` ${TOGETHER.lone}` : ''),
       h('p', { class: 'small because' }, `${now.because} ${TOGETHER.next}`),
       now.finished ? h('p', { class: 'small' }, TOGETHER.lanterns(now.finished)) : null,
-      cut(button(TOGETHER.make, () => on.build('together'), 'together'), 'card'))] : []),
+      !sketchSpot(data?.empty ?? []) ? h('p', {}, TOGETHER.full) :
+        cut(button(TOGETHER.make, () => on.build('together'), 'together'), 'card'))] : []),
     ...Object.entries(BUILD.signs).map(([id, label]) => cut(button(label, () => on.build(id), id), 'card')),
     h('a', { class: 'quiet', href: SOURCE, target: '_blank', rel: 'noopener noreferrer' }, BUILD.github),
     h('h3', {}, BUILD.what), entries.length ? h('ul', { class: 'people-list' }, ...entries.map(p => h('li', { class: 'made-row' }, h('span', {}, h('b', {}, p.label || BUILD.log), h('small', {}, BUILD.state[p.state]), p.note ? h('small', {}, p.note) : null), h('div', { class: 'made-do' }, there(p.where, p.id), p.until && p.until > Date.now() ? button(BUILD.undo, () => on.build('undo', p.id), 'undo-' + p.id) : null)))) : h('p', {}, BUILD.none),

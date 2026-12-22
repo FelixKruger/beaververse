@@ -14,7 +14,7 @@ const fresh = (): Save => ({
 });
 
 export function migrateSave(raw: Partial<Save>, base: Save): Save {
-  return { ...base, ...raw, islands: raw.islands ?? (raw.isle ? [{ id: 'legacy', isle: raw.isle, at: 0 }] : []), settings: { ...base.settings, ...raw.settings }, coat: { ...base.coat, ...raw.coat } };
+  return { ...base, ...raw, islands: raw.islands ?? (raw.isle ? [{ id: 'legacy', isle: raw.isle, at: 0 }] : raw.pendingIslands?.slice() ?? []), settings: { ...base.settings, ...raw.settings }, coat: { ...base.coat, ...raw.coat } };
 }
 
 export function loadSave(): Save {
@@ -34,7 +34,11 @@ const bones = (save: Save): Partial<Save> => ({ key: save.key && save.key.length
 /** False when this browser would not keep it, even after the towns you only looked in on have made room. */
 export function keepSave(save: Save): boolean {
   let text = JSON.stringify(save);
-  if (elsewhere() && text.length > GUEST_LETTERS) { text = JSON.stringify(bones(save)); if (text.length > GUEST_LETTERS) return false; }
+  if (elsewhere() && text.length > GUEST_LETTERS) {
+    // The town can send back confirmed islands. Keep one copy of edits it hasn't acknowledged.
+    text = JSON.stringify({ ...bones(save), isleOwner: save.isleOwner, pendingIslands: save.pendingIslands });
+    if (text.length > GUEST_LETTERS) return false;
+  }
   const put = () => { try { localStorage.setItem(saveKey(), text); return true; } catch { return false; } };
   if (put()) return true;
   try {

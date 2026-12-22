@@ -36,6 +36,13 @@ export async function hiveScene(browser: Browser, url: string, phone: boolean, s
   await a.waitForTimeout(1400); await snap(a, 'finished');
   const next = await now();
   assert.notEqual(next.theme, theme.id); assert.equal(next.have, 0);
+  if (phone) {
+    await a.evaluate('beaver.open("build")');
+    await a.waitForTimeout(500); await snap(a, 'finished-with-panel');
+    const line = await a.locator('#ui .line:not(.gone)').boundingBox(), sheet = await a.locator('.sheet:has(.together)').boundingBox();
+    assert.ok(line && sheet && line.y + line.height <= sheet.y, 'the Build sheet leaves the finish readable');
+    await a.evaluate('beaver.open(null)');
+  }
   await a.waitForTimeout(1500);
   await look(a, [4.6, 2.9, 5.2], [0, 0.8, -1]); await a.waitForTimeout(900); await snap(a, 'lantern');
   // Many finished things later, and a wave going by.

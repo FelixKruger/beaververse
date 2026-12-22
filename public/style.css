@@ -358,6 +358,8 @@ body.shaping-earth #ui .low:not(:has(.note)) { bottom: calc(6rem + var(--sab)) !
 /* ---------- A phone held upright: the paper comes up from below ---------- */
 @media (max-width: 559px) and (orientation: portrait) {
   #ui .sheet:not(.cut) { left: -4px; right: -4px; top: auto; bottom: -30px; width: auto; max-height: calc(87% + 30px); padding: 1.55rem .2rem calc(30px + var(--sab)) 0; transform-origin: 50% 100%; animation-name: unfold-up; }
+  /* Leave the completion line above Together, even while the next theme is already on the sheet. */
+  #ui .sheet:not(.cut):has(.together) { max-height: calc(100% + 30px - var(--sat) - 11.5rem); }
   #ui .typing .sheet:not(.cut), #ui.typing .sheet:not(.cut) { bottom: calc(var(--kb) - 30px); max-height: calc(100% + 30px - var(--kb) - var(--sat)); }
   #ui .body { padding: .35rem 1.3rem 1.4rem 1.5rem; }
   #ui .sheet > header { padding: 0 .6rem 0 1.5rem; }

@@ -29,7 +29,7 @@ export const words = {
   configured: 'Enter the owner key to open the desk.', setup: 'Set OWNER_KEY to at least 24 characters on the town server.',
   demo: 'See the example', draft: 'Yes, open issue',
   making: (name: string) => `Making ${name}`, tally: (have: number, need: number, makers: number) => `${have} of ${need}${have ? `, by ${makers} ${makers === 1 ? 'beaver' : 'beavers'}` : ''}`,
-  youPicked: 'Because whoever looks after the town picked it.', picksNext: 'The Architect picks the next one from the wishes. You never have to.', change: 'Pick something else', wantIt: (n: number) => ` · ${n} want it`,
+  youPicked: 'Because whoever looks after the town picked it.', picksNext: 'The Architect uses shared wishes and what stands in town to pick the next one.', paused: 'The Architect is off. You can still pick the next one.', change: 'Pick something else', wantIt: (n: number) => ` · ${n} want it`,
   by: (name: string) => `Made by ${name}`,
   wished: (name: string) => `Wished by ${name}`,
   today: (here: number, visits: number, returning: number) =>

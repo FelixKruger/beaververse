@@ -384,11 +384,20 @@ test('two people can take an island off the lake, its maker keeps it, and visito
   assert.match(f.town.handle('d', { t: 'place', where: id })!, /off the lake/);
   assert.equal(f.ledger.isle(id), null, 'its address no longer opens it either');
   assert.equal(ownIsles(f.ledger.world, a.you.id)[0]!.id, id);
+  assert.equal(f.town.handle('a', { t: 'place', where: id }), null);
+  f.town.person(a.you.id)!.me.mode = 'stand';
+  f.town.person(a.you.id)!.me.at = [0, 2, 0];
+  assert.match(f.town.handle('d', { t: 'meet-go', to: a.you.id })!, /off the lake/);
+  const visitor = f.join(f.town, 'visitor');
+  f.ledger.forget(visitor.you.id, true, visitor.key);
+  assert.equal(f.ledger.isle(id), null, 'another visitor leaving does not reopen it');
   // Whoever looks after the town can put it back, and then the count starts again.
   f.ledger.record({ k: 'review', at: f.clock.now, id, ok: true });
   assert.ok(lake('d').includes(id));
   f.town.handle('b', { t: 'report', id });
   assert.ok(lake('d').includes(id));
+  f.town.handle('c', { t: 'report', id });
+  assert.ok(!lake('d').includes(id), 'two new reports take it down again');
 });
 
 test('a flood of islands and links from one place leaves room on the lake for the others', () => {
@@ -452,6 +461,16 @@ test('a town behind a link cannot fill the shelf, and a full shelf makes room or
   shelf(trap, 5_000_000, kept, () => { assert.ok(keepSave({ ...loadSave(), key: 'k'.repeat(22), islands: heavy as never })); });
   assert.ok(kept['beaver.save:https://trap.example']!.length < 20_000);
   assert.equal(shelf(trap, 5_000_000, kept, loadSave).key, 'k'.repeat(22), 'still the same beaver there next time');
+  shelf(trap, 5_000_000, {}, () => {
+    const save = { ...loadSave(), isleOwner: 'one', islands: heavy, pendingIslands: heavy.slice(0, 1) };
+    assert.ok(keepSave(save));
+    const back = loadSave();
+    assert.equal(back.isleOwner, 'one');
+    assert.deepEqual(back.pendingIslands, save.pendingIslands);
+    assert.deepEqual(back.islands, save.pendingIslands, 'the pending island is available for reconnect');
+    assert.equal(keepSave({ ...save, pendingIslands: heavy }), false, 'cannot fit all pending work');
+    assert.deepEqual(loadSave().pendingIslands, save.pendingIslands, 'the previous save survives');
+  });
   kept['beaver.save:https://older.example'] = 'y'.repeat(9_000);
   shelf(home, 9_300, kept, () => { assert.ok(keepSave({ ...loadSave(), key: 'mine' })); });
   assert.ok(kept['beaver.save:https://home.example'] && !kept['beaver.save:https://older.example']);
