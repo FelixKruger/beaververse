@@ -431,3 +431,30 @@ body.shaping-earth #ui .low:not(:has(.note)) { bottom: calc(6rem + var(--sab)) !
 #ui.reading .low { z-index: 3; }
 @media (max-width: 700px) { #ui.reading .low { bottom: auto; top: max(4.8rem, calc(var(--sat) + 4.4rem)); right: 1rem; } }
 #ui.composing .jump { display: none; }
+
+/* The name tag stays under a thumb even at the narrowest camera angle. */
+.untying #ui { display:none }
+.untying::after {
+  content:''; position:fixed; inset:0; pointer-events:none;
+  background:radial-gradient(ellipse 52% 62% at 50% 42%,transparent 32%,#180e2444 70%,#110918ac);
+}
+.gift-tag,.gift-choices button {
+  cursor:pointer; border:0; color:#41261c; background:#ffedbf;
+  font:600 18px/1.2 Georgia,serif; min-height:46px; padding:10px 18px; touch-action:manipulation;
+}
+.gift-tag {
+  position:fixed; z-index:8; padding-left:32px; width:max-content; text-align:center;
+  background:radial-gradient(circle at 16px 50%,#633928 3px,#d89a4e 4px,#d89a4e 6px,transparent 7px),linear-gradient(105deg,#f3ce89,#fff1c9);
+  clip-path:polygon(13px 0,100% 0,100% 100%,13px 100%,0 50%);
+}
+.gift-tag { box-sizing:border-box; text-wrap:balance; overflow-wrap:anywhere }
+.gift-tag:disabled { cursor:default; pointer-events:none; color:#41261c }
+.gift-choices {
+  position:fixed; z-index:9; bottom:max(4vh,env(safe-area-inset-bottom)); width:min(96%,620px); left:50%;
+  transform:translateX(-50%); display:flex; justify-content:center; gap:8px; flex-wrap:wrap;
+  text-align:center; color:#fff3d7; font:600 21px Georgia,serif; text-shadow:0 2px 5px #211527;
+}
+.gift-choices strong { width:100%; padding-bottom:5px }
+.gift-choices button { border-radius:24px; box-shadow:0 3px 7px #20122666; font-size:16px }
+.gift-choices button:last-child { background:#392c39; color:#ffedbf }
+@media (max-height:540px) { .gift-choices { bottom:2vh; gap:4px } .gift-choices strong { font-size:16px } }

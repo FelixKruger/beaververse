@@ -1,5 +1,6 @@
 // What your light has noticed you doing, and nothing more than that. It stays on this device, fades by itself,
 // always says why, and any of it can be thrown away with one tap.
+import { GIFT } from '../game/lines.ts';
 import type { Bead } from '../ui/contract.ts';
 
 export type Leaning = 'carving' | 'sound' | 'water' | 'how' | 'far' | 'company';
@@ -29,6 +30,7 @@ interface Deed {
   again?: (n: string) => string;
 }
 const DEEDS: Record<string, Deed> = {
+  willow: { leans: { water: 0.3 }, same: 0.1, one: GIFT.willowOnce, many: GIFT.willowOften },
   chew: { leans: { carving: 1, sound: 0.25 }, same: 8, one: 'you stopped to chew a log', many: (n) => `you stopped to chew ${n}` },
   seat: { leans: { carving: 0.6, sound: 0.4 }, same: 1, one: 'you fitted a log in the rim', many: (n) => `you fitted logs in the rim ${n}` },
   ring: { leans: { sound: 1 }, same: 0.15, one: 'you rang a log to hear it', many: (n) => `you rang the logs ${n}`, again: (n) => `you rang the same log ${n}` },
@@ -57,6 +59,12 @@ const DEEDS: Record<string, Deed> = {
   'leave-town': { leans: { far: 1.2 }, same: 20, one: 'you went past the edge of town', many: (n) => `you went past the edge of town ${n}` },
 };
 
+/** Use the same vocabulary for a single visit as for the light's beads. */
+export function deedWords(key: string, count: number, same = 0): string {
+  const d = DEEDS[key]!;
+  return d.again && same >= 3 ? d.again(times(same)) : count === 1 ? d.one : d.many(times(count));
+}
+
 /** Weight a leaning needs before it is worth saying out loud. */
 const CLEAR = 1.6;
 const FADE_DAYS = 12;
@@ -65,6 +73,8 @@ const count = (v: unknown): v is number => typeof v === 'number' && Number.isFin
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 
 export class Taste {
+  /** Only accepted, distinct goes reach the local morning notebook. */
+  noticed?: (deed: string, which: string) => void;
   private weight = zero();
   /** How many goes of each deed. */
   private done = new Map<string, number>();
@@ -112,6 +122,7 @@ export class Taste {
   private fade(): void { for (const id of IDS) this.weight[id] *= 0.985; }
 
   private bump(deed: string, it: string): void {
+    this.noticed?.(deed, it);
     this.done.set(deed, (this.done.get(deed) ?? 0) + 1);
     if (!it) return;
     const key = `${deed}:${it.slice(0, 40)}`;
@@ -128,7 +139,7 @@ export class Taste {
       if (!d || w <= best) continue;
       best = w;
       const most = Math.max(0, ...[...this.which].filter(([k]) => k.startsWith(`${name}:`)).map(([, m]) => m));
-      said = d.again && most >= 3 ? d.again(times(most)) : n === 1 ? d.one : d.many(times(n));
+      said = deedWords(name, n, most);
     }
     return said;
   }

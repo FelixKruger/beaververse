@@ -109,3 +109,29 @@ export const lines = {
     put: 'Put something here', lost: 'I did not catch that. Try land, weather, or an object, like hills, snow, or a chair.', start: 'Describe your island in a sentence, or pick an idea below.',
   },
 };
+
+export const GIFT = {
+  willowOnce: 'you visited the willow',
+  willowOften: (n: string) => `you visited the willow ${n}`,
+  guesses: 'Your light uses what you do here for suggestions and small gifts. Those guesses stay in this browser. Clearing them also clears gifts still in your paws and any hatchling.',
+  stopped: 'Guessing has stopped. Gifts are asleep. Clearing guesses also clears gifts in your paws and any hatchling.',
+  names: {
+    willow: 'Willow in a thimble', sit: 'Bench with a tail gap', 'ring-log': 'The one-note organ',
+    slap: 'A drum with wet feet', rally: 'The return paddle', swim: 'Duck in a life ring',
+    chew: 'Pencil with a bite left', how: 'Wheel with a spare tooth', 'look-close': 'An eye on a handle',
+    compose: 'Inkwell growing a leaf', dock: 'Boat on little legs', 'leave-town': 'Lighthouse for the way back',
+    nook: 'Pocket waterfall', steward: 'A kettle with big ears',
+    egg: 'A warm passenger', hatch: 'The lantern-footed sprout',
+  },
+  because: (why: string) => `Because ${why}.`,
+  for: (who: string) => `For ${who}`,
+  open: 'Untie', carry: 'Carry for now', town: 'Stand in town', island: 'Put on my island',
+  packed: 'In your paws. Stand still on your island to put it down.',
+  held: 'In your paws. Your light can find it again.',
+  pocket: 'My gifts', egg: 'It would like a lift somewhere new.', take: 'Take it along',
+  newShore: 'Try an island you haven’t visited yet.',
+  hatch: 'It grew feet. It lives here now.',
+  kept: 'Your gift is standing in town.',
+  crowded: 'No room here. Still in your paws.',
+  full: 'That spot filled up. Still in your paws.',
+};

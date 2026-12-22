@@ -2,6 +2,7 @@
 //   node tools/play.ts first        the opening, desktop, with pictures at every beat
 //   node tools/play.ts first --phone
 //   node tools/play.ts two          two people, one pond
+import { giftScene } from './gift-scene.ts';
 import { folkScene } from './folk-scene.ts';
 import { flopScene } from './flop-scene.ts';
 import { chromium } from 'playwright-core';
@@ -70,6 +71,7 @@ try {
   const quiet = async (p: Page) => { await p.waitForFunction('beaver.arrival.ready', undefined, {timeout:60000}); await p.keyboard.up('Space').catch(() => undefined); await p.evaluate(() => { const g = (window as never as { beaver: { slipIn(): void; phase: string } }).beaver; if (g.phase === 'gate') g.slipIn(); }); await wait(600); };
   const run = <T>(p: Page, js: string) => p.evaluate(js) as Promise<T>;
   if (scene === 'meet') await meetScene(a, `http://127.0.0.1:${port}`, phone, () => quiet(a), snap);
+  if (scene === 'gift') await giftScene(a,phone,snap);
   if (scene === 'flop') await flopScene(a, out, snap, () => join_('bank', phone ? 'q=low' : ''));
   if (scene === 'folk') await folkScene(a,`http://127.0.0.1:${port}`,out,()=>join_('b'),snap);
   if(scene==='notebook')await privateScene(a,`http://127.0.0.1:${port}`,scene,snap);

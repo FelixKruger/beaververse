@@ -1,1 +1,1 @@
-﻿export * from '../../shared/gates.ts';
+export * from '../../shared/gates.ts';

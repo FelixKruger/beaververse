@@ -3,7 +3,7 @@ import { Vector3 } from 'three';
 import type { Game } from './game.ts';
 import type { Interest } from './interest.ts';
 import type { Place } from './making.ts';
-import { lines } from './lines.ts';
+import { GIFT, lines } from './lines.ts';
 import type { Ground } from '../play/me.ts';
 import { Walk } from '../engine/walk.ts';
 import type { IsleAction, MyIsle } from '../ui/contract.ts';
@@ -213,6 +213,7 @@ export class Sailing implements Ground {
     game.stage.setHour(view.hour);
     await this.veil(0);
     game.ui.line(surprise || (mine && isle.door === 'me' && game.friends && game.others.all.size ? lines.isle.private : lines.isle.arrive(name)), 8);
+    game.morning.land(where);
     game.taste.saw('leave-town');
     this.going = false;
   }
@@ -233,6 +234,7 @@ export class Sailing implements Ground {
     this.going = false;
   }
   private clear(): void {
+    this.game.morning.leaveIsland();
     this.paws.close(); this.game.dropQuestion();
     const v = this.view;
     if (!v) return;
@@ -328,13 +330,16 @@ export class Sailing implements Ground {
     ahead.y = view.floor(ahead.x, ahead.z);
     const tree = view.trees.filter((t) => !t.kept).sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0];
     if (tree && Math.hypot(tree.x - me.x, tree.z - me.z) < 2) out.push({ id: `tree${tree.x.toFixed(1)}`, kind: 'tree', at: new Vector3(tree.x, view.floor(tree.x, tree.z), tree.z), r: 2, weight: 0.3, text: lines.isle.tree, choices: [{ id: 'keep', label: lines.isle.keepTree }], pick: () => { const next = { ...isle, keep: [...isle.keep, [tree.x, tree.z] as [number, number]] }; this.isle = next; this.keepMine(next); tree.kept = true; game.ui.line(lines.isle.kept, 6); } });
+    const gift = game.morning.packed;
     if (game.stillFor > 2.2 && (view.water(ahead.x, ahead.z) ?? -99) < ahead.y) out.push({
       id: 'ground', kind: 'own-ground', at: me.clone(), r: 1, weight: -0.6, text: this.title,
-      choices: [{ id: 'shape', label: EARTH.shape }, { id: 'put', label: this.packed.length ? `${lines.isle.put}: ${this.packed[0]!.name}` : lines.isle.put }, { id: 'change', label: lines.isle.change }, ...(isle.falls.what !== 'nothing' ? [{ id: 'weather', label: lines.isle.weather, quiet: true }] : [])],
+      choices: [{ id: 'shape', label: EARTH.shape }, { id: 'put', label: gift || this.packed.length ? `${lines.isle.put}: ${(gift ?? this.packed[0]!).name}` : lines.isle.put }, { id: 'change', label: lines.isle.change }, ...(isle.falls.what !== 'nothing' ? [{ id: 'weather', label: lines.isle.weather, quiet: true }] : [])],
       pick: (c) => {
         if (c === 'shape') this.paws.open();
         const place: Place = { at: ahead, yaw: game.me.yaw + Math.PI, size: 2, spot: null, asks: 'whatever you like' };
-        if (c === 'put') { const p = this.packed.shift(); if (p) this.keepThing(p, place); else game.making.beginAt(place); }
+        if (c === 'put' && gift && isle.things.length >= 200) { game.ui.line(GIFT.crowded,6); return; }
+        if (c === 'put' && gift) { this.keepThing(gift,{ ...place,size:1 }); game.morning.placed('island'); }
+        else if (c === 'put') { const p = this.packed.shift(); if (p) this.keepThing(p, place); else game.making.beginAt(place); }
         if (c === 'change') { this.creating = false; game.making.active = true; game.ui.compose({ kind: 'isle', title: lines.isle.change, ghosts: ['keep that tree, change everything else', 'more wind', 'make it night, but kinder', 'let the rain fall up'], more: (t) => game.finish('isle', t) }); }
         if (c === 'weather') { const next: Isle = { ...isle, falls: { ...isle.falls, way: WAYS[(WAYS.indexOf(isle.falls.way) + 1) % WAYS.length]! } }; this.isle = next; this.keepMine(next); view.patch(next); game.ears.chord(0.3); }
       },

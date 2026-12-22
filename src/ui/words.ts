@@ -1,3 +1,5 @@
+import { GIFT } from '../game/lines.ts';
+
 // Every word a player can read on the glass, in one place, so a writer can redo them in one sitting.
 //
 // The voice: a warm, dry, slightly mischievous friend. Short. Concrete. Sentence case. True always: no invented
@@ -262,9 +264,9 @@ export const LAKE = {
 
 /* ---------- What my light thinks I like ---------- */
 export const BEADS = {
-  intro: 'Your light guesses what you like from what you do. Those guesses stay in this browser and only steer which suggestions you see.',
+  intro: GIFT.guesses,
   empty: 'No guesses yet. It has only just met you.',
-  stopped: 'It has stopped guessing. Suggestions now come in any order.',
+  stopped: GIFT.stopped,
   notMe: 'Not me',
   forget: 'Clear all guesses',
   stop: 'Stop guessing',

@@ -29,6 +29,7 @@ export type PanelKind = 'invite' | 'build' | 'people' | 'menu' | 'agent' | 'note
 export interface PanelData {
   agent: AgentCard;
   beads: Bead[];
+  guessing?: boolean;
   settings: Settings;
   me: { name: string; coat: Coat; keyLink: string; friendLink: string; friends: boolean };
   isle: MyIsle;

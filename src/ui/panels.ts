@@ -112,6 +112,7 @@ export class Panels {
   refresh(): void {
     const { kind, data } = this;
     if (!kind || !data) return;
+    if (data.guessing !== undefined) this.guessing = data.guessing;
     if(kind === 'notebook' && this.sig)return;
     const { left, ...agent } = data.agent, sig = JSON.stringify([kind, kind === 'menu' || kind === 'agent' ? [agent, leftWords(left)] : kind === 'say' ? [agent.state, agent.name] : 0, this.pasting, this.guessing, this.deleting, kind === 'menu' ? { ...data, agent: 0 } : kind === 'agent' ? 0 : { ...data, agent: 0 }]);
     if (sig === this.sig) return;
@@ -261,7 +262,7 @@ export class Panels {
     return [
       words(this.guessing ? BEADS.intro : BEADS.stopped, 'lead'),
       beads.length ? h('ul', { class: 'beads' }, ...beads.map((b) => h('li', {}, bead(b.strength, b.id), h('div', {}, h('b', {}, b.label), h('p', {}, b.why)), (() => { const x = quiet(BEADS.notMe, () => on.bead(b.id, 'not-me')); x.dataset.k = `bead-${b.id}`; x.setAttribute('aria-label', `${BEADS.notMe}: ${b.label}`); return x; })()))) : this.guessing ? h('div', { class: 'still' }, icon('thread', 64), words(BEADS.empty)) : null,
-      h('div', { class: 'choices' }, press(this.guessing ? BEADS.stop : BEADS.start, () => flip(!this.guessing), 'card', { key: 'guess' }), beads.length ? quiet(BEADS.forget, () => on.bead('', 'forget-all')) : null),
+      h('div', { class: 'choices' }, press(this.guessing ? BEADS.stop : BEADS.start, () => flip(!this.guessing), 'card', { key: 'guess' }), quiet(BEADS.forget, () => on.bead('', 'forget-all'))),
     ];
   }
 
