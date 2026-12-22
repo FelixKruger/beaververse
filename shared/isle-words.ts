@@ -199,8 +199,9 @@ function seat(isle: Isle, i: number, r: () => number): { at: [number, number, nu
     case 'scatter': { const a = 0.5 + i * 2.1, d = i ? Math.max(2.2, S * 0.09) : 0; return looking(-S * 0.24 + Math.cos(a) * d + 1.2, -S * 0.02 + Math.sin(a) * d + 1.5, S * 0.16, S * 0.1); }
     case 'crescent': return looking(side * k * 4.6 + near(), -S * 0.475 - k * 0.4, 0, S);
     case 'cloud': return looking(side * k * 4.4 + near(), S * 0.14 - k * 1.2, 0, S);
-    case 'spire': return looking(side * (2.4 + k * 4.2), S * 0.66 - k * 1.6, 0, S * 1.5);
-    default: return looking(side * (2.6 + k * 4.3) + near(), S * 0.5 - k * 2.2, 0, S * 1.5);
+    case 'spire': return looking(-side * (4.2 + k * 4.2), S * 0.66 - k * 1.6, 0, S * 1.5);
+    // The way up from the boat wanders east, so the first thing stands just west of it.
+    default: return looking(side > 0 ? -(2.6 + k * 4.3) + near() : S * 0.1 + 3.6 + k * 3.8 + near(), S * 0.5 - k * 2.2, 0, S * 1.5);
   }
 }
 const round = (v: number) => Math.round(v * 100) / 100 + 0;

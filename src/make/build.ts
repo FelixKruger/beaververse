@@ -279,14 +279,24 @@ function jointFor(limb: number, own: Piece[], rest: Piece[], all: Piece[]): Join
   return { limb, parent: 0, at, side: Math.abs(n[0]) > 0.35 ? Math.sign(n[0]) : 1, tilt: Math.abs(n[2]) > 0.72 ? 'y' : 'z', axle, lid, tip: [tip[0], tip[1], tip[2]], out: out.map((v) => v / ol) as V3 };
 }
 
+const gap = (a: Piece[], b: Piece[]): number => Math.min(...a.flatMap((p) => b.map((q) => Math.hypot(p.part.p[0] - q.part.p[0], p.part.p[1] - q.part.p[1], p.part.p[2] - q.part.p[2]))));
 /** A pair of wings or four wheels share a limb number but need a joint each. */
-function split(own: Piece[], spins: boolean): Piece[][] {
+function split(own: Piece[], does: Set<string>): Piece[][] {
+  // A door and its knob open together.
+  if (does.has('open') || does.has('spit') || does.has('puff')) return [own];
+  const spins = does.has('spin');
   const sets: Piece[][] = [];
   for (const p of own) {
     const hits = sets.filter((s) => s.some((q) => { const [ax, ay, az] = p.part.p, [bx, by, bz] = q.part.p; for (let t = 0; t <= 1; t += 0.125) { const x = lerp(ax, bx, t), y = lerp(ay, by, t), z = lerp(az, bz, t); if (Math.max(p.solid(x, y, z), q.solid(x, y, z)) < 0.02 * (p.big + q.big)) return true; } return false; }));
     const merged = [p, ...hits.flat()];
     for (const h of hits) sets.splice(sets.indexOf(h), 1);
     sets.push(merged);
+  }
+  // A crumb belongs to whatever big piece is nearest.
+  const big = (s: Piece[]) => Math.max(...s.map((p) => p.big)), most = Math.max(...sets.map(big));
+  for (const s of sets.filter((q) => big(q) < most * 0.3)) {
+    const home = sets.filter((q) => q !== s && big(q) >= most * 0.3).sort((a, b) => gap(a, s) - gap(b, s))[0];
+    if (home) { home.push(...s); sets.splice(sets.indexOf(s), 1); }
   }
   if (sets.length < 2 || sets.length > 6) return [own];
   // Many pieces on one hub, like a carousel, turn as one. Wheels each turn on their own axle.
@@ -312,7 +322,7 @@ function carve(thing: Thing): Carving {
   for (const limb of moved) {
     const own = pieces.filter((p) => p.part.limb === limb), rest = pieces.filter((p) => p.part.limb !== limb);
     if (!own.length) continue;
-    for (const set of split(own, thing.habits.some((h) => h.limb === limb && h.do === 'spin'))) { for (const p of set) jointOf.set(p, joints.length); joints.push(jointFor(limb, set, rest, pieces)); }
+    for (const set of split(own, new Set(thing.habits.filter((h) => h.limb === limb).map((h) => h.do)))) { for (const p of set) jointOf.set(p, joints.length); joints.push(jointFor(limb, set, rest, pieces)); }
   }
   // Eyes that match in height blink together.
   for (const e of eyes) {

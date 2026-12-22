@@ -99,6 +99,7 @@ export class Sailing implements Ground {
     this.isle = isle; this.mine = mine; this.title = name; this.where = where;
     game.link.send({ t: 'place', where, ...(mine ? { isle } : {}) });
     const view = this.view = buildIsle(isle, game.stage);
+    view.onNote = (midi, at, beats) => game.ears.log(midi, at, 0.5, Math.max(0, beats) * 0.6);
     this.walk = new Walk((x, z) => view.floor(x, z));
     this.walk.add(view.decks, view.solids);
     game.town.show(false);
@@ -151,6 +152,10 @@ export class Sailing implements Ground {
     this.game.ui.line(lines.thing.kept, 5);
   }
   offered(o: Offer): void { if (o.isle && this.mine && this.isle) { const next = readIsle({ ...this.isle, ...o.isle, v: 1 }); if (next) { this.isle = next; this.view?.patch(next); this.keepMine(next); this.game.lightTalk(o.why); } this.game.answerOffer(true); } }
+
+  /** Slaps and splashes are heard here too. */
+  hear(on: 'slap' | 'touch', at: Vector3): void { this.view?.hear(on, [at.x, at.y, at.z]); }
+  splash(at: Vector3, strength: number): void { this.view?.splash(at.x, at.z, strength); }
 
   interests(): Interest[] {
     const { view, isle, game } = this, out: Interest[] = [];

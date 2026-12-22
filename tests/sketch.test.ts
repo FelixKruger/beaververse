@@ -42,6 +42,7 @@ test('every word on the shelf draws something, as a thing and as a hat', () => {
     assert.ok(s, w);
     assert.deepEqual(s.missed, [], w);
     assert.ok(s.thing.parts.length >= 2, w);
+    assert.ok(s.thing.parts.filter((p) => p.m === 'glow').length < 10, `${w} has too many lights for the town`);
     assert.ok(s.thing.habits.length >= 1, `${w} does nothing`);
     sound(s.thing, 0.9, w);
   }

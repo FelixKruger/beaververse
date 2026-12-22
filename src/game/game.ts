@@ -38,12 +38,18 @@ import { BELL, BOOM, DAM, damPoint, dockPoint, GATE, PLACES, RIDE_BURST, RIDE_LE
 import { CROSS, facing, inPond, other, PACE, POND, rippleBeat, slotAt, slotBeat, SLOTS, stumpAt } from '../../shared/pond.ts';
 import type { Arrival, Stump, Wave } from '../../shared/pond.ts';
 import { MODES, PHRASES, PROTOCOL } from '../../shared/protocol.ts';
-import type { Band, News, Offer, RimLog, ToYou, TownThing, Wish } from '../../shared/protocol.ts';
+import type { Band, IsleCard, News, Offer, RimLog, ToYou, TownThing, Wish } from '../../shared/protocol.ts';
 
 const V = (p: readonly [number, number, number]) => new Vector3(...p);
 /** A golden evening, blue hour, lantern night and dawn, every forty minutes, the same for everyone. */
 const DAY = 40 * 60 * 1000;
 const HAND = new Vector3();
+/** Three islands the town made itself, so the lake is never quite empty. They say so. */
+const TOWN_ISLES: IsleCard[] = [
+  { id: 'rain-goes-home', name: 'The rain goes home', by: 'town', maker: 'the town', hue: 200, seed: 11, what: 'Rain falls up here. Sail between the trees.', door: 'open' },
+  { id: 'room-for-one', name: 'Room for one', by: 'town', maker: 'the town', hue: 40, seed: 23, what: 'Small and quiet. One chair.', door: 'open' },
+  { id: 'no-ducks-here', name: 'No ducks here', by: 'town', maker: 'the town', hue: 340, seed: 37, what: 'There are no ducks here.', door: 'open' },
+];
 /** Spare logs, by the south steps. */
 const PILE = new Vector3(-3.1, 0, 11.6);
 
@@ -265,7 +271,7 @@ export class Game {
 
   private splashed(at: Vector3, fall: number): void {
     const here = this.p3(at), size = Math.min(0.62, 0.22 + fall * 0.06);
-    if (inPond(at.x, at.z, 0.1)) this.town.pond.splash(at.x, at.z, size);
+    if (this.phase === 'isle') this.sailing.splash(at, size); else if (inPond(at.x, at.z, 0.1)) this.town.pond.splash(at.x, at.z, size);
     this.ears.splash(here, size);
     if (fall > 1) { this.lens = Math.min(1, fall / 6); this.eye.jolt = Math.min(1, fall / 9); }
     this.taste.saw('swim');
@@ -296,6 +302,7 @@ export class Game {
   private slapped(hold: number): void {
     const { me } = this, stump = me.stump, at = this.p3(me.at), force = Math.min(1, 0.4 + hold * 0.6);
     this.note('slap');
+    if (this.phase === 'isle') { this.ears.slap(at, force, me.inWater ? 'water' : 'ground'); this.sailing.hear('slap', me.at); if (me.inWater) this.sailing.splash(me.at, force); return; }
     if (stump || me.inWater) {
       const [sx, sz] = stump ? stumpAt(stump) : [me.at.x, me.at.z];
       this.link.send({ t: 'slap', stump, x: me.at.x, z: me.at.z, beat: this.link.beat, hold, off: Math.hypot(me.at.x - sx, me.at.z - sz) });
@@ -352,7 +359,7 @@ export class Game {
   private hear(m: ToYou): void {
     switch (m.t) {
       case 'welcome': {
-        this.myId = m.you.id; this.name = m.you.name; this.room = m.room; this.friends = m.friends; this.rim = m.rim; this.bands = m.bands; this.things = m.things; this.wishes = m.wishes; this.isles = m.isles; this.news = m.news; this.logs = m.logs;
+        this.myId = m.you.id; this.name = m.you.name; this.room = m.room; this.friends = m.friends; this.rim = m.rim; this.bands = m.bands; this.things = m.things; this.wishes = m.wishes; this.isles = [...TOWN_ISLES, ...m.isles]; this.news = m.news; this.logs = m.logs;
         this.save.key = m.key; this.keep();
         this.agent.friends = m.friends;
         this.others.clear();
@@ -423,7 +430,7 @@ export class Game {
       case 'agent-said': this.lightTalk(m.text); this.ears.companion(this.p3(this.light.group.position), 'chirp'); break;
       case 'offer': this.offered(m.offer); break;
       case 'wish': this.wishes = [...this.wishes.filter((w) => w.id !== m.wish.id), m.wish]; this.town.village.wishTags(this.wishes.length); this.refresh(); break;
-      case 'isles': this.isles = m.isles; if (this.town.built) this.town.far.set(m.isles); this.refresh(); break;
+      case 'isles': this.isles = [...TOWN_ISLES, ...m.isles]; if (this.town.built) this.town.far.set(this.isles); this.refresh(); break;
       case 'news': this.news = m.news; this.refresh(); break;
     }
   }

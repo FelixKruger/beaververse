@@ -13,7 +13,8 @@ import type { P3 } from './shape.ts';
 const low = quality.land < 130;
 /** More lights than this would be a coast, not a lake. The list in the panel still has them all. */
 const MOST = 48;
-const NEAR = -95, FAR = -260, APART = 34;
+// The far shore closes in at about 95 m, so the islands float well inside it.
+const NEAR = -60, FAR = -88, APART = 17;
 
 interface Light { card: IsleCard; at: P3; group: Group; glow: Mesh; streak: Mesh; rise: number; leaving: boolean }
 
@@ -42,7 +43,7 @@ export function makeFarIsles(cards: IsleCard[]): Part & { set(cards: IsleCard[])
       const at = old?.at ?? berth(c);
       if (old) drop(old);
       const g = new Group(), body = new Mesh(silhouette(c), misty()), glow = new Mesh(glowShape, lamp(c.seed, false)), streak = new Mesh(glowShape, lamp(c.seed, true));
-      g.position.set(at[0], at[1] - 9, at[2]); glow.position.set(0, 1.9, 5); streak.position.set(0, 0, 5.5); streak.visible = !quality.mirror;
+      g.position.set(at[0], at[1] - 9, at[2]); glow.position.set(0, 1.5, 2.6); streak.position.set(0, 0, 3); streak.visible = !quality.mirror;
       glow.renderOrder = streak.renderOrder = 8; body.name = c.name;
       g.add(body, glow, streak); group.add(g);
       lights.set(c.id, { card: c, at, group: g, glow, streak, rise: 0, leaving: false });
@@ -99,7 +100,7 @@ function lamp(seed: number, streak: boolean): ShaderMaterial {
 function silhouette(card: IsleCard): BufferGeometry {
   const seed = Math.abs(Math.floor(card.seed)), R = rng(seed + 3), isle = plainIsle(seed);
   isle.land.shape = LANDS[seed % LANDS.length]!; isle.land.size = 24; isle.land.height = 5 + R() * 9; isle.trees.count = low ? 5 : 8;
-  const shape = makeShape(isle), scale = 0.32 + R() * 0.12, P: number[] = [], C: number[] = [], I: number[] = [];
+  const shape = makeShape(isle), scale = 0.15 + R() * 0.06, P: number[] = [], C: number[] = [], I: number[] = [];
   const hue = ((card.hue > 1 ? card.hue / 360 : card.hue) % 1 + 1) % 1, land = new Color('#3f6152').lerp(new Color().setHSL(hue, 0.35, 0.38), 0.4), leaf = new Color('#2f5244').lerp(new Color().setHSL(hue, 0.45, 0.32), 0.5);
   const put = (x: number, y: number, z: number, c: Color) => { P.push(x * scale, y * scale, z * scale); C.push(c.r, c.g, c.b); return P.length / 3 - 1; };
   if (shape.chunks.length) for (const c of shape.chunks) {
