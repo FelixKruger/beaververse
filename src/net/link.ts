@@ -19,8 +19,10 @@ export class Link {
   private askedOpen = false;
   private resting = false;
   forget(): void { this.forgotten=true;this.hello.key=null;this.socket?.close();this.socket=null;this.room=null; }
-  /** Stop dialling: the beaver is in another window, or this page is too old to come in. Only a reload brings it back. */
+  /** Stop dialling: the beaver is in another window, or this page is too old to come in. */
   rest(): void { this.resting = true; this.socket?.close(); this.socket = null; }
+  /** Back to the same room in this window, with everything on the page as it was. */
+  wake(): void { const url = townUrl(); if (!this.resting || !url) return; this.resting = false; this.tries = 0; this.dial(url); }
   state: 'opening' | 'live' | 'alone' | 'lost' = 'opening';
   private zero = Date.now();
   private offset = 0;
@@ -76,7 +78,8 @@ export class Link {
     s.onmessage = (e) => { try { this.take(JSON.parse(String(e.data)) as ToYou); } catch (err) { console.error('unreadable message', err); } };
     s.onclose = () => {
       clearTimeout(slow);
-      if (this.forgotten || this.resting) return;
+      // A line that was let go, or that another one has taken over from, has nothing left to do.
+      if (this.forgotten || this.resting || (open && this.socket !== s)) return;
       this.socket = null;
       // Never been in: play alone. Dropped out: keep trying, the town is probably restarting.
       if (!open && this.state === 'opening') { void this.alone(); return; }

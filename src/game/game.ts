@@ -807,7 +807,9 @@ export class Game {
     if (out === 'room') { tellStay(this.root, ME.roomNo(why), ME.roomOk); return; }
     if (out !== 'shut') this.link.rest();
     this.meeting.lost(); this.others.clear(); this.ui.data(this.data());
-    tellStay(this.root, why, out === 'old' ? ME.reload : out === 'moved' ? ME.here : ME.again, () => location.reload());
+    const tell = () => tellStay(this.root, why, out === 'old' ? ME.reload : out === 'moved' ? ME.here : ME.again, () => { if (out === 'moved') this.link.wake(); else location.reload(); });
+    // The notebook does not need the room, and nobody should lose a sentence to a message. It waits until the notebook is closed.
+    if (this.panel === 'notebook') this.afterNotes = tell; else tell();
   }
   private keyFromLink(): string | null {
     const key = linkedKey(location.href, currentTown(), usualTown());
@@ -936,7 +938,7 @@ export class Game {
 
   // ---- panels ---------------------------------------------------------------------------------------------------
 
-  open(kind: PanelKind | null): void { this.pulse.panel(kind); this.panel = kind; if (kind) { this.show(null); this.nudge = null; this.ui.ghost(null); this.ears.ui('open'); } this.ui.panel(kind, this.data()); }
+  open(kind: PanelKind | null): void { this.pulse.panel(kind); this.panel = kind; if (kind) { this.show(null); this.nudge = null; this.ui.ghost(null); this.ears.ui('open'); } this.ui.panel(kind, this.data()); if (kind !== 'notebook') { this.afterNotes?.(); this.afterNotes = null; } }
   refreshMeeting(): void { if (this.panel === 'people') this.refresh(); }
   refresh(): void { if (this.panel) this.ui.data(this.data()); }
   private data(): PanelData {
@@ -952,6 +954,7 @@ export class Game {
   private applySettings(): void { const s = this.save.settings; this.ears.mute(!s.sound); this.ears.hush(s.quietPond); this.eye.steady = s.steady; this.keep(); }
   keep(): void { if(this.forgotten)return;this.save.taste = this.taste.save(); this.save.last = Date.now(); if (!keepSave(this.save) && !this.toldFull) { this.toldFull = true; this.ui.line(ME.noMemory, 14); } }
   private toldFull = false;
+  private afterNotes: (() => void) | null = null;
   done(what: string): void { if (!this.save.done.includes(what)) { this.save.done.push(what); this.keep(); } }
   note(what: string): void { this.lately.push(what); if (this.lately.length > 20) this.lately.shift(); this.taste.saw(what); this.wear(); }
   /** The light wears what it thinks you like, where you can see it. */
