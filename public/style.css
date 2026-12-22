@@ -376,3 +376,4 @@
 /* A passing line never lies on top of a sheet you are reading. Some sheets hold words that have to be compared. */
 #ui.reading .low { z-index: 3; }
 @media (max-width: 700px) { #ui.reading .low { bottom: auto; top: max(4.8rem, calc(var(--sat) + 4.4rem)); right: 1rem; } }
+#ui.composing .jump { display: none; }
