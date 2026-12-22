@@ -34,6 +34,17 @@ test('night board starts empty, reveals after surfacing, keeps three and resets 
   assert.equal(b.best.length, 3); assert.ok(b.best.every(f => f.name.startsWith('beaver ')));
   assert.ok(b.last.size === 5); b.step(86400000); assert.deepEqual(b.best, []);
 });
+test('Dusk Bell keeps a separate board and opens a fresh one at its second ring', () => {
+  const b = new FlopBook(), first = Date.UTC(2026, 11, 22, 20);
+  dive(b, 'early', first - 10000); b.step(first - 4000);
+  assert.equal(b.atBell(first - 1), null);
+  assert.deepEqual(b.atBell(first), []);
+  dive(b, 'at the bell', first + 5000); b.step(first + 12000);
+  assert.deepEqual(b.atBell(first + 12000)?.map(f => f.by), ['at the bell']);
+  assert.equal(b.atBell(first + 600000), null);
+  assert.deepEqual(b.atBell(first + 12 * 3600000), []);
+});
+
 test('two landings in a second are both recognised before either card is sent', () => {
   const b = new FlopBook(); dive(b, 'one'); dive(b, 'two', 100500);
   const ready = b.step(110000); assert.equal(ready.length, 2); assert.ok(ready.every(f => f.together));

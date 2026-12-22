@@ -878,6 +878,30 @@ export class Sound implements Ears {
     stock();
   }
 
+  private visitorContext: AudioContext | null = null;
+
+  /** Explicitly armed by the visitor. The ordinary sound desk sleeps when the tab is hidden. */
+  armVisitor(yes: boolean): void {
+    if (yes && !this.visitorContext) {
+      this.visitorContext = this.makeContext();
+      void this.visitorContext.resume().catch(() => {});
+    } else if (!yes && this.visitorContext) {
+      void this.visitorContext.close().catch(() => {});
+      this.visitorContext = null;
+    }
+  }
+
+  visitor(): void {
+    const ctx = this.visitorContext;
+    this.visitorContext = null;
+    if (!ctx) return;
+    if (this.muted) { void ctx.close().catch(() => {}); return; }
+    const note = ctx.createBufferSource(), level = ctx.createGain();
+    note.buffer = tapeFor('log 52'); level.gain.value = 0.085;
+    note.connect(level).connect(ctx.destination); note.start();
+    note.onended = () => { void ctx.close().catch(() => {}); };
+  }
+
   get awake(): boolean { return this.desk !== null && (this.desk.ctx.state === 'running' || this.resting); }
 
   wake(): void {

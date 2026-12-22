@@ -5,7 +5,7 @@ import { PROTOCOL } from '../../shared/protocol.ts';
 import type { Coat, ToRoom, ToYou } from '../../shared/protocol.ts';
 import { currentTown, usualTown } from './town.ts';
 
-export interface Hello { key: string | null; name: string | null; coat: Coat; room: string | null }
+export interface Hello { key: string | null; name: string | null; coat: Coat; room: string | null; hidden?: string[] }
 
 /** Where the town lives. A page can name another server; GitHub Pages has none of its own. */
 function townUrl(): string | null {

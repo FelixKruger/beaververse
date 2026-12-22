@@ -18,6 +18,8 @@ import { Nudges } from '../play/nudges.ts';
 import { finishable, INTRO, WHERE } from '../play/nudges.ts';
 import { buildThing } from '../make/build.ts';
 import type { Nudge, Scene as NudgeScene } from '../play/nudges.ts';
+import { Contributions } from './contributions.ts';
+import { Meeting } from './meeting.ts';
 import { Others } from '../play/others.ts';
 import { POST } from '../town/friends.ts';
 import type { Other } from '../play/others.ts';
@@ -27,7 +29,7 @@ import { Link } from '../net/link.ts';
 import { beaverLink, currentTown, linkedKey, usualTown } from '../net/town.ts';
 import { createUi } from '../ui/ui.ts';
 import type { AgentCard, ComposeKind, PanelData, PanelKind, Prompt, Tag, Ui } from '../ui/contract.ts';
-import { CONTROLS, ISLE } from '../ui/words.ts';
+import { CONTROLS, ISLE, PEOPLE } from '../ui/words.ts';
 import { lines as words } from './lines.ts';
 import { Arrival as GateArrival } from './arrival.ts';
 import { Cues } from './cues.ts';
@@ -75,6 +77,8 @@ export class Game {
   readonly eye: Eye;
   readonly ears = new Sound();
   readonly others = new Others();
+  readonly meeting = new Meeting(this);
+  readonly contributions = new Contributions(this);
   readonly folk = new FolkDraw();
   readonly save = loadSave();
   private forgotten = false;
@@ -165,6 +169,8 @@ export class Game {
 
     performance.measure('opening-beaver-light', {start:buildAt,end:performance.now()}); buildAt=performance.now();
     this.ui = createUi(root, {
+      build: (what, id) => this.contributions.act(what, id),
+      meet: (what, id, text) => this.meeting.act(what, id, text),
       jump: () => this.jump(), jumpRelease: () => this.me.jumpRelease(), use: () => this.use(), light: () => this.openLight(),
       press: () => this.press(), release: () => this.release(), quiet: () => this.slipIn(),
       choose: (_p, choice) => this.pick(choice),
@@ -202,7 +208,7 @@ export class Game {
     this.sign = new SignBoard();
     this.flopJudges = new FlopJudges();
     this.town.group.add(this.flopJudges.board.group);
-    this.link = new Link({ key: this.keyFromLink() ?? this.save.key, name: this.save.name, coat: this.save.coat, room: new URLSearchParams(location.search).get('meet') }, (m) => this.hear(m), () => this.refresh());
+    this.link = new Link({ key: this.keyFromLink() ?? this.save.key, name: this.save.name, coat: this.save.coat, room: new URLSearchParams(location.search).get('meet'), hidden: [...this.meeting.hidden] }, (m) => this.hear(m), (state) => { if (state === 'lost') { this.meeting.lost(); this.others.clear(); this.ui.data(this.data()); } });
     window.addEventListener('beaver-forgotten',()=>{this.forgotten=true;this.link.forget();});
 
     U.uIgnite.value = 0;
@@ -392,6 +398,8 @@ export class Game {
   private arrived(): void {
     this.light.group.visible = true;
     this.light.group.position.copy(this.me.at).add(new Vector3(-0.62, 1.52, 0));
+    this.meeting.arrived();
+    this.contributions.arrived();
     this.save.rode = true;
     this.keep();
     if (this.news.length) this.cues.at(this.link.beat + 26, () => { const n = this.news[0]; if (n) { this.lightTalk(n.text); if (n.go) this.lead = { to: V(n.go), until: this.time + 40 }; } });
@@ -403,6 +411,7 @@ export class Game {
     this.done('tail-key');
     const { me } = this, stump = me.stump, at = this.p3(me.at), force = Math.min(1, 0.4 + hold * 0.6);
     this.note('slap');
+    this.link.send({ t: 'meet-slap' });
     if (this.phase === 'isle') { this.ears.slap(at, force, me.inWater ? 'water' : 'ground'); this.sailing.hear('slap', me.at); if (me.inWater) this.sailing.splash(me.at, force); return; }
     if (stump || me.inWater) {
       const [sx, sz] = stump ? stumpAt(stump) : [me.at.x, me.at.z];
@@ -449,7 +458,7 @@ export class Game {
     if (a.stump === 'B' && !who.length) this.plonk.fly(a.height, a.wave.id);
   }
 
-  private ring(strength: number): void {
+  ring(strength: number): void {
     this.town.flume.ring(strength);
     this.ears.bell([BELL.x, BELL.lip + 0.5, BELL.z], strength);
     this.town.tree.shiver(strength * 0.35);
@@ -459,6 +468,12 @@ export class Game {
 
   private hear(m: ToYou): void {
     switch (m.t) {
+      case 'made': this.contributions.receive(m); this.refresh(); break;
+      case 'meet-pair': this.meeting.paired = m.with; if (!m.with) this.paw = null; this.refresh(); break;
+      case 'meet-wave': case 'meet-high': case 'meet-judge': case 'meet-card': this.meeting.gesture(m, this.time); break;
+      case 'meet-coming': this.meeting.coming(m.by); break;
+      case 'meet-trip': void this.meeting.trip(m); break;
+      case 'presence': this.meeting.presence(m.count, m.lastLeft); this.ui.data(this.data()); break;
       case 'folk': this.folk.receive(m.folk); break;
       case 'folk-answer': this.folk.reply(m.who,m.text,m.ai); if(!this.folk.bodies[m.who] || this.folk.bodies[m.who]!.group.position.distanceTo(this.me.at)>6)this.ui.line(m.text,9); break;
       case 'welcome': {
@@ -467,6 +482,7 @@ export class Game {
         this.agent.friends = m.friends;
         this.others.clear();
         for (const p of m.people) if (p.id !== this.myId) this.others.join(p);
+        this.meeting.welcome(m);
         this.making.setHat(m.hat);
         this.sailing.sync(m.own, m.removed, true);
         if (this.town.built) this.settleIn();
@@ -478,7 +494,7 @@ export class Game {
       case 'join': {
         // Someone already here means only that their light came or went.
         const known = this.others.all.has(m.person.id);
-        if (m.person.id === this.myId) break;
+        if (m.person.id === this.myId || this.meeting.hidden.has(m.person.id)) break;
         if (known) this.others.companion(m.person.id, m.person.companion); else { this.others.join(m.person); this.ears.voice(m.person.at, 'hello'); }
         this.refresh();
         break;
@@ -494,7 +510,7 @@ export class Game {
         else if (this.friends && m.where && this.phase === 'town') { this.pinned = this.time + 14; this.show({ id: `after${m.id}`, kind: 'paw', at: this.me.at.clone(), r: 60, text: words.person.sailed(o.person.name, m.isle?.name), choices: [{ id: 'yes', label: words.person.after }, { id: 'no', label: words.notNow, quiet: true }], pick: (c) => { if (c === 'yes') this.sailing.follow(m.where, m.isle); } }); }
         break;
       }
-      case 'flops': this.flopJudges.receive(m.flop, m.best); break;
+      case 'flops': this.flopJudges.receive(m.flop, m.best, m.dusk); break;
       case 'isle-earth': this.sailing.shaped(m.id, m.patch, m.at, m.by); break;
       case 'moves': this.others.moves(m.m, this.time); break;
       case 'coat': { const o = this.others.all.get(m.id); if (o) { o.person.name = m.name; o.person.coat = m.coat; o.beaver.dress({ fur: m.coat.fur, scarf: m.coat.scarf }); } if (m.id === this.myId) this.name = m.name; break; }
@@ -537,6 +553,8 @@ export class Game {
       case 'gone': this.things = this.things.filter((t) => t.id !== m.id); this.rim = this.rim.filter((l) => l.id !== m.id); this.making.setThings(this.things); this.town.pond.setRim(this.rim); if (this.making.hatId === m.id) this.making.setHat(null); break;
       case 'hat': this.making.setHat(m.hat); break;
       case 'said': {
+        if (this.meeting.hidden.has(m.by)) break;
+        if (m.by === this.meeting.paired && this.panel === 'people') this.ui.line(m.text, 8);
         if (m.from === 'companion') { if (m.by === this.myId) this.lightTalk(m.text); else { const o = this.others.all.get(m.by); if (o) o.says = { text: m.text, until: this.time + 6 }; } }
         else { this.others.say(m.by, m.text, this.time); const o = this.others.all.get(m.by); if (o) this.ears.voice(this.p3(o.at), 'happy'); }
         break;
@@ -553,6 +571,7 @@ export class Game {
   }
 
   private kept(what: string, id: string): void {
+    if (what === 'meet-report') { this.meeting.reported(); return; }
     if(this.link.state==='alone'){
       const log=this.rim.find(l=>l.id===id);
       if(what==='log' && log)offlineMoment(NOTEBOOK.log(log.slot+1,NAMES[noteOf(log.log.cut) % 12]!));
@@ -574,7 +593,7 @@ export class Game {
 
   // ---- logs -----------------------------------------------------------------------------------------------------
 
-  private startChew(wood: number): void {
+  startChew(wood: number): void {
     if (this.chew || this.carried) return;
     this.me.state = 'held';
     this.me.mode = 'chew';
@@ -616,7 +635,7 @@ export class Game {
   }
 
   /** The empty places a beaver could fill, and why not when it may not. */
-  private gaps(): { slot: number; ok: boolean; mine: boolean }[] {
+  gaps(): { slot: number; ok: boolean; mine: boolean }[] {
     const taken = new Map(this.rim.map((l) => [l.slot, l]));
     return Array.from({ length: SLOTS }, (_, slot) => slot).filter((s) => !taken.has(s)).map((slot) => { const across = taken.get(facing(slot)); return { slot, ok: across?.by !== this.myId, mine: across?.by === this.myId }; });
   }
@@ -640,6 +659,8 @@ export class Game {
     if (spare && ready) add({ id: 'log', kind: 'log', at: first ? this.gift.mesh.position : PILE, r: first ? 9 : 2.6, weight: this.save.done.includes('log') ? 0 : 0.9, text: first ? words.log.bump : words.log.text, small: words.log.small, choices: [{ id: 'chew', label: words.log.chew }, { id: 'no', label: words.notNow, quiet: true }], pick: (c) => (c === 'chew' ? this.startChew(Math.floor(Math.random() * 6)) : this.dismiss()) });
     for (const g of this.gaps()) if (g.mine) { const s = slotAt(g.slot); add({ id: `gap${g.slot}`, kind: 'gap', at: new Vector3(s.x, POND.rim, s.z), r: 1.7, text: words.gap.yours, choices: [{ id: 'send', label: words.gap.send }, { id: 'leave', label: words.gap.leave, quiet: true }], pick: (c) => this.sendGap(c) }); }
     for (const l of this.rim) add({ id: `log${l.slot}`, kind: 'rim-log', at: p.logPoint(l.slot), r: 1.15, text: l.by === 'river' ? words.rim.river : l.by === this.myId ? words.rim.mine : words.rim.theirs(l.maker), choices: [{ id: 'how', label: words.how }, { id: 'ring', label: words.rim.ring }], pick: (c) => { if (c === 'how') { this.taste.saw(`how:${l.slot}`); this.ui.line(explainLog(l.log, l.slot), 12); } else { this.taste.saw(`ring-log:${l.slot}`); this.ears.log(noteOf(l.log.cut), this.p3(p.logPoint(l.slot)), 0.8); } } });
+    add(this.meeting.bellInterest());
+    add(this.contributions.board());
     const { perch, wishTree, steward, fire } = PLACES;
     if (this.agent.state === 'none' || this.agent.state === 'invited') add({ id: 'perch', kind: 'perch', at: new Vector3(perch.x, 0, perch.z), r: 2, text: words.perch.text, small: words.perch.small, choices: [{ id: 'mine', label: words.perch.connect }, { id: 'fine', label: words.perch.fine, quiet: true }], pick: (c) => { this.meetLight(); if (c === 'mine') this.open('agent'); else this.dismiss(); } });
     add({ id: 'wish-tree', kind: 'wish-tree', at: new Vector3(wishTree.x, 0, wishTree.z), r: 2.6, text: words.wish.text, choices: [{ id: 'wish', label: words.wish.make }, { id: 'read', label: words.wish.read, quiet: true }], pick: (c) => (c === 'wish' ? this.making.wish(null) : this.open('wishes')) });
@@ -704,9 +725,16 @@ export class Game {
     if (choice !== 'send') { this.dismiss(); return; }
     this.invite(words.gap.message);
   }
+  openInvite(): void {
+    if (this.link.state !== 'live') { this.ui.line(PEOPLE.offlineInvite, 6); return; }
+    if (!this.friends) {
+      this.afterRoom = () => this.open('invite');
+      this.link.send({ t: 'hello', v: PROTOCOL, key: this.save.key, name: this.save.name, coat: this.save.coat, room: 'new', hidden: [...this.meeting.hidden] });
+    } else this.open('invite');
+  }
   invite(message: string): void {
     // A link leads to a room of your own, where friends can type and their agents can meet yours.
-    if (!this.friends && this.link.state === 'live') { this.afterRoom = () => this.invite(message); this.link.send({ t: 'hello', v: PROTOCOL, key: this.save.key, name: this.save.name, coat: this.save.coat, room: 'new' }); return; }
+    if (!this.friends && this.link.state === 'live') { this.afterRoom = () => this.invite(message); this.link.send({ t: 'hello', v: PROTOCOL, key: this.save.key, name: this.save.name, coat: this.save.coat, room: 'new', hidden: [...this.meeting.hidden] }); return; }
     const url = this.friendLink(), text = `${message} ${url}`;
     if (navigator.share && matchMedia('(pointer: coarse)').matches) void navigator.share({ text: message, url }).catch(() => undefined);
     else void navigator.clipboard?.writeText(text).then(() => this.ui.line(words.copied.friend), () => this.ui.line(url, 15));
@@ -724,7 +752,13 @@ export class Game {
 
   // ---- people ---------------------------------------------------------------------------------------------------
 
-  private holdOut(to: string): void { this.link.send({ t: 'paw', to }); this.ui.line(words.person.offered, 5); this.taste.saw('near-person', 2); }
+  hideBeaver(id: string): void {
+    this.others.leave(id);
+    if (this.paw?.with === id) this.paw = null;
+    if (this.current?.id.includes(id)) { this.pinned = 0; this.show(null); }
+  }
+
+  holdOut(to: string): void { this.link.send({ t: 'paw', to }); this.ui.line(words.person.offered, 5); this.taste.saw('near-person', 2); }
   private pawFrom(from: string, yes?: boolean): void {
     const who = this.others.all.get(from);
     if (!who) return;
@@ -834,6 +868,7 @@ export class Game {
   // ---- panels ---------------------------------------------------------------------------------------------------
 
   open(kind: PanelKind | null): void { this.panel = kind; if (kind) { this.show(null); this.nudge = null; this.ui.ghost(null); this.ears.ui('open'); } this.ui.panel(kind, this.data()); }
+  refreshMeeting(): void { if (this.panel === 'people') this.refresh(); }
   refresh(): void { if (this.panel) this.ui.data(this.data()); }
   private data(): PanelData {
     const n = this.others.all.size;
@@ -841,6 +876,7 @@ export class Game {
       agent: this.agent, beads: this.taste.beads(), settings: this.save.settings,
       me: { name: this.name, coat: this.save.coat, keyLink: beaverLink(this.save.key ?? ''), friendLink: this.friendLink(), friends: this.friends },
       isle: this.sailing.card(), isles: this.isles, news: this.news, wishes: this.wishes, phrases: PHRASES,
+      people: this.meeting.data(this.isles), made: this.contributions.data,
       company: this.link?.state === 'alone' ? words.company.alone : this.link?.state === 'lost' ? words.company.lost : n === 0 ? words.company.justYou : words.company.others(n),
     };
   }
@@ -856,6 +892,7 @@ export class Game {
 
   private tick(dt: number): void {
     this.time += dt;
+    this.meeting.tick(this.time);
     const beat = this.link.beat, { me, eye, stage } = this;
     this.input.tick(dt);
     this.cues.tick(beat);
@@ -873,7 +910,7 @@ export class Game {
     if (this.town.built) for (const s of ['A', 'B'] as const) { const [x, z] = stumpAt(s); this.town.pond.stand(s, [...this.others.all.values()].filter((o) => Math.hypot(o.at.x - x, o.at.z - z) < 0.75 && o.at.y < 1.6).length); }
     this.plonk.judging = this.flopJudges.visiting;
     if (this.phase !== 'isle') this.plonk.update(dt, [...this.others.all.values()].some((o) => !o.person.place && this.onFar(o.at)) || me.stump === 'B' || (this.onFar(me.at) && me.inAir));
-    this.others.update(dt, this.time, this.sailing.where);
+    this.others.update(dt, this.time, this.sailing.where, this.me.at);
     this.flopJudges.tick(dt, this.time, this.town, this.ears, this.myId, !!(moving || dx || dy || zoom || this.panel), this.phase === 'town');
     this.folk.tick(dt, this.phase === 'town',this.me);
     this.driftLog(dt);
@@ -896,11 +933,12 @@ export class Game {
     this.lens = Math.max(0, this.lens - dt * 0.95);
     this.ui.lens(this.lens);
     this.hours(dt);
-    if (this.flopJudges.watching || this.readingBoard()) this.show(null); else this.ask();
+    if (this.flopJudges.watching || this.meeting.judging(this.time) || this.readingBoard()) this.show(null); else this.ask();
     this.thinkNudge();
     this.question();
     if (this.pickups.length) { for (const p of this.pickups) p.view.update(dt, beat); if (this.time > this.askAt) this.putAway(this.pickups[0]!.q.left); }
     this.drawTags();
+    this.meeting.drawMarkers(this.time);
   }
 
   private onFar(p: Vector3): boolean { const [x, z] = stumpAt('B'); return Math.hypot(p.x - x, p.z - z) < 1.1; }
@@ -989,7 +1027,7 @@ export class Game {
     if (this.chew) { me.mode = 'chew'; this.chew.update(dt); }
     this.carried?.update(dt);
     if (this.sailing.paws.working) me.mode = 'chew';
-    beaver.update(dt, { digging: this.sailing.paws.working, mode: me.mode, speed: me.speed, vy: me.vel.y, charge: this.phase === 'gate' ? this.strain : this.chew ? this.chew.effort : me.charge, lean: me.lean, turn: me.turn, wet: me.wet, flip: me.diving ? me.pitch : undefined, shake: this.flopJudges.shake(this.time), look: this.current ? this.current.at : null });
+    beaver.update(dt, { digging: this.sailing.paws.working, mode: this.meeting.pose(this.time, me.mode), speed: me.speed, vy: me.vel.y, charge: this.phase === 'gate' ? this.strain : this.chew ? this.chew.effort : me.charge, lean: me.lean, turn: me.turn, wet: me.wet, flip: me.diving ? me.pitch : undefined, shake: this.flopJudges.shake(this.time), look: this.current ? this.current.at : null });
   }
 
   private drawLight(dt: number): void {
@@ -1044,7 +1082,7 @@ export class Game {
     if (!this.paw || this.paw.leading) return;
     const o = this.others.all.get(this.paw.with);
     if (o && (o.person.place ?? null) !== this.sailing.where) return;
-    if (!o || Math.hypot(...Object.values(this.input.axis)) > 0.4) { this.paw = null; return; }
+    if (!o || Math.hypot(...Object.values(this.input.axis)) > 0.4) { this.link.send({ t: 'paw', to: this.paw.with, letGo: true }); this.paw = null; return; }
     const { me } = this, d = Math.hypot(o.at.x - me.at.x, o.at.z - me.at.z);
     if (o.mode === 'ride' && me.state === 'free') { this.rideAgain(); this.go(); return; }
     if (d > 14) { me.place(o.at.x - Math.sin(o.yaw) * 1.2, o.at.y + 0.1, o.at.z - Math.cos(o.yaw) * 1.2, o.yaw); return; }
@@ -1052,7 +1090,7 @@ export class Game {
   }
 
   private sendMove(): void {
-    if (this.time - this.sentAt < 0.08) return;
+    if (this.meeting.traveling || this.time - this.sentAt < 0.08) return;
     const { me } = this, r = (v: number) => Math.round(v * 100) / 100, m = { t: 'move' as const, at: [r(me.at.x), r(me.at.y), r(me.at.z)] as [number, number, number], yaw: r(me.yaw), mode: me.mode, vy: r(me.vel.y), pitch: r(me.pitch + (me.diving && me.mode === 'flop' ? Math.PI / 2 : 0)) };
     const key = JSON.stringify(m);
     if (key === this.sentKey && this.time - this.sentAt < 2) return;

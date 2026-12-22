@@ -39,6 +39,7 @@ const events = new Proxy({} as UiEvents, { get: (_, name) => (...args: unknown[]
 let ui: Ui;
 
 const plain: PanelData = {
+  people: { count: 1, left: null, watching: false, rows: [] },
   agent: { state: 'none', meet: false, friends: false }, beads: [], settings: { sound: true, quietPond: false, steady: false, tapToHold: false, quality: 'high', bigText: false },
   me: { name: 'Soggy Kettle', coat: { fur: 0, scarf: '#3c4a86', hat: null }, keyLink: 'https://example.test/#key=not-a-real-key', friendLink: 'https://example.test/?room=moss-kettle', friends: false },
   isle: { islands: [], removed: null, selected: null, here: null, fresh: false, exists: false, name: '', door: 'me', repo: null, json: null }, isles: [], news: [], wishes: [], phrases: PHRASES, company: 'Just you right now',

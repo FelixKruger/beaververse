@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
+import { beaverReports, Gestures } from '../shared/meet.ts';
+import { judge } from '../shared/flop.ts';
 import { plainIsle } from '../shared/isle.ts';
 import { plainLog } from '../shared/log.ts';
 import { SPOTS } from '../shared/plan.ts';
@@ -40,6 +42,98 @@ class Town {
 }
 const onStump = (t: Town, r: Room, client: string, stump: 'A' | 'B') => { const [x, z] = stumpAt(stump); t.put(r, client, x, POND.rim, z); };
 const quietly = async (work: () => unknown) => { const was = console.error; console.error = () => {}; try { await work(); } finally { console.error = was; } };
+
+test('presence counts joins, drops and returns and rounds a departure to an hour', () => {
+  const t = new Town(), r = t.room(), a = t.come(r, 'a');
+  assert.equal(t.last('a', 'presence').count, 1);
+  const b = t.come(r, 'b');
+  assert.equal(t.last('a', 'presence').count, 2);
+  r.leave('b');
+  assert.deepEqual(t.last('a', 'presence'), { t: 'presence', count: 1, lastLeft: Math.floor(t.ms / 3_600_000) * 3_600_000 });
+  assert.equal(t.come(r, 'back', { key: b.key }).you.id, b.you.id);
+  assert.equal(t.last('a', 'presence').count, 2);
+  t.come(r, 'replaced', { key: a.key });
+  assert.equal(t.last('replaced', 'presence').count, 2);
+});
+
+test('go finds a nearby landing and checks the live island door', () => {
+  const t = new Town(), r = t.room(), a = t.come(r, 'a'), b = t.come(r, 'b');
+  t.put(r, 'a', -2.6, 0, 12.4); t.put(r, 'b', -5, 0, 14);
+  assert.equal(r.handle('a', { t: 'meet-go', to: b.you.id }), null);
+  const trip = t.last('a', 'meet-trip');
+  assert.ok(Math.hypot(trip.at[0] + 5, trip.at[2] - 14) < 4);
+  assert.equal(t.last('b', 'meet-coming').by, a.you.id);
+  assert.equal(r.handle('b', { t: 'isle-act', action: 'new', isle: plainIsle(1) }), null);
+  const id = ownIsles(r.ledger.world, b.you.id)[0]!.id;
+  r.handle('b', { t: 'place', where: id });
+  assert.match(r.handle('a', { t: 'meet-go', to: b.you.id })!, /door is closed/);
+  assert.equal(t.all('a', 'meet-trip').length, 1);
+});
+
+test('a mutual paw gives both beavers a private line until either lets go or leaves', () => {
+  const t = new Town(), r = t.room(), a = t.come(r, 'a').you.id, b = t.come(r, 'b').you.id;
+  t.come(r, 'c');
+  assert.ok(r.handle('a', { t: 'say', to: b, text: 'Hello' }));
+  assert.ok(r.handle('b', { t: 'paw', to: a, yes: true }));
+  assert.equal(r.handle('a', { t: 'paw', to: b }), null);
+  assert.equal(r.handle('b', { t: 'paw', to: a, yes: true }), null);
+  assert.equal(r.handle('a', { t: 'say', to: b, text: 'Look at the pond.' }), null);
+  assert.equal(r.handle('b', { t: 'say', to: a, text: 'The pond!' }), null);
+  assert.equal(t.last('a', 'said').text, 'The pond!');
+  assert.equal(t.last('b', 'said').by, b);
+  assert.equal(t.all('c', 'said').length, 0);
+  assert.ok(r.handle('a', { t: 'say', to: b, text: 'https://example.test' }));
+  assert.equal(r.handle('a', { t: 'paw', to: b, letGo: true }), null);
+  assert.ok(r.handle('b', { t: 'say', to: a, text: 'Still there?' }));
+});
+
+test('hiding drops words on the server and a report contains only identifiers and time', () => {
+  const t = new Town(), r = t.room('FRIENDS', true), a = t.come(r, 'a'), b = t.come(r, 'b');
+  r.handle('a', { t: 'meet-hide', id: b.you.id });
+  r.handle('b', { t: 'phrase', n: 0 });
+  r.handle('b', { t: 'say', text: 'It is quiet.' });
+  r.aloud(b.you.id, 'A companion speaks.');
+  assert.equal(t.all('a', 'said').length, 0);
+  assert.ok(t.all('b', 'said').length);
+  r.leave('a');
+  assert.equal(t.come(r, 'back', { key: a.key, hidden: [b.you.id] }).people.length, 0);
+  r.handle('back', { t: 'meet-report', id: b.you.id });
+  assert.deepEqual(beaverReports(t.store), [{ at: t.ms, by: a.you.id, id: b.you.id, room: r.id }]);
+});
+
+test('reciprocal waves and close-time slaps count in pairs, and a spectator gets one card', () => {
+  const t = new Town(), r = t.room(), a = t.come(r, 'a').you, b = t.come(r, 'b').you;
+  a.at = [-3, 0, 9]; b.at = [-4, 0, 9]; a.mode = b.mode = 'stand';
+  const g = new Gestures(), now = t.ms;
+  assert.deepEqual(g.wave(a.id, b.id, now), { t: 'meet-wave', by: a.id, to: b.id, returned: false });
+  assert.deepEqual(g.wave(b.id, a.id, now + 4000), { t: 'meet-wave', by: b.id, to: a.id, returned: true });
+  assert.equal(g.slap(a, [a, b], now), null);
+  assert.equal(g.slap(b, [a, b], now + 200)?.t, 'meet-high');
+  assert.equal(g.slap(b, [a, b], now + 250), null);
+  const facts = { height: 12, flat: 1, turns: 1, x: 0, z: 0, bell: false, plonk: false, together: false };
+  const dive = { ...facts, ...judge(facts), id: 1, at: now, by: a.id, name: a.name };
+  g.flop(dive, now);
+  assert.equal(g.card(a, 1, 10, now + 100), null);
+  assert.equal(g.card(b, 1, 10, now + 100)?.t, 'meet-card');
+  assert.equal(g.card(b, 1, 1, now + 150), null);
+  assert.equal(dive.score, judge(facts).score);
+});
+
+test('the maker\u2019s sheet gets its own complete wish and private build state', () => {
+  const t = new Town(), r = t.room(), a = t.come(r, 'a');
+  t.come(r, 'b');
+  assert.ok(t.last('a', 'made').empty.includes('fire-side'));
+  r.handle('a', { t: 'thing', spot: 'fire-side', thing: stool() });
+  t.pass(1);
+  r.handle('a', { t: 'wish', spot: 'meadow', text: 'A clock that floats' });
+  const list = t.last('a', 'made');
+  assert.equal(list.entries[0]?.label, 'A clock that floats');
+  assert.ok(list.entries.some(x => x.label === 'A stool'));
+  assert.equal(t.last('b', 'made').entries.length, 0);
+  r.leave('a');
+  t.come(r, 'back', { key: a.key });
+  assert.deepEqual(t.last('back', 'made').entries, list.entries);
+});
 
 test('earth patches are owner-gated, bounded, sent live, replayed and sent to a late friend once', () => {
   const t = new Town(), r = t.room('mud', true), a = t.come(r, 'a'); t.come(r, 'b');

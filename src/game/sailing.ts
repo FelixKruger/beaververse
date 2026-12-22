@@ -151,6 +151,12 @@ export class Sailing implements Ground {
     if (this.mine && this.where === id) this.game.link.send({ t: 'place', where: id, isle });
     this.game.refresh();
   }
+  async meet(where: string | null, isle?: Isle): Promise<void> {
+    if (where === this.where) return;
+    if (where === null) await this.home();
+    else if (isle) await this.go(isle, this.game.save.islands.some(i => i.id === where), isle.name, '', where);
+  }
+
   /** A friend sailed somewhere and you are holding their paw, or they changed the island you are both on. */
   follow(where: string | null, isle?: Isle): void {
     if (where === null) { void this.home(); return; }

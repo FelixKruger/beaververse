@@ -12,7 +12,7 @@ import { Stick } from './stick.ts';
 import { Tags } from './tags.ts';
 import type { Bounds } from './tags.ts';
 import { elsewhere } from '../net/town.ts';
-import { CONTROLS, ELSEWHERE, HUD } from './words.ts';
+import { CONTROLS, ELSEWHERE, HUD, PANEL, PEOPLE } from './words.ts';
 
 export const createUi: CreateUi = (root, on) => {
   const glass = new Glass(), tags = new Tags(), stick = new Stick(), notes = new Notes(on), composer = new Composer(on), panels = new Panels(on);
@@ -20,8 +20,14 @@ export const createUi: CreateUi = (root, on) => {
   const peg = (name: 'pack' | 'speech', label: string, kind: PanelKind) => cut(h('button', { type: 'button', class: `peg round-peg ${kind}`, 'aria-label': label, title: label, onclick: (e: MouseEvent) => { panels.ask(kind); if (e.detail) (e.currentTarget as HTMLElement).blur(); } }, icon(name, 24)), 'board', { bite: 9, seed: kind.length });
   const menu = peg('pack', HUD.menu, 'menu'), say = peg('speech', HUD.say, 'say');
   menu.append(dot);
-  const pegs = h('nav', { class: 'pegs late', hidden: true }, say, menu);
+  const count = h('span', {}, PEOPLE.peg(null));
+  const people = cut(h('button', { type: 'button', class: 'peg people-peg', onclick: () => panels.ask('people') }, icon('friend', 22), count), 'board', { bite: 9 });
+  const wave = cut(h('button', { type: 'button', class: 'peg round-peg wave-peg', 'aria-label': PEOPLE.wave, title: PEOPLE.waveKey, onclick: () => on.meet('wave') }, icon('paw', 22)), 'board');
+  const cards = h('div', { class: 'meet-cards', hidden: true, 'aria-label': PEOPLE.card },
+    ...Array.from({ length: 10 }, (_, i) => h('button', { type: 'button', class: 'slip', onclick: () => on.meet('card', String(i + 1)) }, String(i + 1))));
+  const pegs = h('nav', { class: 'pegs late', hidden: true }, people, wave, say, menu);
   const shade = h('div', { class: 'shade late', hidden: true, onpointerdown: () => panels.close() });
+  const markers = Array.from({ length: 3 }, () => h('span', { class: 'meet-marker', hidden: true }));
   const inset = h('i', { class: 'inset' });
 
   root.prepend(stockroom(), glass.el, tags.el, stick.el);
@@ -39,7 +45,7 @@ export const createUi: CreateUi = (root, on) => {
   light.addEventListener('pointerup', () => { if(lightDown) on.light(); lightDown=null; });
   light.addEventListener('pointercancel', () => { lightDown=null; });
   light.addEventListener('click', e => { if(!e.detail) on.light(); });
-  root.append(jump, light);
+  root.append(jump, light, cards, ...markers);
   root.append(tags.heard, notes.pinned, notes.low, pegs, shade, composer.el, panels.el, inset);
   const host = elsewhere();
   if (host) root.append(h('p', { class: 'elsewhere', role: 'status' }, ELSEWHERE(host)));
@@ -89,6 +95,8 @@ export const createUi: CreateUi = (root, on) => {
     if (press && at instanceof HTMLElement && at.closest('button, a') && root.contains(at)) { e.stopImmediatePropagation(); return; }
     if (busy()) return;
     if (e.key === 'Tab' && !e.shiftKey && notes.ghostText && (at === document.body || at === null || at instanceof HTMLCanvasElement)) { used(e); notes.take(true); return; }
+    if (e.code === 'KeyV' && playing && !e.repeat) { used(e); on.meet('wave'); return; }
+    if (!cards.hidden && /^Digit[0-9]$/.test(e.code) && !e.repeat) { used(e); on.meet('card', String(Number(e.code[5]) || 10)); return; }
     if (e.code === 'KeyE' && !e.repeat) { used(e); on.use(); return; }
     const n = e.code === 'KeyE' ? 0 : /^Digit[1-9]$/.test(e.code) ? Number(e.code[5]) - 1 : -1;
     if (n >= 0 && !e.repeat && notes.pick(n)) used(e);
@@ -104,6 +112,7 @@ export const createUi: CreateUi = (root, on) => {
 
   panels.changed = (kind) => {
     shade.hidden = !kind;
+    pegs.inert = !!kind;
     root.classList.toggle('reading', !!kind);
     if (kind) stick.drop();
     if (kind === 'news' && panels.data) { news = panels.data.news.length; dot.hidden = true; }
@@ -111,6 +120,7 @@ export const createUi: CreateUi = (root, on) => {
 
   const take = (data: PanelData) => {
     panels.data = data;
+    count.textContent = PEOPLE.peg(data.people.count); people.setAttribute('aria-label', PEOPLE.count(data.people.count)); people.title = PANEL.people;
     document.documentElement.classList.toggle('big-text', data.settings.bigText);
     const waiting = data.news.length > news || data.agent.state === 'knocking';
     dot.hidden = !waiting;
@@ -118,6 +128,8 @@ export const createUi: CreateUi = (root, on) => {
   };
 
   const ui: Ui = {
+    cards(show) { cards.hidden = !show; },
+    markers(list) { markers.forEach((tag, i) => { const m = list[i]; tag.hidden = !m || !playing || busy(); if (m) { tag.textContent = m.label; tag.style.left = `${m.x}px`; tag.style.top = `${m.y}px`; } }); },
     lightTarget(at, name) { light.hidden = !at || !playing || busy(); if(at) { light.style.transform = `translate(${at.x}px,${at.y}px) translate(-50%,-50%)`; light.setAttribute('aria-label', name); light.querySelector('span')!.textContent = name; } },
     get lightNear() { return lightNear; },
     button(look) { const was = grip.el.hidden; grip.look(look); if (was !== grip.el.hidden) measure(); },

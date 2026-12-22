@@ -1,5 +1,7 @@
 // One copy of the town, and the memory every copy shares. No Node, no browser: the same Room runs on the server and
 // alone in a tab. Everything that lasts is a Fact; the world is what you get by reading the facts in order.
+import { madeBy } from './contributions.ts';
+import { landingBeside, islandDoor, Gestures, readHidden, keepBeaverReport, forgetReports, townIsle } from './meet.ts';
 import { FOLK_WORDS } from './folk-words.ts';
 import { FolkRoom } from './folk-room.ts';
 import type { TalkBrain } from './folk-talk.ts';
@@ -537,6 +539,7 @@ export class Ledger {
     Object.assign(this.world, next);
     for (const [hash, p] of this.byHash) if (p.id === owner) this.byHash.delete(hash);
     for (const [hash, p] of this.expected) if (p.keeper.id === owner) this.expected.delete(hash);
+    forgetReports(this.store, owner);
     for (const hat of this.thrown.keys()) if (!next.people[pieceById(next, hat)?.by ?? '']) this.thrown.delete(hat);
     this.heavy.clear(); for (const i of [...Object.values(next.isles), ...Object.values(next.removed)]) this.heavy.set(i.id, JSON.stringify(i.isle).length);
     for (const room of this.rooms) room.erased(owner);
@@ -641,12 +644,12 @@ export function readTown(raw: unknown, now: number): Extract<Fact, { k: 'begin' 
 type Kind = ToRoom['t'];
 /** How often each kind of message may come from one person: this many at once, then this many a second. */
 const PACE_OF: Record<Kind, [most: number, perSecond: number]> = {
-  folk: [4, 0.3], hello: [4, 0.2], move: [50, 30], slap: [4, 1.6], log: [6, 0.5], thing: [4, 0.1], 'plonk-hat': [3, 0.07], undo: [6, 0.5], wish: [3, 0.02], phrase: [4, 0.5], say: [6, 0.8], paw: [4, 0.5], coat: [5, 0.3], report: [4, 0.01],
+  'meet-hide': [24, 2], 'meet-report': [4, 0.01], 'meet-card': [4, 1], 'meet-slap': [5, 2], 'meet-wave': [4, 0.8], 'meet-go': [2, 0.2], folk: [4, 0.3], hello: [4, 0.2], move: [50, 30], slap: [4, 1.6], log: [6, 0.5], thing: [4, 0.1], 'plonk-hat': [3, 0.07], undo: [6, 0.5], wish: [3, 0.02], phrase: [4, 0.5], say: [6, 0.8], paw: [4, 0.5], coat: [5, 0.3], report: [4, 0.01],
   'agent-remember': [2, 0.02],
   'agent-invite': [4, 0.1], 'agent-mine': [4, 0.5], 'agent-home': [6, 1], 'agent-tell': [6, 0.5], 'agent-allow': [6, 0.5], 'offer-answer': [10, 1], 'isle-save': [6, 0.012], 'isle-earth': [24, 12], 'isle-act': [12, 0.05], 'isle-link': [3, 0.02], place: [8, 0.5], ping: [6, 1],
 };
 /** What writes something down for good. */
-export const LASTS: ReadonlySet<string> = new Set<Kind>(['log', 'thing', 'plonk-hat', 'wish', 'coat', 'report', 'isle-save', 'isle-earth', 'isle-act', 'isle-link']);
+export const LASTS: ReadonlySet<string> = new Set<Kind>(['meet-report', 'log', 'thing', 'plonk-hat', 'wish', 'coat', 'report', 'isle-save', 'isle-earth', 'isle-act', 'isle-link']);
 /** Metres a second. The flume is fast; nobody walks this fast. */
 const TOP_SPEED: Partial<Record<Mode, number>> = { ride: 32, air: 24, flail: 24, flop: 16 };
 const MOVES_EVERY_MS = 80;
@@ -662,6 +665,9 @@ export interface Door {
 export interface Here {
   client: string;
   me: Person;
+  hidden: Set<string>;
+  held: string | null;
+  heldOut: { to: string; until: number } | null;
   keeper: Keeper;
   allow: Map<string, Allowance>;
   /** Metres they may still move before the next message. Infinite until the first one says where they really are. */
@@ -703,21 +709,26 @@ export class Room {
   readonly sim = new PondSim();
   readonly folk: FolkRoom;
   readonly flops = new FlopBook();
+  private readonly gestures = new Gestures();
   private readonly pitches = new Map<string, number>();
   /** Everyone here, by client id. */
   readonly people = new Map<string, Here>();
   readonly ledger: Ledger;
   private readonly now: () => number;
-  private readonly send: (to: string, message: ToYou) => void;
+  private readonly sendRaw: (to: string, message: ToYou) => void;
+  private readonly store: Store;
   private readonly random: () => number;
   private readonly door: Door | null;
   private readonly onStump = new Map<number, string[]>();
   private planned: Planned[] = [];
   private lastMoves = 0;
+  private duskBoard = false;
+  private lastLeft: number | null = null;
+  private presence(): void { this.everyone({ t: 'presence', count: this.people.size, lastLeft: this.lastLeft }); }
   private nextGrumble = 0;
 
   constructor({ id, friends, store, now, send, random = Math.random, door, brain }: RoomOptions) {
-    this.id = id; this.friends = friends; this.now = now; this.send = send; this.random = random; this.door = door ?? null;
+    this.id = id; this.friends = friends; this.now = now; this.sendRaw = send; this.store = store; this.random = random; this.door = door ?? null;
     this.zero = now();
     this.ledger = ledgerOf(store, now(), random);
     this.ledger.rooms.add(this);
@@ -731,6 +742,20 @@ export class Room {
   /** Someone here, by their lasting id. */
   person(id: string): Here | null { for (const p of this.people.values()) if (p.me.id === id) return p; return null; }
   tell(person: string, message: ToYou): void { const p = this.person(person); if (p) this.send(p.client, message); }
+  private send(client: string, m: ToYou): void {
+    const p = this.people.get(client);
+    if (p?.hidden.size) {
+      if ('by' in m && p.hidden.has(m.by) || 'from' in m && p.hidden.has(m.from) ||
+          m.t === 'join' && p.hidden.has(m.person.id) ||
+          (m.t === 'place' || m.t === 'coat') && p.hidden.has(m.id) ||
+          m.t === 'wave' && m.wave.by.some(id => p.hidden.has(id)) ||
+          m.t === 'ripple' && p.hidden.has(m.ripple.by) ||
+          m.t === 'arrive' && m.a.wave.by.some(id => p.hidden.has(id))) return;
+      if (m.t === 'moves') { const visible = m.m.filter(([id]) => !p.hidden.has(id)); if (visible.length) this.sendRaw(client, { t: 'moves', m: visible }); return; }
+      if (m.t === 'flops') { this.sendRaw(client, { ...m, flop: m.flop && !p.hidden.has(m.flop.by) ? m.flop : null, best: m.best.filter(f => !p.hidden.has(f.by)) }); return; }
+    }
+    this.sendRaw(client, m);
+  }
   private everyone(message: ToYou, but?: string): void { for (const client of this.people.keys()) if (client !== but) this.send(client, message); }
   private no(client: string, what: string, why: string): string { this.send(client, { t: 'no', what, why }); return why; }
 
@@ -758,7 +783,7 @@ export class Room {
     else if (name !== keeper.name || JSON.stringify(coat) !== JSON.stringify(keeper.coat)) try { this.ledger.record({ k: 'coat', at: now, by: keeper.id, coat, name, chosen }); } catch (error) { console.error(error); }
 
     const me: Person = { id: keeper.id, name, coat, at: [GATE.x, GATE.y, GATE.z], yaw: GATE.yaw, mode: 'hold', companion: null };
-    const p: Here = { client, me, keeper, allow: known?.allow ?? new Map(), reach: Infinity, movedAt: now, moved: false, vy: 0, knows: new Map(), saw: new Map(), warned: 0, isleLater: new Map(), wrote: new Map() };
+    const p: Here = { client, me, keeper, hidden: readHidden(h.hidden), held: null, heldOut: null, allow: known?.allow ?? new Map(), reach: Infinity, movedAt: now, moved: false, vy: 0, knows: new Map(), saw: new Map(), warned: 0, isleLater: new Map(), wrote: new Map() };
     this.people.set(client, p);
     this.ledger.present.set(me.id, { room: this, client });
     this.ledger.expect(keeper, p.allow, Infinity);
@@ -766,14 +791,16 @@ export class Room {
     for (const l of rim) p.saw.set(`slot ${l.slot}`, logStamp(l));
     for (const t of standing) p.saw.set(t.spot, { id: t.id, stamp: t.state });
     this.send(client, {
-      t: 'welcome', you: { ...me }, key, room: this.id, friends: this.friends, zero: this.zero, now, people: [...this.people.values()].filter((q) => q !== p).map((q) => this.seenBy(q, p)), rim,
-      bands: w.bands.slice(-RULES.bandsSent).map((b) => this.dressBand(b, me.id)), things: standing.filter((t) => t.spot !== PLONK), hat: standing.find((t) => t.spot === PLONK) ?? null, waves: this.sim.waves.map((wave) => ({ ...wave })),
+      t: 'welcome', you: { ...me }, key, room: this.id, friends: this.friends, zero: this.zero, now, people: [...this.people.values()].filter((q) => q !== p && !p.hidden.has(q.me.id)).map((q) => this.seenBy(q, p)), rim,
+      bands: w.bands.slice(-RULES.bandsSent).map((b) => this.dressBand(b, me.id)), things: standing.filter((t) => t.spot !== PLONK), hat: standing.find((t) => t.spot === PLONK) ?? null, waves: this.sim.waves.filter((wave) => !wave.by.some((id) => p.hidden.has(id))).map((wave) => ({ ...wave })),
       wishes: w.wishes.slice(-60).map((q) => this.dressWish(q, me.id)), isles: this.islesFor(me.id), isle: ownIsles(w, me.id)[0]?.isle ?? null, own: ownIsles(w, me.id), removed: removedIsle(w, me.id, now), news: (w.news[me.id] ?? []).filter((n) => n.at > keeper.seen).map(wireNews), logs: w.rim.length + w.bands.reduce((n, b) => n + b.logs.length, 0),
     });
-    this.send(client, { t: 'flops', flop: null, best: this.flops.best });
+    this.send(client, { t: 'flops', flop: null, best: this.flops.atBell(now) ?? this.flops.best, dusk: this.flops.atBell(now) !== null });
     if (wanted && !wanted.ok) this.no(client, 'coat', wanted.why);
     for (const o of this.people.values()) if (o !== p && this.placeFor(o, p).isle) this.tellPlace(p, o, true);
     this.everyone({ t: 'join', person: { ...me } }, client);
+    this.presence();
+    this.sendMade(p);
     this.folk.join(me.id);
     this.door?.arrived(this, me.id);
     return true;
@@ -784,13 +811,17 @@ export class Room {
     if (!p) return;
     try { this.ledger.finishEarth(p.me.id); } catch (error) { console.error(error); }
     this.saveLater(p);
+    this.releasePaw(p);
     this.people.delete(client);
     this.folk.leave(p.me.id);
+    this.gestures.leave(p.me.id);
     this.flops.forget(p.me.id); this.pitches.delete(p.me.id);
     this.unplan(p.me.id);
     if (this.ledger.present.get(p.me.id)?.client === client) this.ledger.present.delete(p.me.id);
     this.ledger.expect(p.keeper, p.allow, this.now() + 10 * 60_000);
     this.everyone({ t: 'leave', id: p.me.id });
+    this.lastLeft = Math.floor(this.now() / 3_600_000) * 3_600_000;
+    this.presence();
     if (this.known(p.keeper)) try { this.ledger.record({ k: 'seen', at: this.now(), by: p.me.id }); } catch (error) { console.error(error); }
     this.door?.left(this, p.me.id);
   }
@@ -804,7 +835,7 @@ export class Room {
     const now = this.now();
     let allow = p.allow.get(t);
     if (!allow) p.allow.set(t, (allow = new Allowance(...PACE_OF[t])));
-    if (!allow.take(now)) {
+    if (!(t === 'paw' && m.letGo === true) && !allow.take(now)) {
       // Islands are saved after every small change. Keep the newest and write it when there is room.
       if (t === 'isle-save' && m.id === undefined && p.me.place) m.id = p.me.place;
       if (t === 'isle-save' && (m.id === undefined || ownIsles(this.ledger.world, p.me.id).some((i) => i.id === m.id))) { p.isleLater.set(String(m.id ?? 'legacy'), m); return null; }
@@ -827,6 +858,33 @@ export class Room {
       // Coming back from somewhere without closing the line: in again by the front door.
       case 'hello': this.leave(p.client); this.join(p.client, m); return null;
       case 'folk': void this.folk.handle(me, m.what, m.text, now).catch(() => this.no(p.client, 'folk', FOLK_WORDS.lost)); return null;
+      case 'meet-hide': {
+        if (typeof m.id === 'string' && this.person(m.id) && m.id !== me && p.hidden.size < 240) p.hidden.add(m.id);
+        return null;
+      }
+      case 'meet-report': {
+        const target = typeof m.id === 'string' ? this.person(m.id) : null;
+        if (!target || target === p) return 'They are not here any more.';
+        if (!keepBeaverReport(this.store, { at: now, by: me, id: target.me.id, room: this.id })) return 'The owner\u2019s list is out of reach.';
+        return this.kept(p, target.me.id, t);
+      }
+      case 'meet-go': return this.goTo(p, m.to);
+      case 'meet-wave': {
+        const q = typeof m.to === 'string' ? this.person(m.to) : null;
+        if (!q || p === q) return 'They are not here any more.';
+        this.everyone(this.gestures.wave(me, q.me.id, now));
+        return null;
+      }
+      case 'meet-slap': {
+        const high = this.gestures.slap(p.me, [...this.people.values()].map(q => q.me), now);
+        if (high) this.everyone(high);
+        return null;
+      }
+      case 'meet-card': {
+        const card = this.gestures.card(p.me, m.flop, m.n, now);
+        if (card) this.everyone(card);
+        return null;
+      }
       case 'move': return this.move(p, m, now);
       case 'slap': return this.slap(p, m);
       case 'log': return this.log(p, m, now);
@@ -853,16 +911,34 @@ export class Room {
         return null;
       }
       case 'say': {
-        if (!this.friends) return 'Typing works between friends who came by a link. Here, the quick phrases do.';
+        const peer = typeof m.to === 'string' ? this.person(m.to) : null;
+        if (m.to !== undefined && (!peer || p.held !== peer.me.id || peer.held !== me)) return 'Take each other\u2019s paw before typing.';
+        if (m.to === undefined && !this.friends) return 'Typing works between friends who came by a link or while you hold a paw.';
         const text = readLine(m.text, RULES.lineLetters);
         if (!text) return `A message is 1 to ${RULES.lineLetters} letters.`;
-        this.everyone({ t: 'said', by: me, text, from: 'person' });
+        if (hasBadWords(text) || hasLink(text)) return 'Keep the words kind and leave links out.';
+        const line: ToYou = { t: 'said', by: me, text, from: 'person' };
+        if (peer) { if (!p.hidden.has(peer.me.id)) this.send(peer.client, line); this.send(p.client, line); }
+        else this.everyone(line);
         return null;
       }
       case 'paw': {
         const to = typeof m.to === 'string' && m.to !== me ? this.person(m.to) : null;
         if (!to) return 'They are not here any more.';
+        if (m.letGo === true || (m.yes === false && p.held === to.me.id)) { if (p.held === to.me.id) this.releasePaw(p); return null; }
         if (m.yes !== undefined && typeof m.yes !== 'boolean') return 'A paw is held out, taken or let go.';
+        if (p.hidden.has(to.me.id)) return null;
+        if (m.yes === undefined) p.heldOut = { to: to.me.id, until: now + 15_000 };
+        else if (to.heldOut?.to === me && to.heldOut.until >= now) {
+          to.heldOut = null;
+          if (m.yes) {
+            if (to.hidden.has(me)) return null;
+            this.releasePaw(p); this.releasePaw(to);
+            p.held = to.me.id; to.held = me;
+            this.send(p.client, { t: 'meet-pair', with: to.me.id });
+            this.send(to.client, { t: 'meet-pair', with: me });
+          }
+        } else return 'That paw is no longer held out.';
         this.send(to.client, { t: 'paw', from: me, ...(m.yes === undefined ? {} : { yes: m.yes }) });
         return null;
       }
@@ -973,7 +1049,11 @@ export class Room {
     if (p.me.place) this.flops.forget(p.me.id);
     else {
       const flop = this.flops.observe(p.me.id, p.me.name, p.me.at, mode, pitch, now, !this.standingOn('B').some(id => id !== p.me.id), p.me.yaw);
-      if (flop) this.folk.sim.fright(flop.x, flop.z, true);
+      if (flop) {
+        this.folk.sim.fright(flop.x, flop.z, true);
+        const judge = this.gestures.flop(flop, now);
+        for (const q of this.people.values()) if (q !== p && this.gestures.onBank(q.me)) this.send(q.client, judge);
+      }
       if (flop) this.everyone({ t: 'ripple', flat: flop.flat, ripple: this.sim.splash(p.me.id, flop.x, flop.z, this.beat(), Math.min(2.4, flop.height / 12 * (0.3 + flop.flat * 0.7))) });
     }
     return null;
@@ -1019,8 +1099,13 @@ export class Room {
     const now = this.now(), beat = beatAt(now, this.zero);
     this.folk.tick(now);
     try { this.ledger.tick(now); } catch (error) { if (now > this.nextGrumble) { this.nextGrumble = now + 10_000; console.error(error); } }
-    for (const flop of this.flops.step(now)) {
-      this.everyone({ t: 'flops', flop, best: this.flops.best });
+    const ready = this.flops.step(now), duskBest = this.flops.atBell(now);
+    if ((duskBest !== null) !== this.duskBoard) {
+      this.duskBoard = duskBest !== null;
+      this.everyone({ t: 'flops', flop: null, best: duskBest ?? this.flops.best, dusk: this.duskBoard });
+    }
+    for (const flop of ready) {
+      this.everyone({ t: 'flops', flop, best: duskBest ?? this.flops.best, dusk: this.duskBoard });
       if (this.flops.best.includes(flop)) for (const tell of this.ledger.moments) tell(flop.by, flop);
     }
     while (this.planned[0] && this.planned[0].beat <= beat) {
@@ -1046,6 +1131,38 @@ export class Room {
     this.everyone({ t: 'moves', m: moved.map(({ me, vy }) => [me.id, ...me.at, me.yaw, MODES.indexOf(me.mode), vy, this.pitches.get(me.id) ?? 0]) });
     for (const p of moved) p.moved = false;
   }
+  private releasePaw(p: Here): void {
+    const id = p.held;
+    if (!id) return;
+    const other = this.person(id);
+    p.held = null;
+    this.send(p.client, { t: 'meet-pair', with: null });
+    if (other?.held === p.me.id) { other.held = null; this.send(other.client, { t: 'meet-pair', with: null }); }
+  }
+
+  private goTo(p: Here, target: unknown): string | null {
+    const o = typeof target === 'string' ? this.person(target) : null;
+    if (!o || o === p || p.hidden.has(o.me.id) || o.hidden.has(p.me.id)) return 'They are not here any more.';
+    const where = o.me.place ?? null;
+    const kept = where && Object.entries(this.ledger.world.isles).find(([, entry]) => entry.id === where);
+    const isle = kept ? kept[1].isle : where ? townIsle(where) : null;
+    if (where && (!isle || (kept && !islandDoor(isle.door, (kept[1].by ?? kept[0]) === p.me.id, this.friends)))) return 'That island\u2019s door is closed.';
+    if (o.me.mode === 'hold' || o.me.mode === 'ride') return 'They are still in the flume.';
+    const landing = landingBeside(o.me, [...this.people.values()].filter(q => q !== p && (q.me.place ?? null) === where).map(q => q.me.at), isle);
+    if (!landing) return 'There is nowhere to land beside them just now.';
+    // The approved destination and its door are decided together on this tick.
+    if ((p.me.place ?? null) !== where) {
+      this.ledger.finishEarth(p.me.id);
+      p.me.place = where; p.isle = isle;
+      this.showPlaces(p, true);
+    }
+    p.me.at = landing.at; p.me.yaw = landing.yaw; p.me.mode = 'air'; p.vy = 0; p.moved = true;
+    this.flops.forget(p.me.id);
+    this.send(p.client, { t: 'meet-trip', to: o.me.id, where, ...landing, ...(isle ? { isle } : {}) });
+    this.send(o.client, { t: 'meet-coming', by: p.me.id });
+    return null;
+  }
+
   private place(p: Here, m: Fields): string | null {
     const { where } = m;
     if (where !== null && (typeof where !== 'string' || !/^[\w@:/.~-]{1,160}$/.test(where))) return 'I do not know that place.';
@@ -1054,7 +1171,7 @@ export class Room {
     // An island somebody made may say anything, so it only travels between friends.
     const saved = Object.entries(this.ledger.world.isles).find(([, i]) => i.id === where);
     if (saved && (saved[1].by ?? saved[0]) !== p.me.id && saved[1].isle.door === 'me') return 'That island is just for its owner.';
-    const isle = where && this.friends ? saved?.[1].isle ?? (m.isle && JSON.stringify(m.isle).length < ISLE_BYTES ? readIsle(m.isle) : null) : null;
+    const isle = where && this.friends && saved?.[1].isle.door !== 'me' ? saved?.[1].isle ?? (m.isle && JSON.stringify(m.isle).length < ISLE_BYTES ? readIsle(m.isle) : null) : null;
     if (where !== p.me.place) this.ledger.finishEarth(p.me.id);
     p.me.place = where; p.isle = isle; p.reach = Infinity;
     this.showPlaces(p, true);
@@ -1090,7 +1207,12 @@ export class Room {
     this.showPlaces(p, true);
   }
   /** Somebody has been forgotten. Nothing this room still holds in its head may name them. */
-  erased(person: string): void { this.flops.erase(person); this.pitches.delete(person); this.unplan(person); for (const q of this.people.values()) q.knows.delete(person); this.everyone({ t: 'flops', flop: null, best: this.flops.best }); }
+  erased(person: string): void {
+    this.flops.erase(person); this.pitches.delete(person); this.unplan(person); this.gestures.leave(person);
+    for (const q of this.people.values()) { q.knows.delete(person); q.hidden.delete(person); }
+    const dusk = this.flops.atBell(this.now());
+    this.everyone({ t: 'flops', flop: null, best: dusk ?? this.flops.best, dusk: dusk !== null });
+  }
 
   // ------------------------------------------------------------ making things that last
 
@@ -1257,6 +1379,8 @@ export class Room {
   heard(f: Fact): void {
     const w = this.ledger.world;
     this.sim.logs = w.rim.length;
+    const whose = f.k === 'log' ? f.log.by : f.k === 'wish' ? f.wish.by : f.k === 'wish-is' ? w.wishes.find((q) => q.id === f.id)?.by : f.k === 'isle' || f.k === 'isle-put' || f.k === 'isle-delete' || f.k === 'isle-restore' || f.k === 'link' ? f.by : null;
+    for (const p of this.people.values()) if (p.me.id === whose || f.k === 'raise' || f.k === 'piece' || f.k === 'undo' || f.k === 'review' || f.k === 'report' || f.k === 'back') this.sendMade(p);
     switch (f.k) {
       case 'isle-earth': {
         const isle = Object.values(w.isles).find(i => i.id === f.id)?.isle;
@@ -1299,6 +1423,11 @@ export class Room {
         }
         for (const p of this.people.values()) this.send(p.client, { t: 'isles', isles: this.islesFor(p.me.id), own: ownIsles(w, p.me.id), removed: removedIsle(w, p.me.id, this.now()) }); break;
     }
+  }
+  private sendMade(p: Here): void {
+    const entries = madeBy(this.ledger.world, p.me.id, spot => this.standing(spot, p.me.id)?.id ?? null);
+    const empty = SPOTS.filter(s => !this.standing(s.id, p.me.id)).map(s => s.id);
+    this.send(p.client, { t: 'made', entries, empty });
   }
   private refresh(): void {
     const { rim, pieces } = this.ledger.world;

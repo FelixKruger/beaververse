@@ -29,7 +29,7 @@ export function timber(at: P3, yaw: number, message?: string) {
   group.add(new Mesh(k.build(), paint({ local: true })), mesh, back);
   group.position.set(...at); group.rotation.y = yaw;
 
-  function write(best: Flop[]): void {
+  function write(best: Flop[], title = lines.flop.tonight): void {
     const rows = board ? 4 : 2, step = H / rows;
     const light = g.createRadialGradient(W / 2, 0, 0, W / 2, 0, W * 0.7);
     light.addColorStop(0, '#8b4824'); light.addColorStop(1, '#381c19');
@@ -52,7 +52,7 @@ export function timber(at: P3, yaw: number, message?: string) {
         g.textAlign = 'left'; g.fillText(item.name, W * 0.038, y, W * 0.715);
         g.textAlign = 'right'; g.fillStyle = '#ffd36d'; g.fillText(item.score.toFixed(1), W * 0.966, y, W * 0.198);
       } else {
-        const text = message ? message.split('\n')[i] : !i ? lines.flop.tonight : !best.length ? lines.flop.empty.split('\n')[i - 1] : '';
+        const text = message ? message.split('\n')[i] : !i ? title : !best.length ? lines.flop.empty.split('\n')[i - 1] : '';
         g.fillText(text ?? '', W / 2, y, W * 0.91);
       }
     }

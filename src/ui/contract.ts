@@ -24,7 +24,7 @@ export interface Settings { sound: boolean; quietPond: boolean; steady: boolean;
 export type IsleAction = 'start' | 'select' | 'list' | 'change' | 'rename' | 'copy' | 'delete' | 'restore' | 'go' | 'door-me' | 'door-link' | 'door-open' | 'save-file' | 'open-file' | 'link' | 'leave';
 export interface MyIsle { islands: (import('../../shared/protocol.ts').OwnIsle & { pending?: boolean })[]; removed: import('../../shared/protocol.ts').RemovedIsle | null; selected: string | null; here: string | null; fresh: boolean; exists: boolean; name: string; door: 'me' | 'link' | 'open'; repo: string | null; json: string | null }
 
-export type PanelKind = 'menu' | 'agent' | 'notebook' | 'isle' | 'lake' | 'beads' | 'me' | 'settings' | 'news' | 'say' | 'about' | 'wishes';
+export type PanelKind = 'invite' | 'build' | 'people' | 'menu' | 'agent' | 'notebook' | 'isle' | 'lake' | 'beads' | 'me' | 'settings' | 'news' | 'say' | 'about' | 'wishes';
 export interface PanelData {
   agent: AgentCard;
   beads: Bead[];
@@ -37,10 +37,14 @@ export interface PanelData {
   phrases: readonly string[];
   /** Honest status, for example 'Just you right now' or 'Playing alone. The town is not reachable.' */
   company: string;
+  people: import('./people.ts').PeopleData;
+  made?: import('./contributions.ts').ContributionsData;
 }
 
 /** Everything the player can do through the screen. */
 export interface UiEvents {
+  build(what: string, id?: string): void;
+  meet(what: 'invite' | 'watch' | 'wave' | 'go' | 'card' | 'paw' | 'release' | 'hide' | 'report' | 'whisper', id?: string, text?: string): void;
   jump(): void;
   jumpRelease(): void;
   use(): void;
@@ -68,6 +72,8 @@ export interface UiEvents {
 export interface Ui {
   /** The tail button, or the gate action before arriving. `label` changes with what a press would do; `charge` fills its ring; null hides it. */
   button(look: { label: string; icon: 'paw' | 'tail' | 'hop' | 'bite' | 'none'; charge?: number; small?: string } | null): void;
+  cards(show: boolean): void;
+  markers(list: { label: string; x: number; y: number }[]): void;
   lightTarget(at: { x: number; y: number } | null, name: string): void;
   readonly lightNear: boolean;
   prompt(p: Prompt | null): void;

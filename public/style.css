@@ -71,6 +71,30 @@
 @keyframes land { from { transform: scale(.6); opacity: 0; } }
 
 /* ---------- Pockets and speech, top right ---------- */
+.people-peg { display: inline-flex; align-items: center; gap: 6px; padding-inline: 12px; min-height: 44px; white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 700; }
+.people-list { list-style: none; padding: 0; margin: 12px 0; }
+.people-list li { display: grid; grid-template-columns: 44px 1fr auto; align-items: center; gap: 2px 10px; padding: 9px 0 5px; border-top: 1px solid #38231840; }
+.people-list small { display: block; opacity: .82; }
+.people-list .who { min-width: 0; overflow-wrap: anywhere; line-height: 1.2; }
+.people-portrait { width: 44px; height: 44px; }
+.people-first { display: flex; gap: 8px; }
+.people-first .slip { min-height: 44px; min-width: 52px; padding: 6px 12px; font-weight: 700; }
+.people-talk { grid-column: 1 / -1; padding: 6px 0; }
+.people-more { grid-column: 2 / -1; }
+.people-more summary { display: inline-block; cursor: pointer; padding: 8px 10px 8px 0; font-size: .86rem; list-style: none; text-decoration: underline; text-decoration-color: #8a7452; text-underline-offset: .25em; }
+.people-more summary::-webkit-details-marker { display: none; }
+.people-more .slip { min-height: 44px; }
+.people-list .made-row { grid-template-columns: 1fr auto; }
+.people-list .made-row button { min-height: 44px; }
+.meet-qr { width: min(100%, 256px); height: auto; margin: 16px auto 0; image-rendering: pixelated; }
+#ui .sheet[data-kind=invite] input { width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #a98753; border-radius: 4px; background: #f5e5bf; color: var(--ink); }
+.meet-chat { display: flex; gap: 8px; width: 100%; }
+.meet-chat textarea { flex: 1; min-width: 0; }
+#ui .meet-cards { z-index: 7; position: absolute; left: 50%; bottom: max(116px, 16vh); transform: translateX(-50%); display: grid; grid-template-columns: repeat(5, 44px); gap: 4px; padding: 8px; border-radius: 8px; background: #231e17e8; pointer-events: auto; }
+#ui .meet-cards[hidden] { display: none; }
+#ui .meet-cards .slip { min-height: 44px; padding: 0; border-radius: 4px; color: #382318; background: #f4deb3; }
+#ui .meet-cards .slip:focus-visible { outline: 2px solid #fff1cc; outline-offset: 2px; }
+#ui .meet-marker { position: absolute; z-index: 3; transform: translate(-50%, -50%); pointer-events: none; border-radius: 8px; background: #231e17e8; color: #ffedd0; padding: 4px 8px; font-size: .8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 148px; }
 #ui .pegs { position: absolute; z-index: 6; top: max(.85rem, calc(var(--sat) + .4rem)); right: max(.95rem, calc(var(--sar) + .5rem)); display: flex; gap: .6rem; }
 #ui.moving .pegs:not(:hover, :focus-within) { opacity: .28; }
 #ui .pegs { transition: opacity .5s; }

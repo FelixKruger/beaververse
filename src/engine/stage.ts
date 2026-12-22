@@ -21,6 +21,7 @@ export class Stage {
   readonly before: ((dt: number) => void)[] = [];
   readonly lamps: Lamp[] = [];
   hour = 0.32;
+  lampStrength = 1;
   private readonly ticks: ((dt: number, t: number) => void)[] = [];
   private readonly held = new Map<Lamp, number>();
   private scale = 1;
@@ -94,7 +95,7 @@ export class Stage {
       if (i >= n) break;
       const flick = 0.93 + 0.07 * Math.sin(U.uTime.value * 7 + l.x * 3) * Math.sin(U.uTime.value * 11.3 + l.z);
       U.uLamp.value[i]!.set(l.x, l.y, l.z, l.radius);
-      U.uLampCol.value[i]!.set(l.color[0], l.color[1], l.color[2]).multiplyScalar(v * flick);
+      U.uLampCol.value[i]!.set(l.color[0], l.color[1], l.color[2]).multiplyScalar(v * flick * this.lampStrength);
       i++;
     }
     for (; i < MAX_LAMPS; i++) { U.uLamp.value[i]!.set(0, -999, 0, 1); U.uLampCol.value[i]!.set(0, 0, 0); }

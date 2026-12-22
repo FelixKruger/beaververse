@@ -1,5 +1,8 @@
 // Folded paper, kept in your pockets. One sheet is out at a time.
 import type { PanelData, PanelKind, Settings, UiEvents } from './contract.ts';
+import { invitation } from './invitation.ts';
+import { buildSheet } from './contributions.ts';
+import { peopleSheet } from './people.ts';
 import { NotebookUI, agentManagement } from './notebook.ts';
 import { currentTown } from '../net/town.ts';
 import { CONNECTION } from './words.ts';
@@ -13,7 +16,7 @@ import type { Stock } from './cut.ts';
 import { copy, h } from './dom.ts';
 import { icon } from './icons.ts';
 import type { IconName } from './icons.ts';
-import { ABOUT, AGENT, BEADS, COMMON, CONTROLS, ISLE, LAKE, ME, MENU, NEWS, PANEL, SAY, SETTINGS, SOURCE, SUPPORT, WISHES, time } from './words.ts';
+import { ABOUT, AGENT, BEADS, BUILD, COMMON, CONTROLS, ISLE, LAKE, ME, MENU, NEWS, PANEL, SAY, SETTINGS, SOURCE, SUPPORT, WISHES, time } from './words.ts';
 
 /** The dyes the save file deals out to newcomers, in the order ME.scarves names them. */
 const SCARVES = ['#3c4a86', '#c4473a', '#d08a2e', '#4d7f57', '#8a4f7d', '#2f7f8c'];
@@ -128,6 +131,10 @@ export class Panels {
     else if (active) this.title.focus({ preventScroll: true });
   }
 
+  invite(): Node[] { return invitation(this.data!.me.friendLink); }
+  build(): Node[] { return buildSheet(this.data!.made, this.on); }
+  people(): Node[] { return peopleSheet(this.data!.people, this.on); }
+
   private field(label: string, ghosts: readonly string[], go: string, submit: (text: string) => string | void, max = 160): HTMLElement {
     const why = h('p', { class: 'why', role: 'alert' });
     const f = new Field({ label, ghosts, max, submit: (text) => { why.textContent = submit(text) ?? ''; } });
@@ -153,11 +160,12 @@ export class Panels {
     const big = (kind: PanelKind, art: IconName, sub: string, cls = '') => cut(h('button', { type: 'button', class: `row big ${cls}`, 'data-k': kind, onclick: () => this.ask(kind) }, icon(art, 34), h('span', {}, h('b', {}, PANEL[kind]), h('small', {}, sub))), cls ? 'cloth' : 'card', { stitch: !!cls, bite: 9 });
     const row = (kind: PanelKind, art: IconName, sub = '') => h('button', { type: 'button', class: 'row', 'data-k': kind, onclick: () => this.ask(kind) }, icon(art, 22), h('span', {}, h('b', {}, PANEL[kind]), sub ? h('small', {}, sub) : null));
     return [
+      row('build', 'leaf'),
       words(company, 'company'),
       h('div', { class: 'rows' }, big('agent', 'light', mood, 'indigo'), big('isle', 'isle', isle.islands.length ? ISLE.all : MENU.isleNone), big('lake', 'boat', MENU.lake(isles.length))),
       h('div', { class: 'rows two' }, row('say', 'speech'), row('wishes', 'leaf'), row('news', 'bell', news.length ? MENU.news(news.length) : ''), row('beads', 'thread'), row('me', 'paw'), row('settings', 'cog'), row('about', 'bite')),
-      row('notebook','leaf'),
-      h('div', { class: 'friend' }, h('b', {}, ME.friend), this.copier(ME.friendGo, 'friend', () => me.friendLink)), ...tipJar(),
+      row('notebook','leaf'), quiet(BUILD.landing, () => this.on.build('landing')),
+      h('div', { class: 'friend' }, press(ME.friend, () => this.on.meet('invite'), 'card')), ...tipJar(),
     ];
   }
 
@@ -264,7 +272,7 @@ export class Panels {
     input.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); if (e.key === 'Enter') input.blur(); });
     const swatches = (label: string, names: readonly string[], colours: readonly string[], now: number, pick: (n: number) => void, art: 'fur' | 'scarf') => section(label, h('div', { class: `swatches ${art}`, role: 'radiogroup', 'aria-label': label }, ...colours.map((c, i) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(i === now), 'aria-label': names[i], title: names[i], 'data-k': `${art}${i}`, style: `--c:${c}`, onclick: () => pick(i) }, swatch(art)))));
     return [
-      cut(h('div', { class: 'invite' }, icon('friend', 44), h('div', {}, h('b', {}, ME.friend), words(ME.friendMore)), this.copier(ME.friendGo, 'friend', () => me.friendLink)), 'card', { bite: 14 }),
+      cut(h('div', { class: 'invite' }, icon('friend', 44), h('div', {}, h('b', {}, ME.friend), words(ME.friendMore)), press(ME.friend, () => this.on.meet('invite'), 'card')), 'card', { bite: 14 }),
       section(ME.name, h('div', { class: 'naming' }, input, quiet(ME.another, () => { const n = friendlyName(); input.value = n; save(n); })), why),
       swatches(ME.fur, FURS.map((f) => f.name), FURS.map((f) => f.coat), me.coat.fur, (fur) => on.dress({ ...this.data!.me.coat, fur }, null), 'fur'),
       swatches(ME.scarf, ME.scarves, SCARVES, SCARVES.indexOf(me.coat.scarf.toLowerCase()), (i) => on.dress({ ...this.data!.me.coat, scarf: SCARVES[i]! }, null), 'scarf'),

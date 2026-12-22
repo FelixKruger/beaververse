@@ -32,8 +32,14 @@ export interface Offer { id: string; what: 'log' | 'thing' | 'hat' | 'isle'; slo
 export interface News { kind: 'answered' | 'raised' | 'changed' | 'hung' | 'thrown' | 'built' | 'visited'; at: number; text: string; go?: [number, number, number] }
 
 export type ToRoom =
+  | { t: 'meet-hide'; id: string }
+  | { t: 'meet-report'; id: string }
+  | { t: 'meet-go'; to: string }
+  | { t: 'meet-wave'; to: string }
+  | { t: 'meet-slap' }
+  | { t: 'meet-card'; flop: number; n: number }
   | { t: 'folk'; what: 'talk' | 'hide' | 'tag' | 'stop'; text?: string }
-  | { t: 'hello'; v: number; key: string | null; name: string | null; coat: Coat; room: string | null }
+  | { t: 'hello'; v: number; key: string | null; name: string | null; coat: Coat; room: string | null; hidden?: string[] }
   | { t: 'move'; at: [number, number, number]; yaw: number; mode: Mode; vy: number; pitch?: number }
   | { t: 'slap'; stump: Stump | null; x: number; z: number; beat: number; hold: number; off: number }
   | { t: 'log'; slot: number; log: LogShape }
@@ -42,8 +48,8 @@ export type ToRoom =
   | { t: 'undo'; id: string }
   | { t: 'wish'; spot: string | null; text: string }
   | { t: 'phrase'; n: number }
-  | { t: 'say'; text: string }
-  | { t: 'paw'; to: string; yes?: boolean }
+  | { t: 'say'; text: string; to?: string }
+  | { t: 'paw'; to: string; yes?: boolean; letGo?: boolean }
   | { t: 'coat'; coat: Coat; name: string | null }
   | { t: 'report'; id: string }
   | { t: 'agent-invite' }
@@ -62,13 +68,22 @@ export type ToRoom =
   | { t: 'ping'; at: number };
 
 export type ToYou =
+  | { t: 'made'; entries: import('./contributions.ts').Made[]; empty: string[] }
+  | { t: 'meet-trip'; to: string; where: string | null; at: [number, number, number]; yaw: number; isle?: Isle }
+  | { t: 'meet-pair'; with: string | null }
+  | { t: 'meet-coming'; by: string }
+  | { t: 'meet-wave'; by: string; to: string; returned: boolean }
+  | { t: 'meet-high'; by: string; to: string; at: [number, number, number] }
+  | { t: 'meet-judge'; flop: number; until: number }
+  | { t: 'meet-card'; by: string; diver: string; flop: number; n: number }
+  | { t: 'presence'; count: number; lastLeft: number | null }
   | { t: 'folk'; folk: FolkView[] }
   | { t: 'folk-answer'; who: number; text: string; ai: boolean }
   | { t: 'welcome'; you: Person; key: string; room: string; friends: boolean; zero: number; now: number; people: Person[]; rim: RimLog[]; bands: Band[]; things: TownThing[]; hat: TownThing | null; waves: Wave[]; wishes: Wish[]; isles: IsleCard[]; isle: Isle | null; own: OwnIsle[]; removed: RemovedIsle | null; news: News[]; logs: number }
   | { t: 'join'; person: Person }
   | { t: 'leave'; id: string }
   | { t: 'moves'; m: [id: string, x: number, y: number, z: number, yaw: number, mode: number, vy: number, pitch?: number][] }
-  | { t: 'flops'; flop: Flop | null; best: Flop[] }
+  | { t: 'flops'; flop: Flop | null; best: Flop[]; dusk?: boolean }
   | { t: 'wave'; wave: Wave }
   | { t: 'ripple'; ripple: Ripple; flat?: number }
   | { t: 'arrive'; a: Arrival; who: string[] }

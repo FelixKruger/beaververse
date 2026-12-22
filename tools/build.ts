@@ -18,6 +18,14 @@ export async function bundle({ dev = false, out = join(root, 'dist'), only = '' 
     minify: !dev, sourcemap: dev ? 'inline' : false, logLevel: 'warning', define: { __DEV__: String(dev) },
   });
   if (existsSync(join(root, 'public'))) cpSync(join(root, 'public'), out, { recursive: true });
+  cpSync(join(root, 'docs/town.jpg'), join(out, 'town.jpg'));
+  if (process.env.BEAVER_PAGE) {
+    const url = new URL('town.jpg', process.env.BEAVER_PAGE);
+    if (!['https:', 'http:'].includes(url.protocol)) throw new Error('BEAVER_PAGE needs http or https.');
+    const page = join(out, 'index.html');
+    const safe = url.href.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
+    writeFileSync(page, readFileSync(page, 'utf8').replace(/(property="og:image" content=")[^"]+/, (_all, prefix: string) => prefix + safe));
+  }
   if (process.env.BEAVER_SERVER) {
     const origin = new URL(process.env.BEAVER_SERVER).origin;
     if (!/^https?:/.test(origin)) throw new Error('BEAVER_SERVER needs http or https.');

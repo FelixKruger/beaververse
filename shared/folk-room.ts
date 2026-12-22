@@ -1,4 +1,5 @@
 // Ephemeral folk state belongs to a room, not the town's lasting history.
+import { bellAt } from './bell.ts';
 import { FolkSim } from './folk.ts';
 import type { FolkPerson } from './folk.ts';
 import type { Block } from './folk-nav.ts';
@@ -81,7 +82,7 @@ export class FolkRoom {
     const swimming=new Set(people.filter(p=>p.mode==='swim').map(p=>p.id));
     for(const p of people)if(swimming.has(p.id)&&!this.swimming.has(p.id))this.sim.fright(p.at[0],p.at[2],true);
     this.swimming=swimming;
-    this.sim.step(people, this.blocks, isNight(now));
+    this.sim.step(people, this.blocks, isNight(now), bellAt(now).active);
     for (const [owner, dare] of this.dares) {
       const p = people.find(p => p.id === owner);
       if (!p || distance(p.at, dare.at) > 0.18 || !['stand', 'sit'].includes(p.mode)) { this.dares.delete(owner); if (p) this.tell(owner, W.stillLost); }

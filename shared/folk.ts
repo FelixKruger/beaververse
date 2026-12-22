@@ -28,6 +28,7 @@ export class FolkSim {
   time = 0;
   movedLogs = 0;
   private seed: number;
+  private bell = false;
   private round = 0;
   private next = 0;
   constructor(seed = 71) {
@@ -89,8 +90,15 @@ export class FolkSim {
     this.route(f, pick.goal, blocks);
   }
   /** Fixed 100 ms steps, only while a real person is here. A caller never catches up an empty night. */
-  step(people: FolkPerson[], blocks: Block[], dusk: boolean): void {
+  step(people: FolkPerson[], blocks: Block[], dusk: boolean, bell = false): void {
     if (!people.length) return;
+    if (bell !== this.bell) {
+      this.bell = bell;
+      for (const f of this.folk) {
+        if (f.id === 2 && this.game && ['count', 'seek'].includes(this.game.phase)) continue;
+        f.afraid = 0; f.next = 0; f.path = []; f.planner = null;
+      }
+    }
     this.time += 0.1;
     // Stagger expensive decisions: at most one plan per room step.
     const thinker = this.round++ % this.folk.length;
@@ -99,7 +107,13 @@ export class FolkSim {
       const near = people.find(p => distance(p.at, f.at) < 3);
       f.look = near ? Math.atan2(near.at[0] - f.at[0], near.at[2] - f.at[2]) - f.yaw : 0;
       const playing = f.id === 2 && this.game && ['count', 'seek'].includes(this.game.phase);
-      if (f.id === thinker && this.time >= f.next && !playing && !f.planner && (!f.path.length || f.afraid>0 || f.job==='follow')) this.choose(f, people, blocks, dusk);
+      if (f.id === thinker && this.time >= f.next && !playing && !f.planner && (!f.path.length || f.afraid > 0 || f.job === 'follow')) {
+        if (bell) {
+          const angle = Math.PI * (0.19 + f.id * 0.27);
+          f.job = 'watch'; f.line = W.jobs.watch; f.next = this.time + 20;
+          this.route(f, [Math.sin(angle) * 7, 0, Math.cos(angle) * 10], blocks);
+        } else this.choose(f, people, blocks, dusk);
+      }
       if(f.planner){const step=f.planner.next();if(step.done)this.planned(f,step.value);continue;}
       if (f.path.length) {
         const p = f.path[0]!, gap = distance(p, f.at), speed = f.job === 'flee' || f.job === 'tag' ? 3.1 : f.id === 5 ? (f.target ? 0.85 : 0.32) : f.id >= 3 ? 1.65 : 1.15;

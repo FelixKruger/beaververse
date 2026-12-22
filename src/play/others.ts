@@ -6,7 +6,7 @@ import type { Mode, Person, ToYou } from '../../shared/protocol.ts';
 
 interface Seen { at: number; p: [number, number, number]; yaw: number; mode: Mode; vy: number; pitch: number }
 /** Someone else's beaver, drawn a moment in the past so it always moves smoothly. */
-export interface Other { person: Person; beaver: Beaver; at: Vector3; yaw: number; mode: Mode; vy: number; seen: Seen[]; light: Caddis | null; speed: number; says: { text: string; until: number } | null; rang: number }
+export interface Other { person: Person; beaver: Beaver; at: Vector3; yaw: number; mode: Mode; vy: number; seen: Seen[]; light: Caddis | null; speed: number; says: { text: string; until: number } | null; rang: number; waving: number; card: number; posed: number }
 
 const LATE = 0.13;
 
@@ -18,7 +18,7 @@ export class Others {
     this.leave(person.id);
     const beaver = new Beaver({ fur: person.coat.fur, scarf: person.coat.scarf });
     this.group.add(beaver.group);
-    const o: Other = { person, beaver, at: new Vector3(...person.at), yaw: person.yaw, mode: person.mode, vy: 0, seen: [], light: null, speed: 0, says: null, rang: 0 };
+    const o: Other = { person, beaver, at: new Vector3(...person.at), yaw: person.yaw, mode: person.mode, vy: 0, seen: [], light: null, speed: 0, says: null, rang: 0, waving: 0, card: 0, posed: 0 };
     this.all.set(person.id, o);
     this.companion(person.id, person.companion);
   }
@@ -50,11 +50,12 @@ export class Others {
   say(id: string, text: string, now: number): void { const o = this.all.get(id); if (o) o.says = { text, until: now + 3 + text.length * 0.06 }; }
 
   /** `here` is the island you are on, or null in town. Everyone somewhere else is out of sight. */
-  update(dt: number, now: number, here: string | null): void {
+  update(dt: number, now: number, here: string | null, viewer: Vector3): void {
     for (const o of this.all.values()) {
       const near = (o.person.place ?? null) === here;
       o.beaver.group.visible = near;
       if (o.light) o.light.group.visible = near;
+      if (o.says && o.says.until < now) o.says = null;
       const t = now - LATE, s = o.seen;
       while (s.length > 2 && s[1]!.at <= t) s.shift();
       const a = s[0], b = s[1] ?? a, was = o.at.clone(), yawWas = o.yaw;
@@ -66,12 +67,15 @@ export class Others {
         o.mode = k > 0.5 ? b.mode : a.mode; o.vy = b.vy;
       }
       o.speed += (Math.hypot(o.at.x - was.x, o.at.z - was.z) / dt - o.speed) * (1 - Math.exp(-10 * dt));
+      if (!near) { o.posed = now; continue; }
       o.beaver.group.position.copy(o.at);
       o.beaver.group.rotation.set(0, o.yaw, 0);
+      const far = o.at.distanceToSquared(viewer) > 22 * 22;
+      if (far && now - o.posed < 0.1) continue;
+      const poseDt = Math.min(0.1, Math.max(dt, now - o.posed)); o.posed = now;
       const pitch = o.at.y > 0.7 && (o.mode === 'air' || o.mode === 'flop') ? (b?.pitch ?? 0) - (o.mode === 'flop' && b?.pitch ? Math.PI / 2 : 0) : undefined;
-      o.beaver.update(dt, { mode: o.mode, flip: pitch, speed: o.speed, vy: o.vy, charge: o.mode === 'rear' ? 0.8 : 0, lean: 0, turn: (o.yaw - yawWas) / dt, wet: 0.4, look: null });
-      o.light?.update(dt, { home: o.at.clone().add(new Vector3(Math.cos(o.yaw) * -0.62, 1.5, Math.sin(o.yaw) * 0.62)), look: null, mood: o.says ? 'talk' : 'rest' });
-      if (o.says && o.says.until < now) o.says = null;
+      o.beaver.update(poseDt, { mode: o.card > now ? 'carry' : o.waving > now ? 'wave' : o.mode, flip: pitch, speed: o.speed, vy: o.vy, charge: o.mode === 'rear' ? 0.8 : 0, lean: 0, turn: (o.yaw - yawWas) / dt, wet: 0.4, look: null });
+      o.light?.update(poseDt, { home: o.at.clone().add(new Vector3(Math.cos(o.yaw) * -0.62, 1.5, Math.sin(o.yaw) * 0.62)), look: null, mood: o.says ? 'talk' : 'rest' });
     }
   }
 }

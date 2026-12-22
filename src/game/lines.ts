@@ -9,6 +9,7 @@ export const lines = {
   slap: 'Slap',
   slapDry: 'Slap',
   flop: {
+    dusk: 'Dusk Bell flops',
     action: 'Land flat',
     start: 'Bounce up.\nMind your hat.',
     jump: 'Jump. Spin.\nLand flat.',

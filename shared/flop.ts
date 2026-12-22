@@ -1,4 +1,5 @@
 // The Big Flop. Metres, seconds and radians; the room judges observations, never a submitted score.
+import { bellAt } from './bell.ts';
 import { BOOM, TREE, trunkRadius } from './plan.ts';
 import type { P3 } from './plan.ts';
 import { inPond, POND } from './pond.ts';
@@ -37,6 +38,9 @@ interface Flight { start: number; top: number; turns: number; yawTurns: number; 
 export class FlopBook {
   readonly last = new Map<string, Flop>();
   best: Flop[] = [];
+  private dusk = -1;
+  private duskBest: Flop[] = [];
+  atBell(now: number): Flop[] | null { const window = bellAt(now); return window.active ? (window.start === this.dusk ? this.duskBest : []) : null; }
   private readonly flights = new Map<string, Flight>();
   private readonly board = new Map<string, number>();
   private pending: Flop[] = [];
@@ -69,12 +73,18 @@ export class FlopBook {
   }
   forget(by: string): void { this.flights.delete(by); this.board.delete(by); }
   /** Not only their flight: their name comes off the board too. */
-  erase(by: string): void { this.forget(by); this.last.delete(by); this.best = this.best.filter((f) => f.by !== by); this.pending = this.pending.filter((f) => f.by !== by); }
+  erase(by: string): void { this.forget(by); this.last.delete(by); this.best = this.best.filter((f) => f.by !== by); this.pending = this.pending.filter((f) => f.by !== by); this.duskBest = this.duskBest.filter((f) => f.by !== by); }
   private resetNight(now: number): void { const n = Math.floor((now - 12 * 3600000) / 86400000); if (n !== this.night) { this.night = n; this.best = []; this.pending = []; this.last.clear(); this.flights.clear(); this.board.clear(); } }
   step(now: number): Flop[] {
     this.resetNight(now);
     const ready = this.pending.filter((f) => now - f.at >= 2600); this.pending = this.pending.filter((f) => now - f.at < 2600);
-    for (const f of ready) { this.last.set(f.by, f); this.best = [...this.best, f].sort((a, b) => b.score - a.score || a.at - b.at).slice(0, 3); }
+    for (const f of ready) {
+      const bell = bellAt(f.at);
+      if (bell.active) {
+        if (bell.start !== this.dusk) { this.dusk = bell.start; this.duskBest = []; }
+        this.duskBest = [...this.duskBest, f].sort((a, b) => b.score - a.score || a.at - b.at).slice(0, 3);
+      }
+      this.last.set(f.by, f); this.best = [...this.best, f].sort((a, b) => b.score - a.score || a.at - b.at).slice(0, 3); }
     return ready;
   }
 }

@@ -63,8 +63,8 @@ export class FlopJudges {
     if (mine) { this.landed = now; this.watching = true; }
   }
 
-  receive(flop: Flop | null, best: Flop[]): void {
-    this.board.write(best);
+  receive(flop: Flop | null, best: Flop[], dusk = false): void {
+    this.board.write(best, dusk ? lines.flop.dusk : undefined);
     if (flop) this.queue.push(flop);
   }
 

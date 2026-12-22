@@ -12,6 +12,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { bundle } from './build.ts';
+import { meetScene } from './meet-scene.ts';
 import { damScene } from './dam.ts';
 import { privateScene } from './private-scene.ts';
 
@@ -65,6 +66,7 @@ try {
   }
   const quiet = async (p: Page) => { await p.waitForFunction('beaver.arrival.ready', undefined, {timeout:60000}); await p.keyboard.up('Space').catch(() => undefined); await p.evaluate(() => { const g = (window as never as { beaver: { slipIn(): void; phase: string } }).beaver; if (g.phase === 'gate') g.slipIn(); }); await wait(600); };
   const run = <T>(p: Page, js: string) => p.evaluate(js) as Promise<T>;
+  if (scene === 'meet') await meetScene(a, `http://127.0.0.1:${port}`, phone, () => quiet(a), snap);
   if (scene === 'flop') await flopScene(a, out, snap, () => join_('bank', phone ? 'q=low' : ''));
   if (scene === 'folk') await folkScene(a,`http://127.0.0.1:${port}`,out,()=>join_('b'),snap);
   if(scene==='notebook')await privateScene(a,`http://127.0.0.1:${port}`,scene,snap);

@@ -47,6 +47,7 @@ export const DOOR = {
 };
 export const HUD = {
   menu: 'Pockets',
+  people: 'People',
   say: 'Say something',
   news: 'Something happened while you were out',
   key: 'F',
@@ -88,6 +89,9 @@ export const FIELD = {
 
 /* ---------- Panels: shared ---------- */
 export const PANEL: Record<PanelKind, string> = {
+  build: 'Build something',
+  invite: 'Invite a friend',
+  people: 'People',
   menu: 'Pockets',
   agent: 'My light and AI agent',
   isle: 'My islands',
@@ -100,6 +104,32 @@ export const PANEL: Record<PanelKind, string> = {
   about: 'About Nearly',
   wishes: 'Wishes',
   notebook: 'Notebook',
+};
+export const BUILD = {
+  leave: 'Leave something here that stays.', what: 'What I made', empty: 'Empty spots', go: 'Take me there',
+  none: 'Your work will go here when the town keeps it.',
+  signs: { thing: 'Make a thing from words', isle: 'Grow your own island', log: 'Set a log in the song', agent: 'Bring your AI agent', wish: 'Wish for something bigger' },
+  github: 'Change the game on GitHub',
+  state: { standing: 'Standing in town', waiting: 'Waiting for a look', building: 'Being built', built: 'Built', 'not-this-time': 'Not this time', replaced: 'A newer version stands there', removed: 'Taken down', rim: 'In the song', raised: 'Raised into the tree', island: 'Kept on the lake' },
+  landing: 'Back to the landing', log: 'A log for the song', logFull: 'The song is full just now.', openSpot: 'Choose an open spot.',
+};
+export const PEOPLE = {
+  invite: 'Invite a friend', watch: 'Tell me when somebody comes', watching: 'Listening for a visitor',
+  arrived: 'Somebody came to Nearly', count: (n: number | null) => n === null ? 'People \u00b7 \u2026' : `People \u00b7 ${n}`,
+  bell: 'Dusk Bell', bellActive: 'The Dusk Bell is ringing.', bellNext: (time: string) => `Next bell ${time}.`, calendar: 'Add it to my calendar',
+  quiet: 'It\u2019s quiet. Just you.', left: (h: number) => h < 2 ? 'Somebody left about an hour ago or less.' : `Somebody left about ${h} hours ago.`,
+  paw: 'Hold out a paw', release: 'Let go', hide: 'Hide this beaver', report: 'Report', reported: 'Your report is on the owner\u2019s list.',
+  privateLine: 'A line just for them', send: 'Send',
+  share: 'Share link', copy: 'Copy link', shareLink: 'Invitation link', linkCopied: 'Link copied.', qr: 'Scan this code to join Nearly',
+  inviteLead: 'Send the link, or let a friend scan it here. You land in the same pond. Only people with the link are in this room, but it is still the one town: what you build stands there for everybody.', offlineInvite: 'A friend can ride in when the town is online.',
+  card: 'Hold up a card', waved: (name: string) => `${name} waved to you.`, nobodyToWave: 'Nobody close enough to wave to.',
+  highPaw: 'High paw!', twoWaves: 'Two waves make a hello.',
+  met: (name: string) => `You found ${name}.`,
+  waiting: (name: string) => `${name} is waiting down in Nearly.`, coming: (name: string) => `${name} is coming down.`,
+  closeBy: (name: string, n: number) => `${name} \u00b7 ${n} m`, across: (name: string) => `${name} \u00b7 across the lake`,
+  looking: 'Looking for the town\u2026', goShort: 'Go', more: 'More', peg: (n: number | null) => n === null ? '…' : String(n), wave: 'Wave', waveKey: 'Wave (V)',
+  pond: 'at the pond', workshop: 'by the workshop', fire: 'by the fire', high: 'up the mushrooms',
+  dam: 'on the dam', flume: 'in the flume', town: 'in town', island: 'on an island', on: (name: string) => `on ${name}`,
 };
 export const COMMON = { close: 'Close', back: 'Back to pockets', copied: 'Copied', copyByHand: 'Your browser blocked copying. Copy this by hand:' };
 
