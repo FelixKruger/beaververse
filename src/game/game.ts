@@ -313,8 +313,12 @@ export class Game {
     this.sign.write(this.logs, this.contributions.data.together ?? null);
     this.town.floats.set(this.contributions.data.together?.finished ?? 0);
     this.making.setThings(this.things);
-
+    this.making.hatAtLast();
+    const late = this.ahead; this.ahead = [];
+    for (const m of late) this.hear(m);
   }
+  /** What happened in town while it was still being built here. */
+  private ahead: ToYou[] = [];
 
   private use(): void {
     if (this.phase === 'gate') { this.press(); return; }
@@ -501,6 +505,12 @@ export class Game {
 
   private hear(m: ToYou): void {
     this.pulse.hear(m, this.link.state === 'live');
+    // Others play on while you are still arriving. What lasts is kept until there is a pond to put it in. A splash you could not see is just gone.
+    if (!this.town.built) {
+      if (m.t === 'ripple' || m.t === 'arrive') return;
+      if (m.t === 'rim' || m.t === 'raise' || m.t === 'gone' || m.t === 'hat' || m.t === 'wish') { this.ahead.push(m); return; }
+      if (m.t === 'welcome') this.ahead = [];
+    }
     switch (m.t) {
       case 'made': this.contributions.receive(m); this.refresh(); break;
       case 'together': {

@@ -83,7 +83,12 @@ export class Making {
 
   private takeDown(view: View): void { view.group.removeFromParent(); for (const l of view.lamps) { const i = this.game.stage.lamps.indexOf(l); if (i >= 0) this.game.stage.lamps.splice(i, 1); } view.dispose(); }
 
+  /** The town can say what he wears before he has been carved. Then it waits until he stands there. */
+  private hatAhead: TownThing | null = null;
+  hatAtLast(): void { if (this.hatAhead) this.setHat(this.hatAhead); }
   setHat(hat: TownThing | null): void {
+    this.hatAhead = this.game.town.plonk ? null : hat;
+    if (!this.game.town.plonk) return;
     this.hatView?.group.removeFromParent(); this.hatView?.dispose(); this.hatView = null;
     this.hatName = hat?.thing.name ?? null; this.hatId = hat?.id ?? null;
     this.throws = 0; this.hatTag = undefined;
