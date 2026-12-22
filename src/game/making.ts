@@ -48,7 +48,7 @@ export class Making {
   setThings(list: TownThing[]): void {
     if (!this.game.town.built) return;
     const keep = new Set(list.map((t) => t.id));
-    for (const [id, v] of this.views) if (!keep.has(id)) { v.view.group.removeFromParent(); v.view.dispose(); this.views.delete(id); }
+    for (const [id, v] of this.views) if (!keep.has(id)) { this.takeDown(v.view); this.views.delete(id); }
     for (const t of list) {
       const place = placeOf(t.spot);
       if (!place || this.views.has(t.id)) continue;
@@ -60,11 +60,16 @@ export class Making {
     const view = buildThing(thing, { ghost });
     view.group.position.copy(place.at);
     if (!place.spot || !SPOTS.find((s) => s.id === place.spot)?.hangs) view.group.position.y = this.game.town.walk.floor(place.at.x, place.at.z, place.at.y + 0.4).y;
+    else view.group.position.y -= view.height;
     view.group.rotation.y = place.yaw;
+    view.onSpit = (at, way) => this.game.town.pond.spray.burst(at, { kind: 'drips', size: 0.6, dir: [way.x, way.z] });
+    this.game.stage.lamps.push(...view.lamps);
     view.onNote = (midi, beat) => this.game.ears.log(midi, this.game.p3(view.group.position), 0.55, Math.max(0, (beat - this.beat) * 0.6));
     this.game.stage.scene.add(view.group);
     return view;
   }
+
+  private takeDown(view: View): void { view.group.removeFromParent(); for (const l of view.lamps) { const i = this.game.stage.lamps.indexOf(l); if (i >= 0) this.game.stage.lamps.splice(i, 1); } view.dispose(); }
 
   setHat(hat: TownThing | null): void {
     this.hatView?.group.removeFromParent(); this.hatView?.dispose(); this.hatView = null;
@@ -102,6 +107,7 @@ export class Making {
       if (dark && !v.dark) v.view.hear('night', beat);
       v.near = near; v.dark = dark;
     }
+    if (this.draft && this.chalk < 1) { this.chalk = Math.min(1, this.chalk + dt * 0.75); this.draft.view.fill(Math.max(0, this.chalk * 1.35 - 0.35)); }
     this.draft?.view.update(dt, beat);
     this.hatView?.update(dt, beat);
     const fly = this.hatFly, hat = this.hatView;
@@ -188,20 +194,24 @@ export class Making {
     if (kind !== 'thing' && kind !== 'hat') return;
     const seed = Math.floor(Math.random() * 1e9), found = sketch(text, { kind, size: this.place.size, seed });
     if (!found) {
-      this.draft?.view.group.removeFromParent(); this.draft = null; this.words = text;
+      if (this.draft) this.takeDown(this.draft.view);
+      this.draft = null; this.words = text;
       this.compose(kind, text, this.ideas(kind, this.place.asks), lines.make.lost, [...(game.hasAgent ? [{ id: 'ask', label: lines.make.ask }] : []), { id: 'night', label: lines.make.night }]);
       return;
     }
     this.look(found.thing, kind, text, found, seed);
   }
   private words = '';
+  /** A sketch arrives as chalk and fills with colour from the ground up. */
+  private chalk = 1;
 
   /** Stand a pale version in place and ask what they think. */
   private look(thing: Thing, kind: 'thing' | 'hat', words: string, found: Sketch | null, seed = 1, offer = false): void {
     const { game } = this;
-    this.draft?.view.group.removeFromParent(); this.draft?.view.dispose();
+    if (this.draft) this.takeDown(this.draft.view);
     const view = this.stand(thing, this.place, true);
-    view.fill?.(1);
+    this.chalk = 0;
+    view.fill(0);
     if (kind === 'hat') { view.group.removeFromParent(); game.town.plonk.crown.add(view.group); view.group.position.set(0, 0, 0); view.group.rotation.set(0, 0, 0); if (this.hatView) this.hatView.group.visible = false; }
     this.draft = { kind, words, sketch: found, thing, seed, view, offer, ...(this.changing ? { from: this.changing.id } : {}) };
     const old = this.changing && this.views.get(this.changing.id);
@@ -269,7 +279,7 @@ export class Making {
     this.finish();
   }
   private finish(): void {
-    this.draft?.view.group.removeFromParent(); this.draft?.view.dispose();
+    if (this.draft) this.takeDown(this.draft.view);
     this.draft = null; this.changing = null; this.active = false; this.waiting = false;
     if (this.hatView) this.hatView.group.visible = true;
     this.game.ui.compose(null);

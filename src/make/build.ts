@@ -629,6 +629,8 @@ export function buildThing(thing: Thing, options: { ghost?: boolean; size?: numb
     group, radius: c.radius * scale, height: c.height * scale, lamps,
     hear(on, beat, strength = 1) {
       if (amount < 1) return;
+      // Nightfall is noticed in `update`. Being told as well must not ring everything twice.
+      if (on === 'night') { if (wasNight) return; wasNight = true; }
       const fresh = on !== 'near' || beat - nearBeat > 2;
       if (on === 'near') { if (fresh) nearFrom = beat; nearBeat = beat; }
       if (!fresh) return;
