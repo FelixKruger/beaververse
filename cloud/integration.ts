@@ -56,7 +56,9 @@ try {
   a.say({ t: 'say', text: 'Hello, whole town.' });
   const line = await b.hear('said', m => m.text === 'Hello, whole town.'); assert.ok(line.line?.id);
   a.say({ t: 'say', text: 'Call me on 0176 1234567' }); assert.equal((await a.hear('chat-note', m => m.why !== 'wait')).why, 'contact');
-  b.say({ t: 'chat-report', id: line.line.id }); assert.equal((await b.hear('chat-note')).why, 'reported');
+  // Reporting also hides somebody, so a passer-by does it. They read the line because it was said just before they came.
+  const passer = await come(); assert.ok((await passer.hear('chat-start')).lines.some((l: any) => l.id === line.line.id));
+  passer.say({ t: 'chat-report', id: line.line.id }); assert.equal((await passer.hear('chat-note')).why, 'reported'); passer.ws.close(); await sleep(200);
   results.push('Town chat in workerd: too early waits, a line reaches the other, a phone number does not, a line can be reported.');
   a.say({t:'log',slot:0,log:plainLog(0)}); const kept=await a.hear('kept'); assert.equal((await b.hear('rim')).log.id,kept.id); results.push('Two players share a room; log is kept and broadcast.');
   const [ax,az]=stumpAt('A'),[bx,bz]=stumpAt('B');
