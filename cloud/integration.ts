@@ -82,8 +82,10 @@ try {
   assert.equal((await fetch(url+'/a/look',{headers})).status,401);
   const durable=oauthCredentials[0];assert.equal((await fetch(url+'/a/look',{headers:{Authorization:'Bearer '+durable.access}})).status,200);
   assert.ok((await fetch(url+'/me/notebook',{headers:privateHeaders}).then(r=>r.text())).includes('A real private memory.'));
-  const rotate=()=>fetch(url+'/oauth/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'refresh_token',client_id:durable.client,refresh_token:durable.refresh,resource:url+'/mcp'})});
-  const rotated=await rotate().then(r=>r.json()) as any;assert.ok(rotated.access_token);assert.equal((await rotate()).status,400);assert.equal((await fetch(url+'/a/look',{headers:{Authorization:'Bearer '+rotated.access_token}})).status,401);
+  const rotate=(ticket:string)=>fetch(url+'/oauth/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'refresh_token',client_id:durable.client,refresh_token:ticket,resource:url+'/mcp'})});
+  const turned=await rotate(durable.refresh).then(r=>r.json()) as any;assert.ok(turned.access_token);
+  // An answer lost on the way: the same ticket again, at once, is an honest client. A ticket from two turns back is not.
+  const rotated=await rotate(turned.refresh_token).then(r=>r.json()) as any;assert.ok(rotated.access_token);assert.equal((await rotate(durable.refresh)).status,400);assert.equal((await fetch(url+'/a/look',{headers:{Authorization:'Bearer '+rotated.access_token}})).status,401);
   const second=oauthCredentials[1],secondKey=await pages[1].evaluate(()=>(window as any).beaver.save.key),mineHeaders={Origin:url,Authorization:'Bearer '+secondKey,'Content-Type':'application/json'};
   const grants=await fetch(url+'/me/agents',{headers:mineHeaders}).then(r=>r.json()) as any[];assert.ok(grants.length);await fetch(url+'/me/agents',{method:'POST',headers:mineHeaders,body:JSON.stringify({id:grants[0].id})});assert.equal((await fetch(url+'/a/look',{headers:{Authorization:'Bearer '+second.access}})).status,401);
   results.push('OAuth grant and notebook survive abrupt workerd restart; refresh rotates; refresh replay revokes fresh access; owner removal is immediate.');
