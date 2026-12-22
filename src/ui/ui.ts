@@ -132,7 +132,13 @@ export const createUi: CreateUi = (root, on) => {
     markers(list) { markers.forEach((tag, i) => { const m = list[i]; tag.hidden = !m || !playing || busy(); if (m) { tag.textContent = m.label; tag.style.left = `${m.x}px`; tag.style.top = `${m.y}px`; } }); },
     lightTarget(at, name) { light.hidden = !at || !playing || busy(); if(at) { light.style.transform = `translate(${at.x}px,${at.y}px) translate(-50%,-50%)`; light.setAttribute('aria-label', name); light.querySelector('span')!.textContent = name; } },
     get lightNear() { return lightNear; },
-    button(look) { const was = grip.el.hidden; grip.look(look); if (was !== grip.el.hidden) measure(); },
+    button(look) {
+      const was = grip.el.hidden;
+      grip.look(look);
+      if (look?.icon === 'bite') stick.drop();
+      root.classList.toggle('chewing', look?.icon === 'bite');
+      if (was !== grip.el.hidden) measure();
+    },
     prompt: (p) => notes.prompt(p, area, keep),
     ghost: (text) => notes.ghost(text),
     line: (text, seconds) => notes.line(text, seconds),

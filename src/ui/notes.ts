@@ -76,8 +76,7 @@ export class Notes {
       const c = Math.hypot(x - sx, y - sy) + covers * 0.4 + overlap(x, y, middle) * 0.012 + keep.reduce((s, b) => s + overlap(x, y, b), 0) * 0.05 - (i === this.side ? 60 : 0);
       if (c < cost) { cost = c; best = i; bx = x; by = y; }
     }
-    // The eyelet needs room on its own side, which can change the size of the tag: measure once more.
-    if (best !== this.side) { this.side = best; tag.dataset.side = String(best); if (tag.offsetWidth !== w || tag.offsetHeight !== hh) { this.place(at, area, keep); return; } }
+    if (best !== this.side) { this.side = best; tag.dataset.side = String(best); }
     tag.style.transform = `translate(${bx.toFixed(1)}px,${by.toFixed(1)}px)`;
     // From the eyelet to the thing, with a little slack in it.
     const ex = best === 0 ? bx + 12 : best === 1 ? bx + w - 12 : bx + w / 2, ey = best === 2 ? by + hh - 11 : best === 3 ? by + 11 : by + hh / 2;

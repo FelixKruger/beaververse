@@ -82,11 +82,22 @@ try {
     const target=a.locator('.light-target'); await target.hover({force:true}); await snap(a,'light-hover');
     if(phone) await target.tap({force:true}); else await target.click({force:true}); await wait(500); assert(await run(a,'beaver.current?.id==="my-light"'),'a click on the light asks what you would like'); await snap(a,'light-asks');
     const choose=(label:string)=>{const b=a.getByText(label,{exact:true});return phone?b.tap():b.click();};
+    // A moving eyelet used to resize the paper and switch sides recursively.
+    assert(await a.locator('.note.tied:not(.gone)').evaluate(tag => {
+      const original = tag.getAttribute('data-side')!;
+      const sizes = ['0', '1', '2', '3'].map(side => {
+        tag.setAttribute('data-side', side);
+        return [tag.clientWidth, tag.clientHeight].join('x');
+      });
+      tag.setAttribute('data-side', original);
+      return new Set(sizes).size === 1;
+    }), 'the note stays the same size on every side');
     await choose('Show me somewhere'); await wait(400); assert(await run(a,'!!beaver.lead && beaver.save.done.some(d=>d.startsWith("sight-"))'),'it leads the way'); await wait(1500); await snap(a,'light-leads');
     await a.keyboard.press('KeyQ'); await wait(300); await choose('Invite my AI agent'); await wait(300); assert(await run(a,'beaver.panel==="agent"'),'Q, then an invitation');
     await a.keyboard.press('Escape');
     await run(a,'beaver.lead=null'); await wait(1200); await target.waitFor({state:'visible'});
-    const size=await target.boundingBox();assert(size&&size.width>=(phone?44:36),'fair target');
+    // Fractional camera translations can put a 44px box a few millionths below 44.
+    const size=await target.boundingBox();assert(size&&Math.min(size.width,size.height)>=(phone?44:36)-0.001,'fair target');
     const box=await target.boundingBox(); if(!box)throw new Error('light target missing');
     await a.mouse.move(box.x+box.width/2,box.y+box.height/2);await a.mouse.down();await a.mouse.move(box.x+100,box.y+80);await a.mouse.up();await wait(100);
     assert(await run(a,'beaver.panel===null'),'a drag must not open agent');
@@ -133,11 +144,15 @@ try {
     await run(a, 'beaver.flights=3'); await quiet(a);
     await run(a, 'beaver.me.place(-2.6,0,11.2,Math.PI)'); await wait(1500); await snap(a, 'offered');
     await a.keyboard.press('KeyE'); await wait(1200); await snap(a, 'chewing');
-    await a.mouse.move(560, 380); await a.mouse.down(); for (let i = 0; i < 60; i++) { await a.mouse.move(640 + Math.sin(i * 0.9) * 46, 380 + (i % 2) * 34); await wait(12); } await a.mouse.up();
+    if (!await run(a, 'beaver.pile.every(l=>!l.mesh.visible)')) throw new Error('Spare logs obscure the chewing close-up');
+    const centre = a.viewportSize()!.width / 2;
+    await a.mouse.move(centre - 80, 380); await a.mouse.down(); for (let i = 0; i < 60; i++) { await a.mouse.move(centre + Math.sin(i * 0.9) * 46, 380 + (i % 2) * 34); await wait(12); } await a.mouse.up();
+    if (!await run(a, 'beaver.chew.bites > 0')) throw new Error('The log was left plain');
     await wait(400); await snap(a, 'bitten'); console.log('hum', await run(a, 'JSON.stringify({bites:beaver.chew?.bites, thin: Math.min(...beaver.chew.log.cut)})'));
     await a.keyboard.press('KeyE'); await wait(700); await snap(a, 'carrying');
     const slot = await run<number>(a, 'beaver.gaps().find(g=>g.ok).slot'); console.log('gap', slot);
     await run(a, `(()=>{const p=beaver.town.pond.logPoint(${slot});const k=1+1.5/Math.hypot(p.x,p.z);beaver.me.place(p.x*k,0,p.z*k,Math.atan2(-p.x,-p.z));})()`); await wait(1200); await snap(a, 'at-gap');
+    if (!await run(a, 'beaver.pile.every(l=>l.mesh.visible)')) throw new Error('Spare logs did not return');
     await a.keyboard.press('KeyE'); await wait(900); await snap(a, 'seated'); await wait(2600); await snap(a, 'kept');
     console.log('rim', await run(a, 'beaver.rim.length'), 'mine', await run(a, 'beaver.rim.filter(l=>l.by===beaver.myId).length'), 'gaps not mine to fill', await run(a, 'beaver.gaps().filter(g=>g.mine).length'));
     // Pull the plug, start again, and look for the log.
@@ -148,7 +163,8 @@ try {
     console.log('after SIGKILL and restart: rim', await run(a, 'beaver.rim.length'), 'mine', await run(a, 'beaver.rim.filter(l=>l.by===beaver.myId).length'), 'same person', key === await run<string>(a, 'beaver.save.key'));
   }
   if (scene === 'make') {
-    await quiet(a); await run(a, 'beaver.me.place(-10.4,0,8.6,2.4)'); await wait(1300); await snap(a, 'spot');
+    await quiet(a); await run(a, 'beaver.me.place(-9.3,0,7.4,2.4)'); await wait(1300); await snap(a, 'spot');
+    if (!await run(a, 'beaver.current?.id==="spot-fire-side"')) throw new Error('Expected the empty spot by the fire');
     await a.keyboard.press('KeyE'); await wait(900); await snap(a, 'composer');
     await a.keyboard.type('a grumpy teapot with legs that', { delay: 12 }); await wait(400); await snap(a, 'half-typed');
     await a.keyboard.press('Tab'); await wait(200); await a.keyboard.press('Enter'); await wait(1800); await snap(a, 'sketch');
@@ -161,7 +177,21 @@ try {
     // Nothing but the button and one key, the way a stranger would.
     await a.keyboard.down('Space'); await wait(700); await a.keyboard.up('Space'); await wait(17500);
     await a.keyboard.down('KeyF'); await wait(900); await a.keyboard.up('KeyF'); await wait(9500); await a.keyboard.down('KeyF'); await wait(900); await a.keyboard.up('KeyF'); await wait(5500); await snap(a, 'bump');
-    await a.keyboard.press('KeyE'); await wait(1300); await a.mouse.move(600, 380); await a.mouse.down(); for (let i = 0; i < 40; i++) { await a.mouse.move(640 + Math.sin(i * 0.9) * 46, 380 + (i % 2) * 34); await wait(12); } await a.mouse.up(); await snap(a, 'chew-on-stump');
+    if (phone) await a.locator('.note:not(.gone) .peg').tap(); else await a.keyboard.press('KeyE');
+    await wait(1300);
+    if (!await run(a, 'beaver.chew && !beaver.me.inWater')) throw new Error('First chewing close-up must be above the water');
+    const x = a.viewportSize()!.width / 2;
+    if (phone) {
+      const touch = await a.context().newCDPSession(a);
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x - 65, y: 420 }] });
+      for (let i = 0; i < 24; i++) await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - 65 + i * 5, y: 420 + i % 2 * 24 }] });
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await touch.detach();
+    } else {
+      await a.mouse.move(x - 40, 380); await a.mouse.down(); for (let i = 0; i < 40; i++) { await a.mouse.move(x + Math.sin(i * 0.9) * 46, 380 + (i % 2) * 34); await wait(12); } await a.mouse.up();
+    }
+    await snap(a, 'chew-on-stump');
+    if (!await run(a, 'beaver.chew.bites > 0')) throw new Error('Dragging the first log should leave a mark');
     console.log('prompt taken, chewing:', await run(a, '!!beaver.chew'), 'flights', await run(a, 'beaver.flights'));
   }
   if (scene === 'together') {

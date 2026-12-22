@@ -285,6 +285,9 @@ export class Game {
   private giftDrift = 0;
   /** A log on the water with your name on it, or rather without one. */
   private driftLog(dt: number): void {
+    // The spare timber sits between the camera and the log in our paws.
+    const clear = (this.chew || this.carried) && this.me.at.distanceTo(PILE) < 2.6;
+    for (const log of this.pile) log.mesh.visible = !clear;
     const m = this.gift.mesh, want = this.town.built && this.phase === 'town' && !this.save.done.includes('log') && this.flights >= 2 && !this.chew && !this.carried && this.gaps().some((g) => g.ok);
     m.visible = want;
     if (!want) { this.giftDrift = 0; return; }
@@ -623,6 +626,12 @@ export class Game {
   startChew(wood: number): void {
     if (this.chew || this.carried) return;
     this.pulse.step('chewed-log');
+    // A wave can leave us floating below the rim. Rest on the stump for the close-up.
+    const side = this.me.inWater && this.pondSide();
+    if (side) {
+      const [x, z] = stumpAt(side);
+      this.me.place(x, this.town.walk.floor(x, z, POND.water, 0.55).y, z, this.me.yaw);
+    }
     this.me.state = 'held';
     this.me.mode = 'chew';
     // Turn to the open square, so the camera has room and the tree stands behind you.

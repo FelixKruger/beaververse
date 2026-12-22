@@ -95,6 +95,7 @@
 .meet-chat textarea { flex: 1; min-width: 0; }
 #ui .meet-cards { z-index: 7; position: absolute; left: 50%; bottom: max(116px, 16vh); transform: translateX(-50%); display: grid; grid-template-columns: repeat(5, 44px); gap: 4px; padding: 8px; border-radius: 8px; background: #231e17e8; pointer-events: auto; }
 #ui .meet-cards[hidden] { display: none; }
+#ui .meet-cards:not([hidden]) ~ .low { visibility: hidden; }
 #ui .meet-cards .slip { min-height: 44px; padding: 0; border-radius: 4px; color: #382318; background: #f4deb3; }
 #ui .meet-cards .slip:focus-visible { outline: 2px solid #fff1cc; outline-offset: 2px; }
 #ui .meet-marker { position: absolute; z-index: 3; transform: translate(-50%, -50%); pointer-events: none; border-radius: 8px; background: #231e17e8; color: #ffedd0; padding: 4px 8px; font-size: .8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 148px; }
@@ -134,7 +135,7 @@ body.shaping-earth #ui .low:not(:has(.note)) { bottom: calc(6rem + var(--sab)) !
 
 /* ---------- Thumb stick ---------- */
 #ui .thumb { position: absolute; z-index: 3; left: 0; bottom: 0; width: 46%; height: 62%; pointer-events: none; touch-action: none; }
-#ui.hud[data-hand=touch] .thumb { pointer-events: auto; }
+#ui.hud[data-hand=touch]:not(.chewing) .thumb { pointer-events: auto; }
 #ui .stick { position: fixed; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity .12s; }
 #ui .stick.on { opacity: 1; }
 #ui .stick svg { position: absolute; }
@@ -165,11 +166,9 @@ body.shaping-earth #ui .low:not(:has(.note)) { bottom: calc(6rem + var(--sab)) !
 #ui .note.tied { position: absolute; left: 0; top: 0; max-height: calc(100% - 1.25rem - var(--sat) - var(--sab)); display: flex; }
 #ui .in { min-width: 0; max-height: 100%; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #a98753 transparent; }
 #ui .note .in, #ui .compose .in { margin: -4px; padding: 4px; }
-#ui .note.tied[data-side="0"] { padding-left: 1.75rem; }
-#ui .note.tied[data-side="1"] { padding-right: 1.75rem; }
-#ui .note.tied[data-side="2"] { padding-bottom: 1.45rem; }
-#ui .note.tied[data-side="3"] { padding-top: 1.45rem; }
-#ui .note > .in { animation: come .2s ease-out; }
+/* Allow for the eyelet on every side so moving it never reflows the note. */
+#ui .note.tied { padding: 1.35rem 1.5rem; }
+#ui .note { animation: come .2s ease-out; }
 #ui .note.gone { opacity: 0; transition: opacity .18s; }
 #ui .note .text { font: 400 1.25rem/1.24 var(--speak); text-wrap: pretty; }
 #ui .note .small { margin-top: .3rem; font: 400 1rem/1.3 var(--plain); font-size-adjust: .48; color: var(--ink-soft); }
@@ -409,6 +408,8 @@ body.shaping-earth #ui .low:not(:has(.note)) { bottom: calc(6rem + var(--sab)) !
 #ui:not(.hud) .jump { display:none; }
 #ui[data-hand=touch]:not(.door) #grip { --size:76px;right:max(.7rem,calc(var(--sar) + .6rem));bottom:max(2rem,calc(var(--sab) + 1rem)); }
 #ui[data-hand=touch]:not(.door) #grip .strap { display:none; }
+#ui.chewing[data-hand=touch] #grip .strap { display:flex; left:auto; right:100%; bottom:50%; transform:translateY(50%); }
+#ui.chewing[data-hand=touch] #grip .strap small { display:none; }
 #ui .light-target {position:absolute;left:0;top:0;width:36px;height:36px;border-radius:50%;z-index:12;touch-action:none;}
 #ui[data-hand=touch] .light-target {width:44px;height:44px;}
 #ui .light-target:hover, #ui .light-target:focus-visible { background:radial-gradient(circle,#ffcf7355,transparent 70%); }
