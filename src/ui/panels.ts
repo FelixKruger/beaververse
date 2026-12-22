@@ -333,7 +333,7 @@ const swatch = (kind: 'fur' | 'scarf') => kind === 'fur'
   : art('0 0 44 44', '<path fill="#2a1710" d="M4.6 11.6L22 16.6L39.4 11.4L41 20.2L29.4 25L31.8 39.6L19.4 40.4L18.6 25.6L3 20.4Z"/><path class="c" d="M6.8 14.2L22 18.8L37.2 14L38.4 18.6L22 23.6L5.6 18.8ZM21 25.4L26.8 24L29.2 37.4L21.8 38Z"/><path stroke="#fff3d6" stroke-width="1.4" stroke-dasharray="2.6 2.4" fill="none" d="M9 16.8L22 20.8L35 16.8M23.6 27L25.8 35.6"/>');
 /** Three little silhouettes for people who would rather point than type. */
 /** A plain link out. Nothing is loaded from the other site until somebody chooses to go there. */
-const tipJar = (): Node[] => (SUPPORT.url ? [section(SUPPORT.title, words(SUPPORT.more), cut(h('a', { class: 'slip tipjar', href: SUPPORT.url, target: '_blank', rel: 'noopener noreferrer', 'data-k': 'tip' }, icon('light', 22), h('span', {}, SUPPORT.go)), 'card'))] : []);
+const tipJar = (): Node[] => (SUPPORT.url ? [section(SUPPORT.title, words(SUPPORT.more), cut(h('a', { class: 'peg tipjar', href: SUPPORT.url, target: '_blank', rel: 'noopener noreferrer', 'data-k': 'tip' }, icon('light', 22), h('span', {}, SUPPORT.go)), 'card'))] : []);
 
 /** An island seen from the lake, drawn from its own recipe: its shape, its colours, its trees and whatever falls there. */
 function drawIsle(i: Isle): SVGSVGElement {
