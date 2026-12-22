@@ -162,6 +162,8 @@ export function groundHeight(x: number, z: number): number {
   if (p < 0.86) return mix(POND_BED, -0.1, ease(0.5, 0.86, p));
   return p < 1.25 ? mix(-0.1, y, ease(0.98, 1.25, p)) : y;
 }
+/** Places a beaver may appear at without walking there: the gate, the quiet stair, and the dock when a boat comes home. */
+export const SHORTCUTS: P3[] = [[GATE.x, GATE.y, GATE.z], [-2.6, 0, 12.4], damPoint(PLACES.dock.angle, 42.8, DAM.crest)];
 /** Beavers may roam inside this. */
 export function inTown(x: number, z: number): boolean {
   const [jx, , jz] = damPoint(PLACES.dock.angle, 50);

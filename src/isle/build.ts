@@ -22,7 +22,7 @@ import { makeShape, plant } from './shape.ts';
 import type { P3, Shape } from './shape.ts';
 import { tonesOf } from './tones.ts';
 import type { Tones } from './tones.ts';
-import { Grove } from './trees.ts';
+import { Grove, WAIST } from './trees.ts';
 import { IsleWater } from './water.ts';
 import { Puffs, Weather } from './weather.ts';
 
@@ -288,7 +288,11 @@ export function buildIsle(first: Isle, stage: Stage): IsleView {
     near.sort((a, b) => a.d - b.d);
     lampPool.slice(LAMPS - 6).forEach((p, i) => { const l = near[i]?.l; if (l) { p.x = l.x; p.y = l.y; p.z = l.z; p.radius = l.radius; p.color = l.color; } else p.y = -999; });
     const now = view.trees.filter((t) => t.kept).length;
-    if (now !== kept && change >= 1) { kept = now; if (ribbon) drop(ribbon); ribbon = ribbons(groves.flatMap((g) => g.list.flatMap((t) => (t.kept && view.trees.includes(t) ? [{ x: t.x, y: floor(t.x, t.z) + 1.15 * t.size, z: t.z, r: g.shapeOf(t).girth * t.size * 0.86 }] : [])))); if (ribbon) group.add(ribbon); }
+    if (now !== kept && change >= 1) { kept = now; if (ribbon) drop(ribbon); ribbon = ribbons(groves.flatMap((g) => g.list.flatMap((t) => {
+        if (!t.kept || !view.trees.includes(t)) return [];
+        const s = g.shapeOf(t), [wx, wz] = s.waist ?? [0, 0], c = Math.cos(t.yaw) * t.size, q = Math.sin(t.yaw) * t.size;
+        return [{ x: t.x + wx * c + wz * q, y: floor(t.x, t.z) + (WAIST * g.stretch - 0.12) * t.size, z: t.z - wx * q + wz * c, r: s.girth * t.size * 0.9 }];
+      }))); if (ribbon) group.add(ribbon); }
     if (ribbon) ribbon.visible = change >= 1;
   }
 

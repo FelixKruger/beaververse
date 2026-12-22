@@ -49,8 +49,12 @@ export class Others {
   }
   say(id: string, text: string, now: number): void { const o = this.all.get(id); if (o) o.says = { text, until: now + 3 + text.length * 0.06 }; }
 
-  update(dt: number, now: number): void {
+  /** `here` is the island you are on, or null in town. Everyone somewhere else is out of sight. */
+  update(dt: number, now: number, here: string | null): void {
     for (const o of this.all.values()) {
+      const near = (o.person.place ?? null) === here;
+      o.beaver.group.visible = near;
+      if (o.light) o.light.group.visible = near;
       const t = now - LATE, s = o.seen;
       while (s.length > 2 && s[1]!.at <= t) s.shift();
       const a = s[0], b = s[1] ?? a, was = o.at.clone(), yawWas = o.yaw;

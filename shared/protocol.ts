@@ -12,7 +12,7 @@ export type Mode = (typeof MODES)[number];
 export const PHRASES = ['Hello!', 'Come with me', 'Slap when I land', 'Again!', 'Look at this', 'Nice one', 'Thank you', 'Shall we make something?', 'I have to go. Bye!', 'Ha!'] as const;
 
 export interface Coat { fur: number; scarf: string; hat: string | null }
-export interface Person { id: string; name: string; coat: Coat; at: [number, number, number]; yaw: number; mode: Mode; companion: Companion | null }
+export interface Person { id: string; name: string; coat: Coat; at: [number, number, number]; yaw: number; mode: Mode; companion: Companion | null; /** The island they are on, or nothing while they are in town. */ place?: string | null }
 /** A flying light. `live` only while a real agent is connected. */
 export interface Companion { name: string; wings: number; hue: number; beat: number; live: boolean; owner: string }
 
@@ -49,6 +49,8 @@ export type ToRoom =
   | { t: 'agent-allow'; meet: boolean }
   | { t: 'offer-answer'; id: string; yes: boolean }
   | { t: 'isle-save'; isle: Isle }
+  /** Gone to an island, or back in town. Friends in the same room are sent the island itself, so they can follow. */
+  | { t: 'place'; where: string | null; isle?: Isle }
   | { t: 'isle-link'; repo: string }
   | { t: 'ping'; at: number };
 
@@ -64,6 +66,7 @@ export type ToYou =
   | { t: 'raise'; band: Band; rim: RimLog[] }
   | { t: 'thing'; thing: TownThing }
   | { t: 'gone'; id: string }
+  | { t: 'place'; id: string; where: string | null; isle?: Isle }
   | { t: 'hat'; hat: TownThing }
   | { t: 'kept'; id: string; what: string }
   | { t: 'no'; what: string; why: string }

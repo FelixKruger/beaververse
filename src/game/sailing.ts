@@ -9,12 +9,11 @@ import { Walk } from '../engine/walk.ts';
 import type { MyIsle } from '../ui/contract.ts';
 import { buildIsle } from '../isle/build.ts';
 import { fetchIsle, isleFile } from '../isle/github.ts';
-import { dream, ISLE_STARTERS } from './stub-words.ts';
+import { dream, ISLE_STARTERS } from '../../shared/isle-words.ts';
 import { plainIsle, readIsle, WAYS } from '../../shared/isle.ts';
 import type { Isle } from '../../shared/isle.ts';
-import type { Offer, ToRoom } from '../../shared/protocol.ts';
+import type { Offer } from '../../shared/protocol.ts';
 import type { Thing } from '../../shared/thing.ts';
-import { Link } from '../net/link.ts';
 
 const wait = (ms: number) => new Promise<void>((ok) => { setTimeout(ok, ms); });
 
@@ -27,8 +26,8 @@ export class Sailing implements Ground {
   private repo: string | null = null;
   private going = false;
   private packed: Thing[] = [];
-  /** Whoever else is on the same island. */
-  private line: Link | null = null;
+  /** What the room calls this island. */
+  where: string | null = null;
   private readonly game: Game;
   constructor(game: Game) {
     this.game = game;
@@ -63,7 +62,13 @@ export class Sailing implements Ground {
     this.game.ui.line(`${r.isle.name}.`, 5);
     this.game.refresh();
   }
-  private keepMine(isle: Isle): void { this.game.save.isle = isle; this.game.keep(); this.game.link.send({ t: 'isle-save', isle }); this.game.refresh(); }
+  private keepMine(isle: Isle): void { this.game.save.isle = isle; this.game.keep(); this.game.link.send({ t: 'isle-save', isle }); if (this.mine && this.where) this.game.link.send({ t: 'place', where: this.where, isle }); this.game.refresh(); }
+  /** A friend sailed somewhere and you are holding their paw, or they changed the island you are both on. */
+  follow(where: string | null, isle?: Isle): void {
+    if (where === null) { void this.home(); return; }
+    if (where === this.where) { if (isle && this.view) { this.isle = isle; this.view.patch(isle); } return; }
+    if (isle) void this.go(isle, false, isle.name, '', where); else void this.sail(where);
+  }
 
   /** Words become a place, or change the one you are standing in. */
   dream(text: string): void {
@@ -78,20 +83,21 @@ export class Sailing implements Ground {
 
   async sail(where: string): Promise<void> {
     const known = this.game.islesOut.find((c) => c.id === where), repo = known?.repo ?? (where.includes('/') ? where.replace(/^gh:/, '') : null);
-    if (repo) { const r = await fetchIsle(repo); if (r.ok) await this.go(r.isle, false, r.isle.name); else this.game.ui.line(r.why, 9); return; }
-    try { const r = await fetch(`world/isles/${encodeURIComponent(where)}.json`), isle = r.ok ? readIsle(await r.json()) : null; if (isle) { await this.go(isle, false, isle.name); return; } } catch { /* said below */ }
+    if (repo) { const r = await fetchIsle(repo); if (r.ok) await this.go(r.isle, false, r.isle.name, '', `gh:${r.from}`); else this.game.ui.line(r.why, 9); return; }
+    try { const r = await fetch(`world/isles/${encodeURIComponent(where)}.json`), isle = r.ok ? readIsle(await r.json()) : null; if (isle) { await this.go(isle, false, isle.name, '', where); return; } } catch { /* said below */ }
     this.game.ui.line(lines.isle.lost, 6);
   }
 
   // ---- going and coming -----------------------------------------------------------------------------------------
-  private async go(isle: Isle, mine: boolean, name: string, surprise = ''): Promise<void> {
+  private async go(isle: Isle, mine: boolean, name: string, surprise = '', where = `own:${this.game.myId}`): Promise<void> {
     if (this.going) return;
     this.going = true;
     const { game } = this;
     game.open(null); game.ears.creak(game.p3(game.me.at), 0.4);
     await this.veil(1);
     this.clear();
-    this.isle = isle; this.mine = mine; this.title = name;
+    this.isle = isle; this.mine = mine; this.title = name; this.where = where;
+    game.link.send({ t: 'place', where, ...(mine ? { isle } : {}) });
     const view = this.view = buildIsle(isle, game.stage);
     this.walk = new Walk((x, z) => view.floor(x, z));
     this.walk.add(view.decks, view.solids);
@@ -103,7 +109,6 @@ export class Sailing implements Ground {
     game.me.place(x, y, z, view.spawn.yaw);
     game.eye.yaw = view.spawn.yaw; game.eye.pitch = 0.16; game.eye.cut();
     game.stage.setHour(view.hour);
-    game.others.clear();
     await this.veil(0);
     game.ui.line(surprise || lines.isle.arrive(name), 8);
     game.taste.saw('leave-town');
@@ -120,7 +125,7 @@ export class Sailing implements Ground {
     const [x, y, z] = game.dock;
     game.me.place(x, y, z, 0);
     game.eye.yaw = 0; game.eye.cut();
-    game.rejoin();
+    this.where = null; game.link.send({ t: 'place', where: null });
     await this.veil(0);
     this.going = false;
   }
@@ -129,13 +134,12 @@ export class Sailing implements Ground {
     if (!v) return;
     v.group.removeFromParent();
     for (const l of v.lamps ?? []) { const i = this.game.stage.lamps.indexOf(l); if (i >= 0) this.game.stage.lamps.splice(i, 1); }
-    v.dispose(); this.view = null; this.line = null;
+    v.dispose(); this.view = null;
   }
   private async veil(to: number): Promise<void> { const from = 1 - to; for (let i = 0; i <= 18; i++) { this.game.ui.veil(from + (to - from) * (i / 18), 'mist'); await wait(30); } }
 
   tick(dt: number): void { this.view?.tick?.(dt, this.game.stage.gl.info.render.frame / 60); }
   mirror(): void { const { gl, scene, camera } = this.game.stage; this.view?.drawMirror?.(gl, scene, camera); }
-  move(m: ToRoom): void { this.line?.send(m); }
 
   // ---- things on islands ----------------------------------------------------------------------------------------
   pack(thing: Thing): boolean { if (!this.game.save.isle) return false; this.packed.push(thing); return true; }
@@ -153,13 +157,14 @@ export class Sailing implements Ground {
     if (!view || !isle) return out;
     const boat = new Vector3();
     view.boat.getWorldPosition(boat);
+    for (const o of game.others.all.values()) if ((o.person.place ?? null) === this.where) out.push(game.personInterest(o));
     out.push({ id: 'boat', kind: 'boat', at: boat, r: 3.4, text: lines.isle.boat, choices: [{ id: 'home', label: lines.isle.home }], pick: () => void this.home() });
     if (!this.mine) return out;
     const me = game.me.at, ahead = new Vector3(me.x + Math.sin(game.me.yaw) * 2.6, 0, me.z + Math.cos(game.me.yaw) * 2.6);
     ahead.y = view.floor(ahead.x, ahead.z);
     const tree = view.trees.filter((t) => !t.kept).sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0];
     if (tree && Math.hypot(tree.x - me.x, tree.z - me.z) < 2) out.push({ id: `tree${tree.x.toFixed(1)}`, kind: 'tree', at: new Vector3(tree.x, view.floor(tree.x, tree.z), tree.z), r: 2, weight: 0.3, text: lines.isle.tree, choices: [{ id: 'keep', label: lines.isle.keepTree }], pick: () => { const next = { ...isle, keep: [...isle.keep, [tree.x, tree.z] as [number, number]] }; this.isle = next; this.keepMine(next); tree.kept = true; game.ui.line(lines.isle.kept, 6); } });
-    if ((view.water(ahead.x, ahead.z) ?? -99) < ahead.y) out.push({
+    if (game.stillFor > 2.2 && (view.water(ahead.x, ahead.z) ?? -99) < ahead.y) out.push({
       id: 'ground', kind: 'own-ground', at: me.clone(), r: 1, weight: -0.6, text: this.title,
       choices: [{ id: 'put', label: this.packed.length ? `${lines.isle.put}: ${this.packed[0]!.name}` : lines.isle.put }, { id: 'change', label: lines.isle.change }, ...(isle.falls.what !== 'nothing' ? [{ id: 'weather', label: lines.isle.weather, quiet: true }] : [])],
       pick: (c) => {

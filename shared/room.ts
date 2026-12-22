@@ -4,7 +4,7 @@ import { ISLE_BYTES, readIsle } from './isle.ts';
 import type { Isle } from './isle.ts';
 import { RINGS, bite, plainLog, readLog } from './log.ts';
 import type { LogShape } from './log.ts';
-import { BELL, GATE, SPOTS, TREE } from './plan.ts';
+import { BELL, GATE, SHORTCUTS, SPOTS, TREE } from './plan.ts';
 import type { P3 } from './plan.ts';
 import { CROSS, POND, PondSim, SLOTS, beatAt, facing, inPond, other, slapStrength, slotAt, stumpAt } from './pond.ts';
 import type { Stump } from './pond.ts';
@@ -512,7 +512,7 @@ type Kind = ToRoom['t'];
 /** How often each kind of message may come from one person: this many at once, then this many a second. */
 const PACE_OF: Record<Kind, [most: number, perSecond: number]> = {
   hello: [4, 0.2], move: [50, 30], slap: [4, 1.6], log: [6, 0.5], thing: [4, 0.1], 'plonk-hat': [3, 0.07], undo: [6, 0.5], wish: [3, 0.02], phrase: [4, 0.5], say: [6, 0.8], paw: [4, 0.5], coat: [5, 0.3], report: [4, 0.01],
-  'agent-invite': [4, 0.1], 'agent-mine': [4, 0.5], 'agent-home': [6, 1], 'agent-tell': [6, 0.5], 'agent-allow': [6, 0.5], 'offer-answer': [10, 1], 'isle-save': [6, 0.012], 'isle-link': [3, 0.02], ping: [6, 1],
+  'agent-invite': [4, 0.1], 'agent-mine': [4, 0.5], 'agent-home': [6, 1], 'agent-tell': [6, 0.5], 'agent-allow': [6, 0.5], 'offer-answer': [10, 1], 'isle-save': [6, 0.012], 'isle-link': [3, 0.02], place: [8, 0.5], ping: [6, 1],
 };
 /** Metres a second. The flume is fast; nobody walks this fast. */
 const TOP_SPEED: Partial<Record<Mode, number>> = { ride: 32, air: 24, flail: 24, flop: 16 };
@@ -533,6 +533,8 @@ export interface Here {
   allow: Map<string, Allowance>;
   /** Metres they may still move before the next message. Infinite until the first one says where they really are. */
   reach: number;
+  /** The island they are on, kept only while they are, for friends who arrive later. */
+  isle?: Isle | null;
   movedAt: number;
   moved: boolean;
   /** Metres a second, upwards. */
@@ -623,6 +625,7 @@ export class Room {
       wishes: w.wishes.slice(-60).map((q) => this.dressWish(q, me.id)), isles: this.islesFor(me.id), isle: w.isles[me.id]?.isle ?? null, news: (w.news[me.id] ?? []).filter((n) => n.at > keeper.seen).map(wireNews), logs: w.rim.length + w.bands.reduce((n, b) => n + b.logs.length, 0),
     });
     if (wanted && !wanted.ok) this.no(client, 'coat', wanted.why);
+    for (const o of this.people.values()) if (o !== p && o.me.place && o.isle) this.send(client, { t: 'place', id: o.me.id, where: o.me.place, isle: o.isle });
     this.everyone({ t: 'join', person: { ...me } }, client);
     this.door?.arrived(this, me.id);
     return true;
@@ -718,6 +721,7 @@ export class Room {
         return null;
       }
       case 'isle-save': return this.isle(p, m, now);
+      case 'place': return this.place(p, m);
       case 'isle-link': {
         const { repo } = m;
         if (typeof repo !== 'string' || !/^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?\/(?!\.+$)[a-z0-9._-]{1,100}$/i.test(repo)) return 'That should look like "somebody/some-repository", from github.com.';
@@ -776,6 +780,9 @@ export class Room {
     const yaw = within(m.yaw, -1e4, 1e4), vy = within(m.vy, -60, 60), mode = MODES.find((q) => q === m.mode);
     if (at.includes(null) || yaw === null || vy === null || !mode) return 'I lost track of where you are. Take a step and I will find you.';
     const top = TOP_SPEED[mode] ?? 12, [x, y, z] = at as P3, from = p.me.at;
+    // Shortcuts are real: the stair past the ride, a boat coming home, a friend pulling you along by the paw.
+    const to = at as P3, by = (q: readonly number[], r: number) => Math.hypot(q[0]! - to[0], q[1]! - to[1], q[2]! - to[2]) < r;
+    if (Math.hypot(x - from[0], z - from[2]) > 6 && (SHORTCUTS.some((s) => by(s, 2.5)) || [...this.people.values()].some((o) => o !== p && by(o.me.at, 3)))) p.reach = Infinity;
     p.reach = Math.min(p.reach === Infinity ? Infinity : top, p.reach + ((now - p.movedAt) / 1000) * top);
     p.movedAt = now;
     const far = Math.hypot(x - from[0], y - from[1], z - from[2]), part = far > p.reach ? p.reach / far : 1;
@@ -847,9 +854,18 @@ export class Room {
     this.everyone({ t: 'moves', m: moved.map(({ me, vy }) => [me.id, ...me.at, me.yaw, MODES.indexOf(me.mode), vy]) });
     for (const p of moved) p.moved = false;
   }
+  private place(p: Here, m: Fields): string | null {
+    const { where } = m;
+    if (where !== null && (typeof where !== 'string' || !/^[\w@:/.~-]{1,160}$/.test(where))) return 'I do not know that place.';
+    // An island somebody made may say anything, so it only travels between friends.
+    const isle = where && this.friends && m.isle && JSON.stringify(m.isle).length < 60_000 ? readIsle(m.isle) : null;
+    p.me.place = where; p.isle = isle; p.reach = Infinity;
+    this.everyone({ t: 'place', id: p.me.id, where, ...(isle ? { isle } : {}) }, p.client);
+    return null;
+  }
   private standingOn(stump: Stump): string[] {
     const [x, z] = stumpAt(stump);
-    return [...this.people.values()].filter(({ me }) => flat(me.at[0] - x, me.at[2] - z) <= RULES.stand && me.at[1] < POND.rim + 1 && !['air', 'flail', 'ride'].includes(me.mode)).map((p) => p.me.id);
+    return [...this.people.values()].filter(({ me }) => !me.place && flat(me.at[0] - x, me.at[2] - z) <= RULES.stand && me.at[1] < POND.rim + 1 && !['air', 'flail', 'ride'].includes(me.mode)).map((p) => p.me.id);
   }
 
   // ------------------------------------------------------------ making things that last

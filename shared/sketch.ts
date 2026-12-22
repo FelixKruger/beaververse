@@ -58,7 +58,8 @@ function fromHsl([h, s, l]: HSL): string {
   const f = (n: number) => { const k = (n + (((h % 1) + 1) % 1) * 12) % 12; return Math.round((l - within(s, 0, 1) * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1))) * 255).toString(16).padStart(2, '0'); };
   return `#${f(0)}${f(8)}${f(4)}`;
 }
-const shift = (hex: string, h: number, s = 1, l = 1): string => { const c = toHsl(hex); return fromHsl([c[0] + h, c[1] * s, within(c[2] * l, 0.03, 0.96)]); };
+/** Turn the hue, and scale how strong and how light a colour is. */
+export const shift = (hex: string, h: number, s = 1, l = 1): string => { const c = toHsl(hex); return fromHsl([c[0] + h, c[1] * s, within(c[2] * l, 0.03, 0.96)]); };
 const blendHex = (a: string, b: string, t: number): string => `#${[1, 3, 5].map((i) => Math.round(mid(parseInt(a.slice(i, i + 2), 16), parseInt(b.slice(i, i + 2), 16), t)).toString(16).padStart(2, '0')).join('')}`;
 
 const EYE = '#17110e', CREAM = '#efe2c4', AMBER = '#ffb347', PALE = '#d9b27c', OAK = '#9a6438', DARK = '#5a3a26', ROPE = '#c9a86c', BRASS = '#d9a441', IRON = '#5d6468', LEAF = '#5f9238', FERN = '#3f7440', RED = '#c0452f', BLUE = '#3f6d9e', PINK = '#e29a9a', BEAK = '#e8a035', STONE = '#96948c', WATER = '#4fb3bd', STRAW = '#dcb866', NAVY = '#2f4470', PLUM = '#7c4a78', BERRY = '#a8324a', TEAL = '#2f8480', GOLD = '#e3b341';
@@ -972,7 +973,7 @@ const LIMB_OF: Record<string, string> = { legs: 'legs', wings: 'wings', tail: 't
 /* ---------- words ---------- */
 
 const list = (text: string) => text.split(' ');
-const COLOURS: Record<string, string> = {
+export const COLOURS: Readonly<Record<string, string>> = {
   red: '#c0402e', scarlet: '#cf3a2c', crimson: '#a62a3a', maroon: '#7c2f38', orange: '#d9772e', amber: '#e09a34', yellow: '#e8bb3a', gold: '#e3b341', golden: '#e3b341', mustard: '#c99a2e', green: '#6a9a3f', lime: '#a3bf45', olive: '#83883f', emerald: '#2f8a5c', mint: '#9fcfae', teal: '#2f8480', turquoise: '#46a8a2', aqua: '#5fb8bf', blue: '#3f6fa6', navy: '#2f4470', indigo: '#46458a', purple: '#775293', violet: '#8a62a8', lilac: '#b39ad0', lavender: '#b3a6d6', plum: '#7c4a78', pink: '#e08a9e', rose: '#d3687c', magenta: '#b8407c', peach: '#eab08a', coral: '#e2745a', white: '#f1eadb', cream: '#efe2c4', ivory: '#f0e6cf', black: '#322c2e', grey: '#8f8d88', gray: '#8f8d88', silver: '#b4bcbf', brown: '#7d5233', tan: '#c49a6c', beige: '#d9c4a0', copper: '#b8683f', bronze: '#a9743a', ginger: '#cf7430', blonde: '#e3c27a',
 };
 const RAINBOW = new Set(list('rainbow colourful colorful multicoloured multicolored colours colors'));
@@ -986,7 +987,7 @@ sized('tiny wee teeny minute miniature microscopic', 0.42); sized('small little 
 const WONKY = new Set(list('crooked wonky wobbly leaning bent tilted lopsided twisted wobbling teetering curly slanted askew precarious drunken'));
 const FEELS: Record<string, string> = {};
 const feels = (mood: string, words: string) => { for (const w of list(words)) FEELS[w] = mood; };
-feels('grumpy', 'grumpy cross angry mad furious grouchy cranky moody fierce stern stubborn annoyed grumbling scowling'); feels('sleepy', 'sleepy sleeping tired dozy snoozing drowsy asleep lazy dreamy dozing napping yawny'); feels('proud', 'proud smug posh fancy grand brave heroic noble regal royal pompous important elegant'); feels('shy', 'shy bashful timid nervous blushing modest gentle embarrassed'); feels('happy', 'happy cheerful jolly merry smiling friendly glad excited silly kind loving joyful cheery warm welcoming lovely nice'); feels('sad', 'sad lonely gloomy miserable homesick melancholy crying mournful sorry weepy lost'); feels('surprised', 'surprised startled shocked astonished amazed curious'); feels('scared', 'scared frightened worried anxious terrified spooked jumpy panicky'); feels('cheeky', 'cheeky mischievous naughty sly sneaky clever nosy playful wily suspicious');
+feels('grumpy', 'grumpy cross angry mad furious grouchy cranky moody fierce stern stubborn annoyed grumbling scowling'); feels('sleepy', 'sleepy sleeping tired dozy snoozing drowsy asleep lazy dreamy dozing napping yawny'); feels('proud', 'proud smug posh fancy grand brave heroic noble regal royal pompous important elegant'); feels('shy', 'quiet shy bashful timid nervous blushing modest gentle embarrassed'); feels('happy', 'patient happy cheerful jolly merry smiling friendly glad excited silly kind loving joyful cheery warm welcoming lovely nice'); feels('sad', 'sad lonely gloomy miserable homesick melancholy crying mournful sorry weepy lost'); feels('surprised', 'surprised startled shocked astonished amazed curious'); feels('scared', 'scared frightened worried anxious terrified spooked jumpy panicky'); feels('cheeky', 'cheeky mischievous naughty sly sneaky clever nosy playful wily suspicious');
 const WEARS: Record<string, string> = {};
 for (const [w, words] of [['old', 'old ancient weathered dusty worn antique tatty shabby forgotten abandoned rickety'], ['rusty', 'rusty rusted corroded'], ['broken', 'broken cracked ruined smashed wrecked half-broken'], ['chewed', 'chewed gnawed nibbled bitten chewy half-eaten'], ['patched', 'patched patchwork mended stitched repaired sewn'], ['half', 'unfinished finished half'], ['mossy', 'mossy overgrown ivy-covered'], ['shiny', 'shiny polished new gleaming sparkling glossy'], ['spotty', 'spotty spotted dotty polka freckled speckled'], ['stripy', 'stripy striped stripey'], ['spiky', 'spiky prickly thorny'], ['flowery', 'flowery blooming floral blossoming'], ['burnt', 'burnt charred sooty']] as const) for (const q of list(words)) WEARS[q] = w;
 const COUNTS: Record<string, number> = { one: 1, single: 1, two: 2, couple: 2, pair: 2, double: 2, three: 3, triple: 3, few: 3, some: 3, four: 4, several: 4, five: 5, six: 6, many: 6, seven: 7, lots: 7, eight: 8, nine: 9, ten: 10, twelve: 12, dozen: 12 };
@@ -1423,7 +1424,7 @@ const SMALL = new Set(['a', 'an', 'the', 'some', 'my', 'one']);
 function nameFrom(words: string, noun: Noun): string {
   const w = words.replace(/[<>{}\\"]/g, '').trim().split(/\s+/).filter(Boolean);
   while (w.length > 1 && SMALL.has(w[0].toLowerCase())) w.shift();
-  const stop = w.findIndex((q, i) => i > 0 && /^(?:that|which|who|when|whenever|if|and|for|,|made)$/i.test(q)), take = stop > 0 ? w.slice(0, stop) : w;
+  const stop = w.findIndex((q, i) => i > 0 && /^(?:that|which|who|when|whenever|if|and|for|,|made|would|could|should|can|will|is|are)$/i.test(q)), take = stop > 0 ? w.slice(0, stop) : w;
   let s = '';
   for (const q of take) { const next = s ? `${s} ${q}` : q; if (next.length > LIMITS.name) break; s = next; }
   s = s.replace(/[\s,.;:!?-]+$/, '').replace(/\s+(?:of|on|in|with|a|an|the|to|under|at|as|its|by)$/i, '') || noun.key;
@@ -1455,11 +1456,12 @@ export function measure(thing: Pick<Thing, 'parts'>): { min: V; max: V } {
   return { min, max };
 }
 
-const round3 = (v: number) => Math.round(v * 1000) / 1000;
+/** Adding nothing turns minus zero into zero, which JSON cannot tell apart. */
+const round3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
 function toThing(c: Clay, kind: ThingKind, name: string, habits: Habit[]): Thing | null {
   const parts = c.bits.map((b): Part => {
     const r = degreesOf(b.q).map((v) => Math.round(v * 10) / 10) as V, part: Part = { s: b.s, p: b.p.map(round3) as V, z: b.z.map((v) => Math.max(0.01, round3(v))) as V, c: b.c, m: b.m };
-    if (r.some((v) => Math.abs(v) > 0.05)) part.r = r.map((v) => (v === 0 ? 0 : v)) as V;
+    if (r.some((v) => Math.abs(v) > 0.05)) part.r = r.map((v) => v + 0) as V;
     if (b.limb !== '') part.limb = Number(b.limb);
     return part;
   });
@@ -1483,7 +1485,7 @@ export function sketch(words: string, options: { kind: ThingKind; size: number; 
     trimTo(c, LIMITS.parts);
     let k = size * 0.5;
     const b = c.box(), most = Math.max(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]) * k;
-    if (most > size) k *= size / most;
+    if (most > size * 0.99) k *= (size * 0.99) / most;
     c.grow(Math.min(k, (LIMITS.hat * 0.98) / Math.max(...b.min.map(Math.abs), ...b.max.map(Math.abs))));
   } else {
     if (noun.sort === 'hat' && !root.links.length) onPeg(c);
@@ -1498,6 +1500,9 @@ export function sketch(words: string, options: { kind: ThingKind; size: number; 
 }
 /** A hat with nobody under it waits on a turned wooden head. */
 function onPeg(c: Clay): void { c.put('ball', [0, -0.42, 0], [0.96, 1.0, 0.94], 'wood #d2a56c', { k: 1 }).put('rod', [0, -1.02, 0], [0.24, 0.5, 0.24], `wood ${OAK}`).put('rod', [0, -1.26, 0], [0.86, 0.13, 0.86], `wood ${OAK}`); }
+
+/** The main thing these words name, or null if they name none. */
+export const meant = (words: string): string | null => read(words).root.noun?.key ?? null;
 
 /** Another like this: the same words, thrown again. */
 export function vary(s: Sketch, seed: number): Sketch {

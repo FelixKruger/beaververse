@@ -75,6 +75,27 @@ try {
     await run(a, 'beaver.me.place(-1.6,0.95,-9.6,0.2); beaver.dismissed.clear()'); await wait(900); await run(a, 'beaver.making.hat("a birthday cake with one candle")'); await wait(1900); await snap(a, 'hat');
     await a.getByText('Keep it', { exact: true }).first().click({ timeout: 5000 }); await wait(1200); console.log('hat', await run(a, 'beaver.making.hatName')); await snap(a, 'hat-on');
   }
+  if (scene === 'together') {
+    await quiet(a); await run(a, 'beaver.invite("Come")'); await wait(900);
+    const room = await run<string>(a, 'beaver.room'), b = await join_('b', `meet=${room}`); await built(b); await quiet(b); await wait(600);
+    console.log('room', room, 'friends', await run(b, 'beaver.friends && beaver.room'), 'each sees', await run(a, 'beaver.others.all.size'), await run(b, 'beaver.others.all.size'));
+    await run(a, 'beaver.link.send({t:"say",text:"come and see"})');
+    await run(a, 'beaver.holdOut([...beaver.others.all.keys()][0])'); await wait(600); await b.keyboard.press('KeyE'); await wait(500); console.log('paw', await run(a, 'JSON.stringify(beaver.paw)'));
+    await run(a, 'beaver.sailing.dream("a pond, a chair, nothing else")');
+    await b.waitForFunction('beaver.phase==="isle"', undefined, { timeout: 20000 }); await wait(2200);
+    await run(a, 'beaver.me.place(beaver.me.at.x+1.4,beaver.me.at.y,beaver.me.at.z,beaver.me.yaw)'); await wait(900);
+    console.log('b is on', await run(b, 'beaver.sailing.title'), 'and sees', await run(b, '[...beaver.others.all.values()].filter(o=>o.beaver.group.visible).length'), 'beaver'); await snap(b, 'b-followed');
+    await run(a, 'beaver.sailing.home()'); await wait(3200); console.log('home together', await run(a, 'beaver.phase'), await run(b, 'beaver.phase'));
+  }
+  if (scene === 'isle') {
+    await quiet(a);
+    await run(a, 'beaver.sailing.dream("an island where rain falls upwards and you sail between the trees")');
+    await a.waitForFunction('beaver.phase==="isle"', undefined, { timeout: 15000 }); await wait(2600); await snap(a, 'rain-up'); console.log(await run(a, 'JSON.stringify({name:beaver.save.isle.name,falls:beaver.save.isle.falls,land:beaver.save.isle.land.shape,water:beaver.save.isle.water.level,at:beaver.me.at,mode:beaver.me.mode})'));
+    await a.keyboard.down('KeyW'); await wait(1600); await a.keyboard.up('KeyW'); await wait(900); await snap(a, 'walked');
+    await run(a, 'beaver.sailing.dream("make it night with glowing mushrooms")'); await wait(2600); await snap(a, 'changed');
+    for (const id of ['rain-goes-home', 'room-for-one', 'no-ducks-here']) { await run(a, `beaver.sailing.sail("${id}")`); await wait(2600); await snap(a, id); }
+    await run(a, 'beaver.sailing.home()'); await wait(2400); await snap(a, 'home'); console.log('back in', await run(a, 'beaver.phase'));
+  }
   if (scene === 'town') {
     await quiet(a);
     for (const [name, from, to] of [['square', [-6, 2.2, 13], [-16, 2.4, 0]], ['fire', [-8.6, 1.8, 8.4], [-14, 1.4, 1]], ['stair', [30, 7, -4], [18, 12, -28]], ['lake', [6, 16.4, -34], [-6, 14.4, -80]], ['crest-down', [12, 17.5, -36], [-4, 2, 6]], ['boom', [2, 14.6, -17], [0, 9, 0]], ['nook', [-24.5, 2, -24], [-10, 3, 0]], ['bridge', [14, 2, 21], [6, 1.6, 9]], ['far', [-3, 3.4, 34], [1, 14, -23]]] as const) { await run(a, `beaver.look(${JSON.stringify(from)}, ${JSON.stringify(to)}, 9)`); await wait(750); await snap(a, name); }

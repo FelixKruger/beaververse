@@ -22,6 +22,8 @@ interface Template {
   wood?: BufferGeometry; crown?: BufferGeometry; glass?: BufferGeometry;
   /** Trunk radius, for bumping into. */
   girth: number; tall: number;
+  /** How far the trunk has wandered from its root at the height a ribbon is tied. */
+  waist?: [x: number, z: number];
   /** A cap you can stand on. */
   cap?: { y: number; r: number };
   /** Where it glows, if it does. */
@@ -33,13 +35,17 @@ const tones = (color: string, shift = 0) => {
   return { dark: v3(lean(c, 0.62, 0.17, 0.85, 0.50)), mid: v3(lean(c, 0.14, 0.06, 1, 1)), light: v3(lean(c, 0.14, 0.34, 1.02, 1.36, 0.05)), mixed: 0 };
 };
 
+/** Where a ribbon goes, in metres up an unscaled tree. */
+export const WAIST = 0.9;
 /** A trunk with roots that grip and limbs that reach for the leaves. */
-function trunk(kit: Kit, spine: V3[], r0: number, r1: number, roots: number, limbs: V3[], color: string, from = 0.55): void {
+function trunk(kit: Kit, spine: V3[], r0: number, r1: number, roots: number, limbs: V3[], color: string, from = 0.55): [number, number] {
   const look = { color, kind: 'bark', moss: 0.25 } as const, line = curve(spine, few ? 2 : 4), sides = few ? 6 : 9, salt = kit.r(0, 50);
   if (few) { roots = Math.min(3, roots); limbs = limbs.slice(0, 4); }
   kit.tube(line, (t, a) => lerp(r0, r1, Math.pow(t, 0.75)) * (1 + 1.1 * Math.pow(Math.max(0, 1 - t * 5.5), 2) * (0.75 + 0.45 * Math.sin(a * roots + salt)) + 0.10 * Math.sin(a * 3 + t * 5)), look, sides, false);
   for (let i = 0; i < roots; i++) { const a = (i / roots) * 6.283 + salt, d = r0 * (2.6 + kit.r() * 1.8), c = Math.cos(a), s = Math.sin(a), b = spine[0]!; kit.tube(curve([[b[0] + c * r0 * 0.7, r0 * 1.7, b[2] + s * r0 * 0.7], [b[0] + c * d * 0.6, r0 * 0.45, b[2] + s * d * 0.6], [b[0] + c * d + s * 0.3, -0.5, b[2] + s * d - c * 0.3]], 2), (t) => r0 * (0.52 - 0.34 * t), look, few ? 4 : 6, false); }
   limbs.forEach((q, i) => { const k = from + (1 - from) * (i / Math.max(1, limbs.length)), p = line[Math.min(line.length - 1, Math.floor(k * (line.length - 1)))]!, mid: V3 = [lerp(p[0], q[0], 0.62), lerp(p[1], q[1], 0.36), lerp(p[2], q[2], 0.62)]; kit.tube(curve([p, mid, q], 2), (t) => r1 * (0.95 - 0.6 * t), look, few ? 4 : 6, false); });
+  const w = line.reduce((a, b) => (Math.abs(b[1] - WAIST) < Math.abs(a[1] - WAIST) ? b : a));
+  return [w[0], w[2]];
 }
 
 /** Cards of one kind laid over leafy lumps. */
@@ -74,8 +80,8 @@ const GROW: Record<Kind, (color: string, seed: number, n: number) => Template> =
     const R = rng(seed), kit = new Kit(seed), base = tones(color, [0, 0.10, -0.08][n]), accent = tones(color, 0.28), sway: V3 = [0.7 + R() * 0.7, 0, -0.3 + R() * 0.6], H = 5.6 + n * 0.7, masses: Mass[] = [];
     masses.push({ c: [sway[0], H + 0.6, sway[2]], r: 3.0, squash: 0.80, ...base, mixed: 0.14, other: accent });
     for (let i = 0; i < (few ? 4 : 8); i++) { const a = i * 2.39996 + R(), d = 2.2 + R() * 1.2, r = 1.55 + R() * 0.95; masses.push({ c: [sway[0] * (1 + 0.3 * R()) + Math.cos(a) * d, H - 1.6 + R() * 2.4, sway[2] + Math.sin(a) * d], r, squash: 0.74, ...(i === n ? accent : base) }); }
-    trunk(kit, [[0, -0.5, 0], [0.12, 1.3, 0.05], [-0.10 + sway[0] * 0.2, 3.1, 0.1], [sway[0] * 0.8, H - 0.6, sway[2] * 0.8]], 0.36, 0.16, 5, masses.slice(1, 6).map((m) => m.c), '#7a5a43', 0.5);
-    return { wood: kit.build(), crown: crown(masses, 1.05, 1.15, seed), girth: 0.4, tall: H + 3 };
+    const waist = trunk(kit, [[0, -0.5, 0], [0.12, 1.3, 0.05], [-0.10 + sway[0] * 0.2, 3.1, 0.1], [sway[0] * 0.8, H - 0.6, sway[2] * 0.8]], 0.36, 0.16, 5, masses.slice(1, 6).map((m) => m.c), '#7a5a43', 0.5);
+    return { waist, wood: kit.build(), crown: crown(masses, 1.05, 1.15, seed), girth: 0.4, tall: H + 3 };
   },
   pine(color, seed, n) {
     const R = rng(seed), kit = new Kit(seed), t = tones(color, [0, -0.10, 0.08][n]), H = 9 + n * 1.9, rows = few ? 6 + n : 9 + n, wide = 2.5 - n * 0.12, cards: Spray[] = [], bend = (y: number) => 0.32 * Math.sin((y / H) * 2.4 + n);
@@ -88,16 +94,16 @@ const GROW: Record<Kind, (color: string, seed: number, n: number) => Template> =
       for (let j = 0; j < cardsHere; j++) { const a = (j / cardsHere) * 6.283 + i * 0.7 + R() * 0.3, out = r * (0.74 + 0.36 * R()), light = R() * 0.34 + 0.24 * k + 0.30; cards.push({ at: [bend(y) + Math.cos(a) * out, y - 0.16 * r - 0.30 * out * 0.5 + 0.35 * R(), Math.sin(a) * out], out: [Math.cos(a) * 0.86, 0.5, Math.sin(a) * 0.86], color: [0, 1, 2].map((q) => lerp(light < 0.5 ? t.dark[q]! : t.mid[q]!, light < 0.5 ? t.mid[q]! : t.light[q]!, (light % 0.5) * 2)) as V3, size: (few ? 0.78 : 0.60) + 0.16 * r, spin: Math.PI + (R() - 0.5) * 1.3, leaf: 'pine', shade: 0.72 + 0.28 * R(), sun: 0.65 + 0.35 * k, sky: 0.6 + 0.4 * k }); }
     }
     cards.push({ at: [bend(H), H + 0.15, 0], out: [0, 1, 0], color: t.light, size: 0.8, spin: 0, leaf: 'pine' });
-    trunk(kit, [[0, -0.5, 0], [bend(H * 0.3), H * 0.3, 0], [bend(H * 0.92), H * 0.92, 0]], 0.27, 0.05, 4, [], '#6b4a3a');
-    return { wood: kit.build(), crown: sprayGeometry(cards), girth: 0.32, tall: H + 0.8 };
+    const waist = trunk(kit, [[0, -0.5, 0], [bend(H * 0.3), H * 0.3, 0], [bend(H * 0.92), H * 0.92, 0]], 0.27, 0.05, 4, [], '#6b4a3a');
+    return { waist, wood: kit.build(), crown: sprayGeometry(cards), girth: 0.32, tall: H + 0.8 };
   },
   blossom(color, seed, n) {
     const R = rng(seed), kit = new Kit(seed), t = tones(color, [0, 0.06, -0.05][n]), H = 4.5 + n * 0.5, masses: Mass[] = [], lie = 0.7 + n * 0.4;
     masses.push({ c: [lie, H + 0.7, 0], r: 2.5, squash: 0.55, ...t });
     for (let i = 0; i < (few ? 5 : 8); i++) { const a = i * 2.39996 + R(), d = 2.3 + R() * 1.2; masses.push({ c: [lie + Math.cos(a) * d, H - 0.6 + R() * 1.1, Math.sin(a) * d], r: 1.4 + R() * 0.8, squash: 0.52, ...t }); }
     // Old cherry shape: the trunk leans out few and forks early.
-    trunk(kit, [[0, -0.5, 0], [-0.32, 0.9, 0.1], [0.18, 2.0, -0.12], [lie * 0.9, H - 0.7, 0]], 0.38, 0.17, 5, masses.slice(1).map((m) => [m.c[0], m.c[1] - 0.1, m.c[2]] as V3), '#5d4440', 0.34);
-    return { wood: kit.build(), crown: merge(crown(masses, 1, 0, seed), sprayGeometry(dress(masses, 'blossom', 0.95, 1.5, seed, () => R() * 6.283))), girth: 0.42, tall: H + 1.6 };
+    const waist = trunk(kit, [[0, -0.5, 0], [-0.32, 0.9, 0.1], [0.18, 2.0, -0.12], [lie * 0.9, H - 0.7, 0]], 0.38, 0.17, 5, masses.slice(1).map((m) => [m.c[0], m.c[1] - 0.1, m.c[2]] as V3), '#5d4440', 0.34);
+    return { waist, wood: kit.build(), crown: merge(crown(masses, 1, 0, seed), sprayGeometry(dress(masses, 'blossom', 0.95, 1.5, seed, () => R() * 6.283))), girth: 0.42, tall: H + 1.6 };
   },
   willow(color, seed, n) {
     const R = rng(seed), kit = new Kit(seed), t = tones(color, [0, -0.07, 0.08][n]), H = 6 + n * 0.7, masses: Mass[] = [{ c: [0.3, H, 0], r: 2.0, squash: 0.68, ...t }], cards: Spray[] = [];
@@ -107,8 +113,8 @@ const GROW: Record<Kind, (color: string, seed: number, n: number) => Template> =
       const a = i * 2.39996, d = 1.5 + 1.75 * Math.sqrt(R()), foot = 0.5 + R() * R() * 3.4, x = 0.3 + Math.cos(a) * d, z = Math.sin(a) * d, high = H + 0.5 - 0.26 * d * d * 0.8, step = few ? 0.42 : 0.30;
       for (let y = high; y > foot; y -= step) { const k = (high - y) / (high - foot), out = 1 + 0.10 * Math.sin(k * 2.6); cards.push({ at: [0.3 + (x - 0.3) * out + (R() - 0.5) * 0.10, y, z * out + (R() - 0.5) * 0.10], out: [Math.cos(a) * 0.9, 0.35, Math.sin(a) * 0.9], color: [0, 1, 2].map((q) => lerp(t.mid[q]!, t.light[q]!, 0.15 + 0.75 * k)) as V3, size: (few ? 0.70 : 0.68) - 0.26 * k, spin: Math.PI + (R() - 0.5) * 0.5, leaf: 'pine', shade: 0.74 + 0.26 * R(), sky: 0.7, sun: 0.75 }); }
     }
-    trunk(kit, [[0, -0.5, 0], [0.22, 1.4, 0.1], [-0.05, 3.0, 0], [0.3, H - 0.5, 0]], 0.44, 0.2, 6, masses.slice(1).map((m) => m.c), '#7d6a4c', 0.45);
-    return { wood: kit.build(), crown: merge(crown(masses, 1, 0, seed), sprayGeometry(dress(masses, 'ivy', 0.9, 1.0, seed, () => R() * 6.283)), narrow(sprayGeometry(cards))), girth: 0.5, tall: H + 1.6 };
+    const waist = trunk(kit, [[0, -0.5, 0], [0.22, 1.4, 0.1], [-0.05, 3.0, 0], [0.3, H - 0.5, 0]], 0.44, 0.2, 6, masses.slice(1).map((m) => m.c), '#7d6a4c', 0.45);
+    return { waist, wood: kit.build(), crown: merge(crown(masses, 1, 0, seed), sprayGeometry(dress(masses, 'ivy', 0.9, 1.0, seed, () => R() * 6.283)), narrow(sprayGeometry(cards))), girth: 0.5, tall: H + 1.6 };
   },
   mushroom(color, seed, n) {
     const kit = new Kit(seed), H = [2.4, 4.6, 6.9][n]!, W = [1.7, 2.5, 3.1][n]!, bend = [0.2, 0.5, -0.6][n]!;
@@ -174,6 +180,15 @@ const crystalMaterial = () => (glass ??= new ShaderMaterial({
 const SHAPES = low ? 2 : 3;
 const UP = new Vector3(0, 1, 0);
 
+let parted: ShaderMaterial | null = null;
+/** Leaves that thin out when they hang right in front of the lens, so walking under a willow never blinds anyone. */
+function parting(leaves: ShaderMaterial): ShaderMaterial {
+  if (parted) return parted;
+  parted = leaves.clone(); parted.uniforms = leaves.uniforms;
+  parted.fragmentShader = leaves.fragmentShader.replace('if (a < 0.35) discard;', 'if (a < 0.35 || smoothstep(0.8, 3.4, distance(cameraPosition, vW)) < fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 0.999) discard;');
+  return parted;
+}
+
 /** The trees of one kind on one island. */
 export class Grove {
   readonly group = new Group();
@@ -209,7 +224,7 @@ export class Grove {
       const blank = ids.map(() => new Matrix4());
       if (s.wood) put(new InstancedMesh(s.wood, paint({ local: true }), ids.length), 'trunks');
       if (s.glass) put(new InstancedMesh(s.glass, crystalMaterial(), ids.length), 'crystals');
-      if (s.crown) put(canopy(s.crown, 'broad', blank), 'leaves');
+      if (s.crown) { const m = canopy(s.crown, 'broad', blank); m.material = parting(m.material as ShaderMaterial); put(m, 'leaves'); }
     }
     for (const m of this.meshes) m.mesh.frustumCulled = false;
   }

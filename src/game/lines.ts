@@ -39,9 +39,9 @@ export const lines = {
   nook: { text: 'Nothing to do here.' },
   dock: { text: 'The boats know the way to other places.', start: 'Start my own island', mine: 'Sail to my island', look: 'Who is out there?' },
   gate: { text: 'The lake leans on this log all day.', ride: 'Hold it back again' },
-  plonk: { text: (hat: string | null) => (hat ? `Old Plonk is wearing ${hat}.` : 'Old Plonk would like a hat.'), make: 'Make him one', leave: 'Leave him be' },
+  plonk: { text: (hat: string | null) => (hat ? `Old Plonk, today in: ${hat.toLowerCase()}.` : 'Old Plonk would like a hat.'), make: 'Make him one', leave: 'Leave him be' },
 
-  person: { near: (n: string) => n, paw: 'Hold out a paw', say: 'Say something', offered: 'You hold out a paw.', paws: (n: string) => `${n} holds out a paw. Come with me?`, go: 'Go with them', together: (n: string) => `${n} is coming with you. Lead on.` },
+  person: { near: (n: string) => n, paw: 'Hold out a paw', say: 'Say something', offered: 'You hold out a paw.', paws: (n: string) => `${n} holds out a paw. Come with me?`, go: 'Go with them', after: 'Sail after them', sailed: (n: string, isle?: string) => `${n} has sailed to ${isle ? isle : 'an island'}.`, together: (n: string) => `${n} is coming with you. Lead on.` },
   invite: 'Come and slap a pond with me.',
   copied: { friend: 'Copied. They will land beside you.', key: 'Copied. Only for you: it opens your beaver anywhere.', invitation: 'Copied. Paste it to your agent.', gap: 'Copied. Only they can fix it.' } as Record<'friend' | 'key' | 'invitation' | 'gap', string>,
   company: { alone: 'Playing alone. What you make is kept in this browser.', lost: 'The town went quiet. Trying the door again.', justYou: 'Just you right now.', others: (n: number) => (n === 1 ? 'One other beaver is here.' : `${n} other beavers are here.`) },
