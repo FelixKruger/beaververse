@@ -46,7 +46,7 @@ try {
   b.say({ t: 'paw', to: a.welcome.you.id, yes: true }); await a.hear('meet-pair');
   // Nobody types before they have been here for a moment and taken a step.
   a.say({ t: 'say', text: 'Too soon.' }); assert.equal((await a.hear('chat-note')).why, 'wait');
-  for (const [q, x] of [[a, -2], [b, -3]] as const) { for (let i = 0; i < 6; i++) { q.say({ t: 'move', at: [x, 0, 12.4 + i * 0.25], yaw: 0, mode: 'walk', vy: 0 }); await sleep(120); } }
+  for (const [q, end] of [[a, 'A'], [b, 'B']] as const) { const [x, z] = stumpAt(end); for (const step of [0, 0.15, 0.3, 0.1]) { q.say({ t: 'move', at: [x + step, 1, z], yaw: 0, mode: 'walk', vy: 0 }); await sleep(120); } }
   await sleep(15_000);
   a.say({ t: 'say', to: b.welcome.you.id, text: 'The pond is quiet.' });
   assert.equal((await b.hear('said')).text, 'The pond is quiet.');
