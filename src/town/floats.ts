@@ -4,9 +4,9 @@ import type { Part } from '../contract.ts';
 import { Kit } from '../engine/kit.ts';
 import { paint } from '../engine/paint.ts';
 import { POND } from '../../shared/pond.ts';
+import { LANTERNS } from '../../shared/together.ts';
 
-/** More would hide the water. The sign and the panel keep the true number. */
-const SHOWN = 12, WIDE = 0.3;
+const WIDE = 0.3;
 interface Float { mesh: Mesh; angle: number; out: number; size: number; lit: boolean }
 
 export function buildFloats(surface: (x: number, z: number) => number | null): Part & { set(count: number): void } {
@@ -27,7 +27,7 @@ export function buildFloats(surface: (x: number, z: number) => number | null): P
   };
   return {
     group, unmirrored: [],
-    set(count) { while (floats.length < Math.min(SHOWN, count)) floats.push(make(floats.length)); floats.forEach((f, i) => { f.lit = i < count; }); },
+    set(count) { while (floats.length < Math.min(LANTERNS, count)) floats.push(make(floats.length)); floats.forEach((f, i) => { f.lit = i < count; }); },
     tick(dt, t) {
       for (const [i, f] of floats.entries()) {
         f.size += ((f.lit ? 1 : 0) - f.size) * Math.min(1, dt * 1.6); f.angle += dt * (i % 2 ? 0.011 : 0.014);

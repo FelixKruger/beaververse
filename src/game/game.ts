@@ -31,7 +31,7 @@ import { beaverLink, currentTown, linkedKey, usualTown } from '../net/town.ts';
 import { createUi } from '../ui/ui.ts';
 import type { AgentCard, ComposeKind, PanelData, PanelKind, Prompt, Tag, Ui } from '../ui/contract.ts';
 import { BUILD, CONTROLS, ISLE, PEOPLE, ME, TOGETHER } from '../ui/words.ts';
-import { themeCalled } from '../../shared/together.ts';
+import { LANTERNS, NEED, themeCalled } from '../../shared/together.ts';
 import { lines as words } from './lines.ts';
 import { Arrival as GateArrival } from './arrival.ts';
 import { Cues } from './cues.ts';
@@ -501,11 +501,19 @@ export class Game {
     switch (m.t) {
       case 'made': this.contributions.receive(m); this.refresh(); break;
       case 'together': {
-        const { t: _, done, ...now } = m, name = themeCalled(done?.theme)?.name;
+        const { t: _, done, ...now } = m, name = themeCalled(done?.theme)?.name, was = this.contributions.data.together, theme = themeCalled(now.theme);
         this.contributions.data = { ...this.contributions.data, together: now };
         if (this.town.built) { this.sign.write(this.logs, now); this.town.floats.set(now.finished); }
         // Everybody hears it, wherever they are. The bell is the town's own yes.
-        if (done && name) { if (this.phase === 'town') this.ring(1); this.cues.at(this.link.beat + 3, () => this.ui.line(TOGETHER.done(name, done.makers), 10)); }
+        if (done && name) {
+          const lantern = now.finished <= LANTERNS;
+          if (this.phase === 'town') this.ring(1);
+          this.cues.at(this.link.beat + 3, () => {
+            this.ui.line(TOGETHER.done(name, done.makers) + (lantern ? ` ${TOGETHER.lantern}` : ''), 10);
+            // Look at the new light together, unless somebody has their paws full.
+            if (lantern && this.phase === 'town' && !this.panel && !this.making.active && !this.chew && !this.asking && this.me.state !== 'ride') this.stare = { shot: () => ({ at: V([-5.4, 3.7, 7.6]), to: V([0, 0.7, -0.6]), hold: 3 }), until: this.time + 5 };
+          });
+        } else if (theme && was && now.theme === was.theme && now.have > was.have && this.time - this.placedAt < 5) this.cues.at(this.link.beat + 7, () => this.ui.line(TOGETHER.counted(theme.name, now.have, NEED), 7));
         this.refresh();
         break;
       }
@@ -953,6 +961,8 @@ export class Game {
   }
   private applySettings(): void { const s = this.save.settings; this.ears.mute(!s.sound); this.ears.hush(s.quietPond); this.eye.steady = s.steady; this.keep(); }
   keep(): void { if(this.forgotten)return;this.save.taste = this.taste.save(); this.save.last = Date.now(); if (!keepSave(this.save) && !this.toldFull) { this.toldFull = true; this.ui.line(ME.noMemory, 14); } }
+  private placedAt = -99;
+  placed(): void { this.placedAt = this.time; }
   private toldFull = false;
   private afterNotes: (() => void) | null = null;
   done(what: string): void { if (!this.save.done.includes(what)) { this.save.done.push(what); this.keep(); } }

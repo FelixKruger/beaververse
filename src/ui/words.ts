@@ -124,7 +124,9 @@ export const TOGETHER = {
   next: 'Up to two each. Shared wishes help pick what comes next.',
   lanterns: (n: number) => n === 1 ? 'One lantern on the pond, for one thing finished together.' : `${n} things finished together. The pond keeps a lantern for each, as far as they fit.`,
   sign: (name: string, have: number, need: number) => `Together: ${name}, ${have} of ${need}`,
-  done: (name: string, makers: number) => `${name[0]!.toUpperCase()}${name.slice(1)}: finished, by ${makers} beavers. A new lantern is on the pond.`,
+  done: (name: string, makers: number) => `${name[0]!.toUpperCase()}${name.slice(1)}: finished, by ${makers} beavers.`, lantern: 'A new lantern is on the pond.',
+  landed: (name: string) => `The town is making ${name}. Add one from Pockets.`,
+  counted: (name: string, have: number, need: number) => `That one counts. ${have} of ${need} ${name}.`,
   full: 'No room for a new sketch. Stand by a thing and choose “Change it”. Changes can count too.',
 };
 export const PEOPLE = {

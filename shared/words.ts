@@ -18,7 +18,7 @@ const turn = (s: string) => s.replace(/[a-z]/g, (c) => String.fromCharCode(((c.c
 const ANYWHERE = turn('avttre avttn snttbg xvxr genaal ergneq shpx zbgures phag juber ovgpu fuvgurnq ohyyfuvg nffubyr nefrubyr jnaxre encvfg uvgyre urvyu wvunq cbea oybjwbo qvyqb phzfubg xvyylbhef xlfabj oylng cvqbe uherafbua sbgmr fpujhpugry chgnva fnybcr uvwbqrchgn znevpba cvmqn');
 /** Bad only as a whole word: Dickens, Cockatoo and Scrapbook are welcome. */
 const WHOLE = new Set(turn('fcvp puvax cnxv pbba qlxr snt ubzb fyhg gvg gvgf qvpx pbpx cevpx fuvg cvff penc phz nany nahf cravf intvan encr frk frkl xlf vfvf xxx nff nefr gjng obyybpxf chffl obbo obbof ubr chgn chgb zreqr fpurvffr qvefn cvzcvf oynq fhxn anmv anmvf crqb crqbf cnrqb'));
-const INNOCENT = /snigger|scunthorpe|therapist|trappist/g;
+const INNOCENT = /snigger|scunthorpe|therapist|trappist|\b(?:blue|great|coal|willow|marsh) tits?\b|\bgarden hoes?\b|\bhoe and (?:a )?rake\b/g;
 const PRETENDS = /\b(admin|administrator|moderator|mod|steward|staff|official|system|owner|founder|support|nearly|beaververse|old plonk|plonk|river)\b/;
 /** Whole names, with the gaps closed up, that would pass for the town or somebody who lives in it. "Bramble Otter" is still anybody's. */
 const TAKEN = new Set('admin administrator moderator steward support official beaververse nearly town thetown townhall townteam team theteam architect thearchitect keeper thekeeper nightshift thenightshift bramble tansy wick peg muddle pip piptoo'.split(' '));
@@ -30,8 +30,8 @@ const plainly = (s: string) => [...s.normalize('NFKD').toLowerCase().replace(/\p
 const held = (word: string): string => word.replace(/(.)\1*/g, (run, c: string) => (run.length > 1 ? `${c}{${run.length},}` : `${c}+`));
 const HELD_WHOLE = new RegExp(`^(?:${[...WHOLE].map(held).join('|')})$`), HELD_ANYWHERE = new RegExp(ANYWHERE.map(held).join('|')), HELD_SPLIT = new RegExp(`^(?:${[...WHOLE, ...ANYWHERE].map(held).join('|')})(?:s|er|ers|ed|y)?$`);
 
-/** Little words that stand beside each other in ordinary talk. A pen is a pen. */
-const LITTLE = new Set('a i an am as at be by do go he if in is it me my no of on or re so to up us we al ann put pen who rap hit cap'.split(' '));
+/** Little words, short names and initials that stand beside each other in ordinary talk. A pen is a pen, and Ana L. is Ana L. */
+const LITTLE = new Set('ana anna shi shh l t a i an am as at be by do go he if in is it me my no of on or re so to up us we al ann put pen who rap hit cap'.split(' '));
 
 export function hasBadWords(text: string): boolean {
   const plain = plainly(text).replace(INNOCENT, ' ').replace(/['’]s\b/g, ' ');

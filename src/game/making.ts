@@ -275,7 +275,7 @@ export class Making {
       // What you changed is not what they suggested. Then it goes up as your own, and the suggestion is answered with a no.
       if (offer) { delete d.offer; game.answerOffer(!d.mine, offer); if (!d.mine) { this.finish(); return; } }
       if (kind === 'hat') game.link.send({ t: 'plonk-hat', thing: d.thing });
-      else if (this.place.spot) game.link.send({ t: 'thing', spot: this.place.spot, thing: d.thing, ...(d.from ? { from: d.from } : {}) });
+      else if (this.place.spot) game.placed(), game.link.send({ t: 'thing', spot: this.place.spot, thing: d.thing, ...(d.from ? { from: d.from } : {}) });
       else { game.sailing.keepThing(d.thing, this.place); this.finish(); }
       return;
     }

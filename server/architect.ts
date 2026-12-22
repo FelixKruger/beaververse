@@ -50,7 +50,12 @@ export class Architect {
   setSwitch(key: keyof TownSwitches, yes: boolean): void {
     this.store.privateSet?.(SWITCH_ROW, JSON.stringify({ ...this.switches, [key]: yes }));
     this.switches[key] = yes;
-    if (key === 'architect' && yes) this.together();
+    if (key !== 'architect' || !yes) return;
+    // What only waited because he was off is his to decide again, so nobody has to go through the pile by hand.
+    const waits = (r: Ruling | undefined) => r?.choice === 'ask' && r.reason === 'desk';
+    for (const p of slots(this.world.pieces)) if (onlyTown(p) && waits(this.latest('piece', p.id))) this.piece(p, false);
+    for (const w of this.world.wishes) if (w.room === null && w.offered && !w.sharing && waits(this.latest('wish', w.id))) this.wish(w);
+    this.together();
   }
   private hear(f: Fact): void {
     if (f.k === 'piece' && onlyTown(f.piece) && f.piece.state === 'waiting' && !f.ruling) this.piece(f.piece);

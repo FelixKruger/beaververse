@@ -18,7 +18,7 @@ export async function hiveScene(browser: Browser, url: string, phone: boolean, s
   const theme = themeCalled((await now()).theme)!, thing = (n: number) => sketch(theme.ideas[n]!, { kind: 'thing', size: 1.5, seed: n + 3 })!.thing;
   // The sign everybody lands in front of.
   const look = (p: Page, eye: number[], to: number[]) => p.evaluate(([e, t]) => { const g = (window as never as { beaver: { stare: unknown; time: number; eye: { cut(): void } } }).beaver; const V = (g as never as { me: { at: { constructor: new (...n: number[]) => unknown } } }).me.at.constructor; g.stare = { shot: () => ({ at: new V(...e!), to: new V(...t!), hold: 9 }), until: g.time + 6 }; g.eye.cut(); }, [eye, to]);
-  await a.waitForTimeout(700); await snap(a, 'landed');
+  await a.getByText(/Add one from Pockets/).waitFor({ timeout: 20000 }); await a.waitForTimeout(300); await snap(a, 'landed');
   await a.evaluate('beaver.open("build")'); await a.getByText(`The whole town is making ${theme.name}.`).first().waitFor();
   await a.waitForTimeout(500); await snap(a, 'panel');
   const make = a.getByRole('button', { name: 'Make one', exact: true }); if (phone) await make.tap(); else await make.click();

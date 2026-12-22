@@ -20,9 +20,11 @@ export const THEMES: readonly Theme[] = [
 ];
 /** Things to finish one, and how many of them one maker can bring. So it always takes at least two. */
 export const NEED = 4, EACH = 2;
+/** More lanterns than this would hide the water. */
+export const LANTERNS = 12;
 /** The word sketch builds from the ground up. It cannot hang from a branch. */
 export const sketchSpot = (empty: readonly string[]) => SPOTS.find(s => !s.hangs && empty.includes(s.id))?.id;
-/** After this long the Architect may turn to something people want more. */
+/** After this long without anything new the Architect may turn to something people want more. With some of it made already he waits three times as long. */
 const PATIENCE = 4 * 86_400_000;
 
 export interface Together { theme: string; at: number; because: string; who: 'architect' | 'owner'; alreadyHere?: string[] }
@@ -69,11 +71,11 @@ export function choose(w: World): { theme: string; because: string } {
   const least = turned.sort((a, b) => count(a) - count(b))[0]!, have = count(least);
   return { theme: least.id, because: have ? 'Because the town had few of them.' : 'Because the town had none when we started.' };
 }
-/** Time for the next one: finished, or nobody has come near it for days while others want something else. */
+/** Time for the next one: finished, or it has been quiet for days while more beavers want something else. */
 export function readyForNext(w: World, now: number): boolean {
   if (!w.together || !themeCalled(w.together.theme)) return true;
-  const have = brought(w).length;
-  if (have >= NEED) return true;
+  const got = brought(w), quiet = now - Math.max(w.together.at, ...got.map((p) => p.at));
+  if (got.length >= NEED) return true;
   const want = wanted(w), mine = want.get(w.together.theme) ?? 0;
-  return !have && now - w.together.at > PATIENCE && [...want].some(([id, n]) => id !== w.together!.theme && n > mine);
+  return quiet > PATIENCE * (got.length ? 3 : 1) && [...want].some(([id, n]) => id !== w.together!.theme && n > mine);
 }

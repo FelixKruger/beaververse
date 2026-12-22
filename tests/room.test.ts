@@ -267,8 +267,8 @@ test('names are screened, and innocent ones are not', () => {
   for (let i = 0; i < 500; i++) { const n = friendlyName(); assert.ok(readName(n).ok && !hasBadWords(n), n); }
   // One letter held down, a cut in the middle, or letters that only look the part.
   for (const bad of ['fuuck', 'fuckk', 'fu ck', 'f uck', 'fu-ck', "sh'it", 'ꜰᴜᴄᴋ', 'fυck', 'fuсk', 'fückk', 'Adm in', 'Nearly Team', 'Support', 'The town', 'Tansy', 'Pip Too', 'Architect']) assert.ok(!readName(bad).ok, bad);
-  for (const ok of ['Niger', 'Nigeria', 'Trappist', 'Bramble Otter', 'Tansy Reed', 'Pippa', 'Felix', 'Shi Tao', 'Shi Ting', 'Bass Player', 'Asa', 'Al As', 'Ann Al Hadi', 'Modest Pip', 'Classic', 'Hancock Dale', 'Wickham']) assert.ok(readName(ok).ok, ok);
-  for (const ok of ['Wash it by the pond', 'As soon as it is dark', 'A con man of a frog', 'It is as big as a boat', 'Push it in', 'Put it up, cap it', 'Put a duck on it', 'The pen is mine', 'It’s hit the water', "it's hit the pond"]) assert.ok(!hasBadWords(ok), ok);
+  for (const ok of ['Niger', 'Nigeria', 'Trappist', 'Bramble Otter', 'Tansy Reed', 'Pippa', 'Felix', 'Shi Tao', 'Shi Ting', 'Shi T.', 'Ana L.', 'Anna L.', 'Bass Player', 'Asa', 'Al As', 'Ann Al Hadi', 'Modest Pip', 'Classic', 'Hancock Dale', 'Wickham']) assert.ok(readName(ok).ok, ok);
+  for (const ok of ['Wash it by the pond', 'As soon as it is dark', 'A con man of a frog', 'It is as big as a boat', 'Push it in', 'Put it up, cap it', 'Put a duck on it', 'The pen is mine', 'A swing for Ana L.', 'A sign that says Shh it is sleeping', 'A little blue tit in a nest', 'A garden with a hoe and rake', 'It’s hit the water', "it's hit the pond"]) assert.ok(!hasBadWords(ok), ok);
   // Nothing that cannot be seen, and no towers of marks.
   for (const blank of ['\u3164\u3164', '\uffa0\u115f\u1160', '\u2800\u2800\u2800', '\u200b\u200d']) { assert.equal(readLine(blank, 20), null); assert.ok(!readName(blank).ok); }
   assert.equal(readLine('A' + '\u0301'.repeat(18), 20)!.normalize('NFD').length, 5);

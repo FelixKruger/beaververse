@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 import { SPOTS, PLACES } from '../../shared/plan.ts';
 import type { P3 } from '../../shared/plan.ts';
 import { slotAt } from '../../shared/pond.ts';
-import { sketchSpot } from '../../shared/together.ts';
+import { sketchSpot, themeCalled } from '../../shared/together.ts';
 import type { ContributionsData } from '../ui/contributions.ts';
 import { BUILD, PANEL, TOGETHER } from '../ui/words.ts';
 import type { Game } from './game.ts';
@@ -19,7 +19,7 @@ export class Contributions {
   arrived(): void {
     if (this.introduced) return;
     this.introduced = true;
-    this.game.cues.at(this.game.link.beat + 12, () => this.game.ui.line(BUILD.leave, 8));
+    this.game.cues.at(this.game.link.beat + 12, () => { const theme = themeCalled(this.data.together?.theme); this.game.ui.line(theme ? TOGETHER.landed(theme.name) : BUILD.leave, 9); });
   }
 
   board(): Interest {

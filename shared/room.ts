@@ -9,7 +9,7 @@ import { FlopBook } from './flop.ts';
 import type { Flop } from './flop.ts';
 import { ISLE_BYTES, readIsle, tooBusy } from './isle.ts';
 import { forgotten } from './forget.ts';
-import { brought, makersOf, themeCalled } from './together.ts';
+import { brought, LANTERNS, makersOf, themeCalled } from './together.ts';
 import type { Finished, Together } from './together.ts';
 import type { Isle } from './isle.ts';
 import { patchEarth, readEarthPatch } from './earth.ts';
@@ -430,7 +430,7 @@ function change(w: World, f: Fact): Told[] {
         w.finished.push({ ...f.finished, at: f.at });
         if (w.finished.length > 500) w.finished.shift();
         const name = themeCalled(f.finished.theme)?.name, makers = new Set(f.finished.pieces.flatMap((id) => pieceById(w, id)?.by ?? []));
-        if (name) for (const by of makers) tell(by, { kind: 'built', at: f.at, text: `The whole town finished ${name}, with something of yours in it. A new lantern is on the pond.`, go: [0, POND.rim, POND.f + 3] });
+        if (name) for (const by of makers) tell(by, { kind: 'built', at: f.at, text: `The whole town finished ${name}, with something of yours in it.${w.finished.length <= LANTERNS ? ' A new lantern is on the pond.' : ''}`, go: [0, POND.rim, POND.f + 3] });
       }
       // The next piece can arrive in the same millisecond. Break ties by ledger order, including on replay.
       const alreadyHere = Object.values(w.pieces).flat().filter(p => p.at === f.at).map(p => p.id);
@@ -1314,7 +1314,7 @@ export class Room {
     if (!spot) return 'There is no such spot in town.';
     const read = readThing(m.thing);
     if (!read.ok) return read.why;
-    if (kind === 'thing' && this.id !== 'alone' && SPOTS.filter((s) => s.id !== spot && this.standing(s.id, p.me.id)?.by === p.me.id).length >= RULES.thingsEach) return `You have ${RULES.thingsEach} things standing in town. Take one back, or leave the other spots for somebody else.`;
+    if (kind === 'thing' && this.id !== 'alone' && SPOTS.filter((s) => s.id !== spot && this.standing(s.id, p.me.id)?.by === p.me.id).length >= RULES.thingsEach) return `You have ${RULES.thingsEach} things standing in town. Change one of those, or leave the other spots for somebody else.`;
     if (read.thing.kind !== kind) return kind === 'hat' ? 'Old Plonk only wears hats. "kind" should be "hat".' : 'Hats go on heads. "kind" should be "thing" to stand in town.';
     const before = this.standing(spot, p.me.id), from = kind === 'hat' ? before?.id : typeof m.from === 'string' ? m.from : undefined, why = this.thingRule(p.me.id, spot, read.thing, from);
     if (why) return why;

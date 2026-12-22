@@ -329,7 +329,7 @@ export class Sailing implements Ground {
     const boat = new Vector3();
     view.boat.getWorldPosition(boat);
     for (const o of game.others.all.values()) if ((o.person.place ?? null) === this.where) out.push(game.personInterest(o));
-    out.push({ id: 'boat', kind: 'boat', at: boat, r: 3.4, text: lines.isle.boat, choices: [{ id: 'home', label: lines.isle.home }, { id: 'new', label: ISLE.new }, ...(this.mine ? [{ id: 'list', label: ISLE.all }] : [{ id: 'report', label: ISLE.report, quiet: true }])], pick: (c) => c === 'report' ? game.link.send({ t: 'report', id: this.where ?? '' }) : c === 'new' ? this.ask('start') : c === 'list' ? this.ask('list') : void this.home() });
+    out.push({ id: 'boat', kind: 'boat', at: boat, r: 3.4, text: lines.isle.boat, choices: [{ id: 'home', label: lines.isle.home }, { id: 'new', label: ISLE.new }, ...(this.mine ? [{ id: 'list', label: ISLE.all }] : [...(/^[ir][a-z0-9]{10}$/.test(this.where ?? '') && game.islesOut.some((i) => i.id === this.where) ? [{ id: 'report', label: ISLE.report, quiet: true }] : [])])], pick: (c) => c === 'report' ? game.link.send({ t: 'report', id: this.where ?? '' }) : c === 'new' ? this.ask('start') : c === 'list' ? this.ask('list') : void this.home() });
     if (!this.mine || this.paws.active) return out;
     const me = game.me.at, ahead = new Vector3(me.x + Math.sin(game.me.yaw) * 2.6, 0, me.z + Math.cos(game.me.yaw) * 2.6);
     ahead.y = view.floor(ahead.x, ahead.z);

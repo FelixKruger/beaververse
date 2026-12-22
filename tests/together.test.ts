@@ -11,7 +11,7 @@ import type { Fact, KeptWish, World } from '../shared/room.ts';
 import { sketch } from '../shared/sketch.ts';
 import { SPOTS } from '../shared/plan.ts';
 import type { Thing } from '../shared/thing.ts';
-import { brought, choose, EACH, fits, ideasLeft, NEED, sketchSpot, themeCalled, THEMES, wanted } from '../shared/together.ts';
+import { brought, choose, EACH, fits, ideasLeft, NEED, readyForNext, sketchSpot, themeCalled, THEMES, wanted } from '../shared/together.ts';
 
 const named = (name: string, habits: Thing['habits'] = []): Thing => ({ v: 1, kind: 'thing', name, parts: [{ s: 'ball', p: [0, 0.3, 0], z: [0.6, 0.6, 0.6], c: '#8a5d36' }], habits });
 const wish = (id: string, text: string, by: string, paws: string[] = [], more: Partial<KeptWish> = {}): KeptWish => ({ id, text, by, at: 1, spot: null, state: 'waiting', room: null, offered: true, sharing: 'small', votes: paws.map((p) => ({ by: p, group: p })), ...more });
@@ -186,4 +186,27 @@ test('two beavers who love the same bench may both have one, and nobody is asked
   bo('willow-bank', bench);
   for (const spot of ['fire-side', 'willow-bank']) assert.equal(t.world.pieces[spot]!.at(-1)!.state, 'shown', spot);
   assert.ok(!t.world.rulings.some((r) => r.choice === 'ask'));
+});
+
+test('a goal nobody finishes makes room in the end, but only for something people want more', () => {
+  const t = town(), ada = t.come('ada'), theme = themeCalled(t.world.together!.theme)!, day = 86_400_000;
+  ada('fire-side', sketch(theme.ideas[0]!, { kind: 'thing', size: 1.4, seed: 1 })!.thing);
+  assert.equal(brought(t.world).length, 1);
+  assert.ok(!readyForNext(t.world, clock.now + 30 * day), 'nobody wants anything else, so it waits');
+  const other = THEMES.find((q) => q.id !== theme.id)!;
+  t.world.wishes.push(wish('w', other.ideas[0]!, 'bo', ['cy']));
+  assert.ok(!readyForNext(t.world, clock.now + 5 * day), 'something is made already, so he is patient');
+  assert.ok(readyForNext(t.world, clock.now + 13 * day));
+});
+
+test('switching the Architect back on clears what only waited for him', () => {
+  const t = town(), ada = t.come('ada'), bench = sketch('a bench for two', { kind: 'thing', size: 1.4, seed: 3 })!.thing;
+  t.live.architect.setSwitch('architect', false);
+  ada('fire-side', bench);
+  t.live.ledger.record({ k: 'wish', at: clock.now, wish: { ...wish('w', 'A bell for the frog', 'bo'), sharing: undefined, votes: undefined } });
+  assert.equal(t.world.pieces['fire-side']!.at(-1)!.state, 'waiting');
+  t.live.architect.setSwitch('architect', true);
+  assert.equal(t.world.pieces['fire-side']!.at(-1)!.state, 'shown');
+  assert.equal(t.world.wishes.find((w) => w.id === 'w')!.sharing, 'small');
+  assert.ok(![...new Map(t.world.rulings.map((r) => [r.target + r.id, r])).values()].some((r) => r.choice === 'ask'));
 });
