@@ -4,7 +4,7 @@ import { Caddis } from './caddis.ts';
 import { MODES } from '../../shared/protocol.ts';
 import type { Mode, Person, ToYou } from '../../shared/protocol.ts';
 
-interface Seen { at: number; p: [number, number, number]; yaw: number; mode: Mode; vy: number }
+interface Seen { at: number; p: [number, number, number]; yaw: number; mode: Mode; vy: number; pitch: number }
 /** Someone else's beaver, drawn a moment in the past so it always moves smoothly. */
 export interface Other { person: Person; beaver: Beaver; at: Vector3; yaw: number; mode: Mode; vy: number; seen: Seen[]; light: Caddis | null; speed: number; says: { text: string; until: number } | null; rang: number }
 
@@ -40,10 +40,10 @@ export class Others {
   clear(): void { for (const id of [...this.all.keys()]) this.leave(id); }
 
   moves(m: Extract<ToYou, { t: 'moves' }>['m'], now: number): void {
-    for (const [id, x, y, z, yaw, mode, vy] of m) {
+    for (const [id, x, y, z, yaw, mode, vy, pitch = 0] of m) {
       const o = this.all.get(id);
       if (!o) continue;
-      o.seen.push({ at: now, p: [x, y, z], yaw, mode: MODES[mode] ?? 'stand', vy });
+      o.seen.push({ at: now, p: [x, y, z], yaw, mode: MODES[mode] ?? 'stand', vy, pitch });
       if (o.seen.length > 12) o.seen.shift();
     }
   }
@@ -67,7 +67,7 @@ export class Others {
       }
       o.speed += (Math.hypot(o.at.x - was.x, o.at.z - was.z) / dt - o.speed) * (1 - Math.exp(-10 * dt));
       o.beaver.group.position.copy(o.at);
-      o.beaver.group.rotation.y = o.yaw;
+      o.beaver.group.rotation.set((b?.pitch ?? 0) - (o.mode === 'flop' ? Math.PI / 2 : 0), o.yaw, 0);
       o.beaver.update(dt, { mode: o.mode, speed: o.speed, vy: o.vy, charge: o.mode === 'rear' ? 0.8 : 0, lean: 0, turn: (o.yaw - yawWas) / dt, wet: 0.4, look: null });
       o.light?.update(dt, { home: o.at.clone().add(new Vector3(Math.cos(o.yaw) * -0.62, 1.5, Math.sin(o.yaw) * 0.62)), look: null, mood: o.says ? 'talk' : 'rest' });
       if (o.says && o.says.until < now) o.says = null;

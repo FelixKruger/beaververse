@@ -25,7 +25,7 @@ export const LAKE = { level: DAM.lake, floor: 9 } as const;
 /** The bell hangs off the end of the boom, over the far stump. */
 export const BELL = { x: 0, lip: POND.water + 6, z: -8.2, radius: 0.56, rope: 13.0 } as const;
 /** A springy plank out of the bite. The bell hangs from its end and beavers jump off it. */
-export const BOOM = { from: [1.0, 12.95, -18.4] as P3, to: [0, 13.35, -8.9] as P3, width: 1.1 } as const;
+export const BOOM = { from: [2.2, 18.0, -16.6] as P3, to: [0, 18.0, -6.0] as P3, width: 1.1 } as const;
 export const EMBER = { x: TREE.x + 0.4, y: 16.3, z: TREE.z + 3.7, radius: 0.95 } as const;
 
 /** The gatehouse on the crest where every ride begins. */

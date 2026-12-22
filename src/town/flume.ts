@@ -3,7 +3,7 @@ import { finish } from '../engine/slices.ts';
 // Distances along the ride are metres from the gate. `u` is metres to the rider's right, `v` metres above the water.
 import { AdditiveBlending, BufferAttribute, BufferGeometry, DataTexture, DoubleSide, DynamicDrawUsage, Group, LinearFilter, LinearMipmapLinearFilter, Mesh, RGBAFormat, ShaderMaterial } from 'three';
 import type { Deck, Part, Solid } from '../contract.ts';
-import { BELL, BOOM, GATE, RIDE_LENGTH, TREE, groundHeight, rideAt } from '../../shared/plan.ts';
+import { BELL, GATE, RIDE_LENGTH, TREE, groundHeight, rideAt } from '../../shared/plan.ts';
 import { GRAVITY, POND } from '../../shared/pond.ts';
 import { Kit, curve, hex, sag } from '../engine/kit.ts';
 import { clamp, lerp, noise3, rng, smoothstep } from '../engine/noise.ts';
@@ -704,42 +704,8 @@ function pennant(kit: Kit, at: V3, side: number): void {
 // ---------------------------------------------------------------- the boom and the bell
 
 /** Down through the ford at ankle depth, then out over the town. */
-const BOOM_LINE: V3[] = curve([[...BOOM.from], [0.86, 12.88, -16.7], [0.66, 12.86, -14.6], [0.36, 13.06, -12], [BOOM.to[0], BOOM.to[1], BOOM.to[2]], [0, 13.45, -7.95]], 4);
-function boom(kit: Kit): void {
-  const pts = LOW ? BOOM_LINE.filter((_, i) => i % 2 === 0) : BOOM_LINE, girth = (t: number) => 1 - 0.34 * smoothstep(0.35, 1, t);
-  // Three boards sprung from one trunk, the middle one longest.
-  [-0.355, 0, 0.355].forEach((u, i) => {
-    const cut = [1, 0, 2][i];
-    along(kit, pts.slice(0, pts.length - (LOW ? Math.min(cut, 1) : cut)).map((p, k) => add(p, [u * girth(k / pts.length), -0.06 + (i === 1 ? 0.012 : 0), 0])), 0.35, 0.12, { color: ['#9c6b3e', '#b57a42', '#8a5a34'][i], alt: ['#86603f', '#a9713f', '#9c6b3e'][i], ends: [0.1, 0.26] }, [0, 1, 0], girth);
-  });
-  const spine = pts.filter((p) => p[2] > -17.6 && p[2] < -9.6);
-  along(kit, spine.map((p) => add(p, [0, -0.26, 0])), 0.34, 0.32, { color: '#6b4c38', alt: '#5c4234', round: LOW ? 6 : 9, moss: 0.4, ends: [0, 0.4] }, [0, 1, 0], (t) => 1.1 - 0.62 * t);
-  for (let i = 1; i < BOOM_LINE.length - 1; i += LOW ? 4 : 2) {
-    const p = BOOM_LINE[i];
-    if (p[2] > -16.4 && p[2] < -14.4) continue;
-    const w = 0.62 * girth(i / BOOM_LINE.length);
-    spar(kit, add(p, [-w, 0.01, 0]), add(p, [w, 0.01 + kit.r(-0.01, 0.01), kit.r(-0.05, 0.05)]), 0.12, 0.05, { color: '#9c6b3e', alt: '#86603f', ends: [0.05, 0.05], steps: 1, up: [0, 1, 0] });
-  }
-  // Rails for the first few steps only. After that you are on your own.
-  for (const side of [-1, 1]) {
-    const posts = [[-18.1, 0.95], [-16.9, 0.88], [-13.6, 0.8], [-12.1, 0.7]].map(([z, h]) => { const p = BOOM_LINE.reduce((a, b) => (Math.abs(b[2] - z) < Math.abs(a[2] - z) ? b : a)); return { p: add(p, [side * 0.6, -0.2, 0]), h }; });
-    posts.forEach(({ p, h }, i) => {
-      spar(kit, p, add(p, [side * 0.05, h + 0.2, 0]), 0.11, 0.11, { color: pick(kit, BARK), round: LOW ? 5 : 6, moss: 0.2, ends: [0, 0.12] });
-      if (i % 2) kit.tube(sag(add(posts[i - 1].p, [side * 0.045, posts[i - 1].h, 0]), add(p, [side * 0.045, h, 0]), 0.12, LOW ? 4 : 8), 0.026, { color: ROPE, kind: 'cloth' }, LOW ? 3 : 5, false);
-    });
-  }
-  // A coil of spare rope, one end trailing over the side.
-  const c = add(BOOM_LINE[13], [-0.2, 0.05, 0]);
-  kit.tube(Array.from({ length: LOW ? 20 : 46 }, (_, i) => { const a = i * (LOW ? 0.95 : 0.42), r = 0.2 + 0.028 * Math.sin(i * 0.7); return add(c, [Math.cos(a) * r, 0.02 + (i / (LOW ? 20 : 46)) * 0.17, Math.sin(a) * r]); }), 0.03, { color: ROPE, kind: 'cloth', vary: 0.08 }, LOW ? 3 : 5);
-  kit.tube(curve([add(c, [-0.2, 0.05, 0.05]), add(c, [-0.36, 0.03, 0.2]), add(c, [-0.44, -0.35, 0.24]), add(c, [-0.42, -1.05, 0.22])], 3), 0.027, { color: ROPE, kind: 'cloth' }, LOW ? 3 : 5);
-  // What keeps the tail of the plank down: a log across it, and stones.
-  spar(kit, [0.72, 13.02, -18.27], [2.2, 13.0, -18.2], 0.24, 0.24, { color: '#7a5a43', alt: '#5c4234', round: LOW ? 5 : 8, moss: 0.4, ends: [0.14, 0.16] });
-  for (const x of [0.8, 1.42]) lash(kit, [x, 12.99, -18.25], [1, 0, 0], 0.155, 3, 0.024);
-  for (const [x, z, r] of [[1.86, -18.55, 0.3], [2.1, -17.95, 0.24], [1.68, -17.98, 0.17]]) kit.rock(x, 12.66 + r * 0.4, z, r, r * 0.8, r, { color: '#8d8c88', kind: 'stone', moss: 0.6 }, LOW ? 4 : 6);
-  lash(kit, [0, 13.36, BELL.z], [0, 0, 1], 0.24, 6, 0.028, true);
-}
-
-const PIN: V3 = [BELL.x, 13.2, BELL.z], TALL = 1.16, YOKE = BELL.lip + TALL;
+// The old boom is now the Big Flop board. Its bell keeps its old height and pond job.
+const PIN: V3 = [BELL.x, 17.85, BELL.z], TALL = 1.16, YOKE = BELL.lip + TALL;
 /** The bell, measured from the top of its yoke. Old brass gone green, bright where it has been bitten. */
 function bellShape(): BufferGeometry {
   const kit = new Kit(41), sides = LOW ? 16 : 28, R = BELL.radius;
@@ -1145,7 +1111,7 @@ export function* buildFlumeSteps(): Generator<void, Flume> {
   yield;
   skiJump(coil, lamps);
   yield;
-  boom(coil);
+  // The high springboard is built with the mushroom climb.
   yield;
   show(new Mesh(coil.build(), solid)).name = 'coil';
   yield;
@@ -1240,7 +1206,6 @@ export function* buildFlumeSteps(): Generator<void, Flume> {
     { kind: 'ribbon', points: BRIDGE, width: 0.85 },
     { kind: 'ribbon', points: CATWALK.filter((_, i) => i % 2 === 0 || i === west - 1), width: 1.15 },
     { kind: 'ribbon', points: Array.from({ length: Math.floor(END - TUNNEL) + 1 }, (_, i) => spot(Math.min(END, TUNNEL + i), 0, -0.2)), width: 1.4 },
-    { kind: 'ribbon', points: BOOM_LINE, width: BOOM.width },
   ];
 
   return {

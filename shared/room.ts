@@ -1,5 +1,6 @@
 // One copy of the town, and the memory every copy shares. No Node, no browser: the same Room runs on the server and
 // alone in a tab. Everything that lasts is a Fact; the world is what you get by reading the facts in order.
+import { FlopBook } from './flop.ts';
 import { ISLE_BYTES, readIsle } from './isle.ts';
 import type { Isle } from './isle.ts';
 import { RINGS, bite, plainLog, readLog } from './log.ts';
@@ -582,6 +583,8 @@ export class Room {
   /** Milliseconds at beat 0. */
   readonly zero: number;
   readonly sim = new PondSim();
+  readonly flops = new FlopBook();
+  private readonly pitches = new Map<string, number>();
   /** Everyone here, by client id. */
   readonly people = new Map<string, Here>();
   readonly ledger: Ledger;
@@ -647,6 +650,7 @@ export class Room {
       bands: w.bands.slice(-RULES.bandsSent).map((b) => this.dressBand(b, me.id)), things: standing.filter((t) => t.spot !== PLONK), hat: standing.find((t) => t.spot === PLONK) ?? null, waves: this.sim.waves.map((wave) => ({ ...wave })),
       wishes: w.wishes.slice(-60).map((q) => this.dressWish(q, me.id)), isles: this.islesFor(me.id), isle: ownIsles(w, me.id)[0]?.isle ?? null, own: ownIsles(w, me.id), removed: removedIsle(w, me.id, now), news: (w.news[me.id] ?? []).filter((n) => n.at > keeper.seen).map(wireNews), logs: w.rim.length + w.bands.reduce((n, b) => n + b.logs.length, 0),
     });
+    this.send(client, { t: 'flops', flop: null, best: this.flops.best });
     if (wanted && !wanted.ok) this.no(client, 'coat', wanted.why);
     for (const o of this.people.values()) if (o !== p && o.me.place && o.isle) this.send(client, { t: 'place', id: o.me.id, where: o.me.place, isle: o.isle });
     this.everyone({ t: 'join', person: { ...me } }, client);
@@ -659,6 +663,7 @@ export class Room {
     if (!p) return;
     this.saveLater(p);
     this.people.delete(client);
+    this.flops.forget(p.me.id); this.pitches.delete(p.me.id);
     this.unplan(p.me.id);
     if (this.ledger.present.get(p.me.id)?.client === client) this.ledger.present.delete(p.me.id);
     this.ledger.expect(p.keeper, p.allow, this.now() + 10 * 60_000);
@@ -822,6 +827,14 @@ export class Room {
     p.me.yaw = round(Math.atan2(Math.sin(yaw), Math.cos(yaw)), 100); p.me.mode = mode;
     p.moved = true;
     p.vy = round(vy, 100);
+    const pitch = within(m.pitch ?? 0, -1000, 1000);
+    if (pitch === null) { this.flops.forget(p.me.id); return null; }
+    this.pitches.set(p.me.id, pitch);
+    if (p.me.place) this.flops.forget(p.me.id);
+    else {
+      const flop = this.flops.observe(p.me.id, p.me.name, p.me.at, mode, pitch, now, !this.standingOn('B').some(id => id !== p.me.id), p.me.yaw);
+      if (flop) this.everyone({ t: 'ripple', ripple: this.sim.splash(p.me.id, flop.x, flop.z, this.beat(), Math.min(2.4, flop.height / 12 * (0.3 + flop.flat * 0.7))) });
+    }
     return null;
   }
 
@@ -862,6 +875,7 @@ export class Room {
   tick(): void {
     const now = this.now(), beat = beatAt(now, this.zero);
     try { this.ledger.tick(now); } catch (error) { if (now > this.nextGrumble) { this.nextGrumble = now + 10_000; console.error(error); } }
+    for (const flop of this.flops.step(now)) this.everyone({ t: 'flops', flop, best: this.flops.best });
     while (this.planned[0] && this.planned[0].beat <= beat) {
       const s = this.planned.shift()!;
       if (beat - s.beat > 1 || !this.nearPond(s.by)) continue;
@@ -869,7 +883,7 @@ export class Room {
       if (wave) this.everyone({ t: 'wave', wave });
     }
     for (const wave of this.sim.waves) if (beat >= wave.at + CROSS && !this.onStump.has(wave.id)) this.onStump.set(wave.id, this.standingOn(other(wave.from)));
-    for (const a of this.sim.step(beat)) {
+    for (const a of [...this.sim.rippleArrivals(beat), ...this.sim.step(beat)]) {
       const who = this.onStump.get(a.wave.id) ?? this.standingOn(a.stump);
       this.onStump.delete(a.wave.id);
       this.everyone({ t: 'arrive', a, who });
@@ -882,7 +896,7 @@ export class Room {
     const moved = [...this.people.values()].filter((p) => p.moved);
     if (!moved.length) return;
     this.lastMoves = now;
-    this.everyone({ t: 'moves', m: moved.map(({ me, vy }) => [me.id, ...me.at, me.yaw, MODES.indexOf(me.mode), vy]) });
+    this.everyone({ t: 'moves', m: moved.map(({ me, vy }) => [me.id, ...me.at, me.yaw, MODES.indexOf(me.mode), vy, this.pitches.get(me.id) ?? 0]) });
     for (const p of moved) p.moved = false;
   }
   private place(p: Here, m: Fields): string | null {

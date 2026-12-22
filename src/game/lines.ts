@@ -43,7 +43,7 @@ export const lines = {
   sights: [
     ['far stump', 'This way. Slap from the far stump and the wave runs backwards.'], ['wish-tree', 'This way. People hang wishes on this tree.'], ['nook', 'This way. One of the waterfalls is hiding a bench.'],
     ['workshop', 'This way. Old Plonk has some unfinished cousins in here.'], ['bite', 'Up we go. This is where they stopped chewing.'], ['dock', 'Up we go. The boats for the islands tie up here.'],
-    ['boom', 'Up we go. Walk to the end of the plank. Belly first is traditional.'], ['willow', 'This way. A quiet place to look at the water.'], ['steward', 'This way. Bramble will measure you. It does not hurt.'],
+    ['high board', 'Up we go. Walk to the end of the plank. Belly first is traditional.'], ['willow', 'This way. A quiet place to look at the water.'], ['steward', 'This way. Bramble will measure you. It does not hurt.'],
   ] as const,
   agent: { talk: (n: string) => `Talk to ${n}`, only: (n: string) => `Only ${n} sees what you write here.`, here: (n: string) => `${n} is now the light at your shoulder.`, home: 'Sent home. It can no longer see or do anything here.', of: (n: string, who: string) => `${n}, ${who}'s agent` },
 

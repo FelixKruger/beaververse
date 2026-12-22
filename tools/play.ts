@@ -1,3 +1,4 @@
+import { flopScene } from './flop-scene.ts';
 // Play the real thing: a real server and one or two real browsers, driven by a small script. Muted, headless, tidy.
 //   node tools/play.ts first        the opening, desktop, with pictures at every beat
 //   node tools/play.ts first --phone
@@ -11,7 +12,7 @@ import { join, resolve } from 'node:path';
 import { bundle } from './build.ts';
 
 const root = resolve(import.meta.dirname, '..'), [scene = 'first', ...flags] = process.argv.slice(2), phone = flags.includes('--phone');
-const out = join(root, 'artifacts/play', phone ? `${scene}-phone` : scene), data = mkdtempSync(join(tmpdir(), 'beaver-play-'));
+const out = join(root, 'artifacts/play', `${scene}${phone ? '-phone' : ''}${flags.includes('--low') ? '-low' : flags.includes('--high') ? '-high' : ''}`), data = mkdtempSync(join(tmpdir(), 'beaver-play-'));
 mkdirSync(out, { recursive: true });
 await bundle();
 const port = 4300 + (process.pid % 500);
@@ -19,10 +20,14 @@ const server = spawn(process.execPath, ['server/main.ts'], { cwd: root, env: { .
 server.stderr.on('data', (d) => process.stdout.write(`[server] ${d}`));
 for (let i = 0; i < 60; i++) { try { if ((await fetch(`http://127.0.0.1:${port}/health`)).ok) break; } catch { /* not up yet */ } await new Promise((ok) => setTimeout(ok, 100)); }
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=user-gesture-required'] });
+let twoWave = false, twoArrival = false;
 const problems: string[] = [], later: (() => void)[] = [];
 async function join_(name: string, query = ''): Promise<Page> {
   const ctx = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true } : { viewport: { width: 1280, height: 720 } });
   const p = await ctx.newPage();
+  if (scene === 'two') p.on('websocket', ws => ws.on('framereceived', event => {
+    try { const m=JSON.parse(String(event.payload)); if(m.t==='wave')twoWave=true; if(m.t==='arrive' && m.who?.length)twoArrival=true; if(m.t==='no' && m.what==='slap')problems.push(`server refused slap: ${m.why}`); } catch { /* not a JSON room frame */ }
+  }));
   p.on('pageerror', (e) => { problems.push(`${name}: ${e.message}`); console.log(`[${name} pageerror] ${(e.stack ?? e.message).slice(0, 900)}`); });
   p.on('console', (m) => { if (m.type() === 'error' && !(scene === 'log' && /CONNECTION_REFUSED/.test(m.text()))) { problems.push(`${name}: ${m.text()}`); console.log(`[${name}] ${m.text().slice(0, 900)}`); } });
   await p.goto(`http://127.0.0.1:${port}/?${query}`);
@@ -35,18 +40,20 @@ const state = (p: Page) => p.evaluate(() => { const g = (window as never as { be
 const built = (p: Page) => p.waitForFunction(() => (window as never as { beaver?: { town: { built: boolean } } }).beaver?.town.built, undefined, { timeout: 60000 });
 
 try {
-  const t0 = performance.now(), a = await join_('a', flags.includes('--low') ? 'q=low' : '');
+  const t0 = performance.now(), a = await join_('a', flags.includes('--low') ? 'q=low' : flags.includes('--high') ? 'q=high' : '');
   await a.waitForFunction(() => 'beaver' in window, undefined, { timeout: 30000 });
   console.log('first script running after', Math.round(performance.now() - t0), 'ms');
   await wait(500); await snap(a, 'gate');
   await built(a);
+  await a.waitForFunction('beaver.arrival.ready', undefined, {timeout:60000});
   console.log('town built after', Math.round(performance.now() - t0), 'ms');
   if (scene === 'first') {
     await a.keyboard.down('Space'); await wait(1100); await snap(a, 'strain'); await a.keyboard.up('Space');
     for (const [ms, name] of [[250, 'open'], [1300, 'tunnel'], [1100, 'burst'], [1500, 'coil-1'], [2500, 'coil-2'], [3500, 'coil-3'], [3300, 'lip'], [900, 'air'], [900, 'splash'], [1300, 'surface'], [1400, 'ring'], [1700, 'plonk'], [1500, 'back'], [2400, 'thrown'], [2600, 'after']] as const) { await wait(ms); await snap(a, name); console.log(JSON.stringify(await state(a))); }
   }
-  const quiet = async (p: Page) => { await p.keyboard.up('Space').catch(() => undefined); await p.evaluate(() => { const g = (window as never as { beaver: { slipIn(): void; phase: string } }).beaver; if (g.phase === 'gate') g.slipIn(); }); await wait(600); };
+  const quiet = async (p: Page) => { await p.waitForFunction('beaver.arrival.ready', undefined, {timeout:60000}); await p.keyboard.up('Space').catch(() => undefined); await p.evaluate(() => { const g = (window as never as { beaver: { slipIn(): void; phase: string } }).beaver; if (g.phase === 'gate') g.slipIn(); }); await wait(600); };
   const run = <T>(p: Page, js: string) => p.evaluate(js) as Promise<T>;
+  if (scene === 'flop') await flopScene(a, out, snap);
   if (scene === 'controls') {
     await quiet(a); await run(a, 'beaver.me.place(-2.6,0,12.4,Math.PI)'); await wait(800);
     const assert = (ok: unknown, message: string) => { if(!ok) throw new Error(message); };
@@ -188,11 +195,14 @@ try {
   if (scene === 'two') {
     const b = await join_('b');
     await built(b);
+    for (const p of [a,b]) { await quiet(p); await run(p,'beaver.me.place(-2.6,0,12.4,Math.PI)'); await wait(200); }
     for (const [p, stump] of [[a, 'A'], [b, 'B']] as const) await p.evaluate((s) => { const g = (window as never as { beaver: { slipIn(): void; me: { place(x: number, y: number, z: number, yaw: number): void } } }).beaver; g.slipIn(); g.me.place(0, 0.95, s === 'A' ? 7 : -7, s === 'A' ? Math.PI : 0); }, stump);
-    await wait(1500); await snap(a, 'facing');
+    await wait(3000); await snap(a, 'facing');
     await a.keyboard.down('KeyF'); await wait(900); await a.keyboard.up('KeyF');
     for (const ms of [1200, 1800, 1900, 500, 500]) { await wait(ms); await snap(a, 'a-sees'); console.log('a', JSON.stringify(await state(a)), 'b', JSON.stringify(await state(b))); }
     await snap(b, 'b-sees');
+    if ((await a.locator('body').innerText()).includes('too far from that stump')) throw new Error('server refused the two-person stump fixture');
+    if (!twoWave || !twoArrival) throw new Error('two-player slap must start a real wave and throw an occupied stump');
   }
   console.log(problems.length ? `PROBLEMS ${problems.length}\n${[...new Set(problems)].slice(0, 12).join('\n')}` : 'no page errors');
 } finally {

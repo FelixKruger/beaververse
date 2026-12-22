@@ -1,4 +1,5 @@
 // Everything that crosses the wire between a browser and a room. The same room runs on the server and, alone, in the browser.
+import type { Flop } from './flop.ts';
 import type { Isle, Placed } from './isle.ts';
 import type { LogShape } from './log.ts';
 import type { Arrival, Ripple, Stump, Wave } from './pond.ts';
@@ -30,7 +31,7 @@ export interface News { kind: 'answered' | 'raised' | 'changed' | 'hung' | 'thro
 
 export type ToRoom =
   | { t: 'hello'; v: number; key: string | null; name: string | null; coat: Coat; room: string | null }
-  | { t: 'move'; at: [number, number, number]; yaw: number; mode: Mode; vy: number }
+  | { t: 'move'; at: [number, number, number]; yaw: number; mode: Mode; vy: number; pitch?: number }
   | { t: 'slap'; stump: Stump | null; x: number; z: number; beat: number; hold: number; off: number }
   | { t: 'log'; slot: number; log: LogShape }
   | { t: 'thing'; spot: string; thing: Thing; from?: string }
@@ -59,7 +60,8 @@ export type ToYou =
   | { t: 'welcome'; you: Person; key: string; room: string; friends: boolean; zero: number; now: number; people: Person[]; rim: RimLog[]; bands: Band[]; things: TownThing[]; hat: TownThing | null; waves: Wave[]; wishes: Wish[]; isles: IsleCard[]; isle: Isle | null; own: OwnIsle[]; removed: RemovedIsle | null; news: News[]; logs: number }
   | { t: 'join'; person: Person }
   | { t: 'leave'; id: string }
-  | { t: 'moves'; m: [id: string, x: number, y: number, z: number, yaw: number, mode: number, vy: number][] }
+  | { t: 'moves'; m: [id: string, x: number, y: number, z: number, yaw: number, mode: number, vy: number, pitch?: number][] }
+  | { t: 'flops'; flop: Flop | null; best: Flop[] }
   | { t: 'wave'; wave: Wave }
   | { t: 'ripple'; ripple: Ripple }
   | { t: 'arrive'; a: Arrival; who: string[] }

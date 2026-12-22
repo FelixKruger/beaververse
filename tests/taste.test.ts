@@ -1,3 +1,4 @@
+import { BOOM } from '../shared/plan.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DAM, inTown, SPOTS } from '../shared/plan.ts';
@@ -107,7 +108,7 @@ test('at least 160 lines, each short, plain, lower case and different', () => {
 });
 
 test('every place it sends you is somewhere a beaver can stand', () => {
-  for (const [name, [x, y, z]] of Object.entries(WHERE)) assert.ok(inTown(x, z) || Math.hypot(x - DAM.x, z - DAM.z) < DAM.outer + 2, `${name} is out of town`), assert.ok(y > -1.5 && y < 16, `${name} is at ${y}`);
+  for (const [name, [x, y, z]] of Object.entries(WHERE)) assert.ok(inTown(x, z) || Math.hypot(x - DAM.x, z - DAM.z) < DAM.outer + 2, `${name} is out of town`), assert.ok(y > -1.5 && y <= BOOM.to[1] + 0.5, `${name} is at ${y}`);
   for (const spot of SPOTS) assert.equal(LINES.filter((l) => l.when.here === spot.id).length, 3, spot.id);
 });
 

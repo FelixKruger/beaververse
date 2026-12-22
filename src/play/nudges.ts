@@ -42,7 +42,7 @@ const ground = (x: number, z: number): P3 => [x, Math.max(CREEK_LEVEL, groundHei
 const rimAt = (slot: number): P3 => { const s = slotAt(slot); return [s.x, POND.rim, s.z]; };
 export const WHERE = {
   'near stump': [stumpAt('A')[0], 1, stumpAt('A')[1]], 'far stump': [stumpAt('B')[0], 1, stumpAt('B')[1]], 'pond middle': [0, POND.water, 0], rim: rimAt(9),
-  tree: ground(1.8, -15.1), bite: [5.4, TREE.biteLow, -20.6], boom: BOOM.to,
+  tree: ground(1.8, -15.1), bite: [5.4, TREE.biteLow, -20.6], boom: BOOM.to, 'high board': BOOM.to,
   workshop: ground(-14.4, 0), grindstone: ground(-18.4, 6.4), fire: ground(-10.4, 5.4), steward: ground(-12.9, 9), perch: ground(-6.2, 10.6), 'wish-tree': ground(11.2, -5.6),
   nook: damPoint(PLACES.nook.angle, 39.4, PLACES.nook.y), falls: damPoint(0.33, 36), wall: damPoint(-0.16, 38), dock: dockPoint(), crest: damPoint(0.12, 42.8, DAM.crest), gate: [GATE.x, DAM.crest, GATE.z - 1.6], stair: stairPoint(1), 'stair foot': ground(stairPoint(0.03)[0], stairPoint(0.03)[2]),
   overflow: ground(7.6, 1.4), footbridge: ground(PLACES.footbridge.x - 2.6, PLACES.footbridge.z), willow: ground(15.6, 22.8), lunch: ground(1.2, 19.3), oak: ground(-9.4, 33.8), 'west elder': ground(-24, 15.6), 'east elder': ground(25.5, 14), creek: ground(6.6, 20.6), meadow: ground(-4, 30), valley: ground(-2, 52),
@@ -78,6 +78,7 @@ const across: Row[1] = (s) => { const id = s.near.find((n) => n.kind === 'rim-lo
 
 const ROWS: Record<Leaning, Row[]> = {
   carving: [
+    ['bouncy mushrooms lead to the high board', go('high board')],
     ['chew this log into a note', chew, { here: 'log', only: freePaws }],
     ['chew the middle thin for a low note', chew, { only: freePaws }],
     ['chew the ends thin for a high note', chew, { only: freePaws }],

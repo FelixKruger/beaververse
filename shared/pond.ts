@@ -88,6 +88,7 @@ export class PondSim {
   ripples: Ripple[] = [];
   private readonly slaps: Slap[] = [];
   private nextId = 1;
+  private readonly rippleHits = new Set<string>();
   logs = 0;
   lastWet = -999;
 
@@ -110,6 +111,21 @@ export class PondSim {
     this.ripples.push(r);
     if (this.ripples.length > 12) this.ripples.shift();
     return r;
+  }
+
+  /** The very same expanding ring reaches each stump at distance / PACE. It never reflects as a focus wave. */
+  rippleArrivals(beat: number): Arrival[] {
+    const out: Arrival[] = [];
+    const live = new Set(this.ripples.flatMap(r => [`${r.id}A`, `${r.id}B`]));
+    for (const key of this.rippleHits) if (!live.has(key)) this.rippleHits.delete(key);
+    for (const r of this.ripples) for (const stump of ['A', 'B'] as const) {
+      if (r.q < 1) continue;
+      const [x, z] = stumpAt(stump), d = Math.hypot(x - r.x, z - r.z), at = r.at + d / PACE, key = `${r.id}${stump}`;
+      if (beat < at || beat - at > 0.8 || this.rippleHits.has(key)) continue;
+      this.rippleHits.add(key);
+      out.push({ stump, result: 'thrown', height: throwHeight(r.q / (1 + d * 0.2)), next: null, wave: { id: r.id, from: other(stump), at: at - CROSS, q: r.q, rally: 0, by: [r.by] } });
+    }
+    return out;
   }
 
   /** Resolve every wave that has landed. Call often; `grace` beats are kept open for late answers from far away. */

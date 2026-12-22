@@ -397,6 +397,7 @@ export class Agents implements Door {
       you, beat: { now: near(beat, 100), perMinute: BPM }, said, answers,
       person: { doing: p.me.mode, where: whereIs(p.me.at), at: p.me.at.map((v) => near(v)) },
       within10m: nearby(room, g.owner).filter((q) => (q.metres as number) <= 10).slice(0, 16),
+      lastFlop: room.flops.last.get(g.owner) ?? null,
       ring: ringFacts(room, g.owner),
       leaks: leaks.slice(0, 5), otherLeaks: leaks.slice(5).map((l) => l.spot),
       waves: room.sim.waves.map((w) => ({ from: w.from, left: w.at, lands: w.at + CROSS, strength: near(w.q, 100), returnsSoFar: w.rally })),

@@ -1,4 +1,6 @@
 // Puts Nearly together, piece by piece, so the first frame can be on screen before the last lamp is hung.
+import { buildFlopSteps } from '../town/flop.ts';
+import type { FlopClimb } from '../town/flop.ts';
 import { Group, Vector3 } from 'three';
 import type { Object3D } from 'three';
 import { sliced } from '../engine/slices.ts';
@@ -25,6 +27,8 @@ export class Town implements Ground {
   readonly group = new Group();
   readonly walk = new Walk(groundHeight);
   readonly gravity = 1;
+  readonly springs = true;
+  flop!: FlopClimb;
   readonly flume: ReturnType<typeof buildFlume>;
   plonk!: ReturnType<typeof makePlonk>;
   tree!: ReturnType<typeof buildTree>;
@@ -65,10 +69,11 @@ export class Town implements Ground {
       async () => { await cut('plonk'); this.plonk = makePlonk(); await this.stage.prepare(this.plonk.group); },
       async () => { await cut('elder-west', 'elder-east', 'heron'); this.village = await this.place(await sliced(buildVillageSteps())); },
       async () => { await cut('trunk'); this.tree = await this.place(await sliced(buildTreeSteps())); },
+      async () => { this.flop = await this.place(await sliced(buildFlopSteps())); },
       async () => { this.far = await this.place(makeFarIsles([])); },
     ];
     // Weights are measured desktop build costs (tools/loading.ts), rather than equal-sized pretend steps.
-    const weights = [375, 580, 460, 40, 580, 900, 1], total = weights.reduce((a,b)=>a+b,0);
+    const weights = [375, 580, 460, 40, 580, 900, 20, 1], total = weights.reduce((a,b)=>a+b,0);
     let complete = 0;
     for (const [i, make] of plan.entries()) {
       await breath();

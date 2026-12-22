@@ -1,4 +1,5 @@
 // The body: how a small, heavy, wet animal moves. No drawing and no network here.
+import { bounceSpeed, springAt } from '../../shared/flop.ts';
 import { Vector3 } from 'three';
 import type { Walk } from '../engine/walk.ts';
 import type { Mode } from '../../shared/protocol.ts';
@@ -14,6 +15,7 @@ export interface Ground {
   /** Can a beaver be here at all? */
   inside(x: number, z: number): boolean;
   gravity: number;
+  springs?: boolean;
 }
 
 export interface MeEvents {
@@ -24,6 +26,7 @@ export interface MeEvents {
   slap(hold: number): void;
   hop(): void;
   launch(): void;
+  bounce?(index: number): void;
 }
 
 const RUN = 5.6, SWIM = 3.0, CARRY = 2.5, FLOAT = 0.62;
@@ -35,6 +38,8 @@ export class Me {
   readonly at = new Vector3();
   readonly vel = new Vector3();
   yaw = 0;
+  pitch = 0;
+  diving = false;
   turn = 0;
   wet = 0;
   mode: Mode = 'stand';
@@ -46,6 +51,7 @@ export class Me {
   holding: number | null = null;
   ride = 0;
   lean = 0;
+  private springs = false;
   private speedAlong = 0;
   private slapping = 0;
   private flopping = 0;
@@ -73,9 +79,12 @@ export class Me {
   private tryJump(): void {
     if (!this.jumpBuffer || (!this.grounded && !this.swimming && this.edgeGrace <= 0)) return;
     this.jumping = true;
+    if (!this.diving) this.pitch = 0;
     this.sitting = false;
     this.holding = null;
-    this.vel.y = this.carrying ? 4 : this.swimming ? 7 : 6.5;
+    const spring = this.springs ? springAt(this.at.x, this.at.y, this.at.z) : null;
+    this.vel.y = spring ? bounceSpeed(this.at.y, true) : this.carrying ? 4 : this.swimming ? 7 : 6.5;
+    if (spring) this.on.bounce?.(spring.index);
     this.leave();
     this.edgeGrace = this.jumpBuffer = 0;
     this.on.hop();
@@ -99,7 +108,7 @@ export class Me {
 
   press(): void {
     if (this.state !== 'free' || this.holding !== null || this.carrying) return;
-    if (this.inAir) { this.flail = false; this.flopping = 0.6; return; }
+    if (this.inAir) { this.flail = false; this.flopping = this.diving ? 12 : 0.6; if (this.diving) this.pitch = Math.round(this.pitch / (Math.PI * 2)) * Math.PI * 2; return; }
     this.sitting = false;
     this.holding = 0;
   }
@@ -136,6 +145,7 @@ export class Me {
   startRide(): void { this.state = 'ride'; this.ride = 0; this.speedAlong = 2; }
   /** Put the beaver somewhere, standing. */
   place(x: number, y: number, z: number, yaw: number): void {
+    this.pitch = 0; this.diving = false; this.springs = false; this.flopping = 0;
     this.jumpBuffer = this.edgeGrace = 0; this.jumpHeld = this.jumping = false;
     this.at.set(x, y, z); this.vel.set(0, 0, 0); this.yaw = yaw; this.state = 'free'; this.grounded = true; this.swimming = false; this.flail = false; this.seek = null; this.speedAlong = 0;
   }
@@ -148,6 +158,9 @@ export class Me {
     if (this.state === 'ride') { this.stepRide(dt, axis); return; }
     if (this.state !== 'free') { this.speedAlong = 0; this.turn = 0; return; }
 
+    this.springs = ground.springs ?? false;
+    if (ground.springs && this.inAir && this.at.y > 15.5 && this.at.z > -13 && this.at.z < 2) this.diving = true;
+    if (this.diving && this.inAir) { this.yaw += axis.x * dt * 3; if (this.flopping <= 0) this.pitch += axis.y * dt * 5; }
     this.edgeGrace = this.grounded ? 0.1 : Math.max(0, this.edgeGrace - dt);
     this.tryJump();
     this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
@@ -162,7 +175,7 @@ export class Me {
     if (rooted && !this.swimming) push = 0;
     const top = this.swimming ? SWIM : this.carrying ? CARRY : RUN;
     const target = push * top, was = this.yaw;
-    if (push > 0.05) this.yaw = turnTo(this.yaw, heading, 1 - Math.exp(-(this.inAir ? 4 : 12) * dt));
+    if (push > 0.05 && !this.diving) this.yaw = turnTo(this.yaw, heading, 1 - Math.exp(-(this.inAir ? 4 : 12) * dt));
     // Standing on a stump, a beaver faces whoever it is playing with.
     const on = push < 0.05 && !this.swimming ? this.stump : null;
     if (on) this.yaw = turnTo(this.yaw, on === 'A' ? Math.PI : 0, 1 - Math.exp(-5 * dt));
@@ -202,12 +215,19 @@ export class Me {
       this.at.y += this.vel.y * dt;
       this.top = Math.max(this.top, this.at.y);
       if ((!this.jumping || this.vel.y <= 0) && surface !== null && this.at.y < surface - 0.25 && floor.y < surface - 0.3) this.enterWater(this.top - surface);
+      else if (this.diving && this.vel.y < 0 && surface !== null && this.at.y <= floor.y && floor.y > surface - 0.3 && floor.y < surface + 0.6) {
+        // A high dive knocks past the low floating stumps rather than ending in a dry stand.
+        this.at.y = surface - 0.26; this.enterWater(this.top - surface);
+      }
       else if (this.vel.y <= 0 && this.at.y <= floor.y) {
         const hit = -this.vel.y;
         this.at.y = floor.y; this.vel.y = 0; this.grounded = true; this.jumping = false;
         if (hit > 9 || this.flail) { this.flopping = 0.5; if (hit > 11) this.dizzy = 1; }
         this.flail = false;
         this.on.land(this.at, hit, floor.on);
+        const spring = ground.springs ? springAt(this.at.x, this.at.y, this.at.z) : null;
+        if (spring && !spring.rest) { this.dizzy = this.flopping = 0; this.vel.y = bounceSpeed(this.at.y, this.jumpBuffer > 0); this.jumping = false; this.leave(); this.on.bounce?.(spring.index); }
+        if ((!spring || spring.rest) && this.diving) { this.diving = false; this.pitch = 0; }
       }
     }
     this.tryJump();
@@ -216,8 +236,11 @@ export class Me {
   }
 
   private enterWater(fall: number): void {
+    const flatEntry = this.diving && this.flopping > 0;
     this.swimming = true; this.grounded = false; this.wet = 1; this.flail = false; this.flopping = fall > 1.2 ? 0.35 : 0;
     this.on.splash(this.at, Math.max(0, fall));
+    if (flatEntry) this.pitch = Math.round(this.pitch / (Math.PI * 2)) * Math.PI * 2 + Math.PI / 2;
+    this.diving = false;
     this.vel.y *= 0.42;
   }
 
