@@ -54,13 +54,13 @@ try {
   assert.equal((await fetch(url+'/a',{headers:{Origin:'https://page.example'}})).status,200);
   assert.equal((await fetch(url+'/a/offer',{method:'POST',headers,body:'x'.repeat(430000)})).status,413);
   assert.equal((await fetch(url+'/owner')).status,401);
-  assert.equal((await fetch(url+'/owner',{headers:{Authorization:'Bearer fixture-owner-only'}})).status,200);
+  assert.equal((await fetch(url+'/owner',{headers:{Authorization:'Bearer fixture-owner-key-for-tests-only'}})).status,200);
   const mcp=await fetch(url+'/mcp',{method:'POST',body:JSON.stringify({jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-06-18'}})}); assert.equal(mcp.status,200);assert.ok(mcp.headers.get('mcp-session-id'));results.push('MCP initializes; wrong origins, body limits and owner authentication enforced.');
   // Browser proof on desktop and phone. No existing desktop surfaces are captured.
   browser=await chromium.launch({channel:'chrome',headless:true,args:['--mute-audio','--autoplay-policy=user-gesture-required']});
   const errors:string[]=[];const pages=[];
   for(const [i,viewport] of [{width:1280,height:720},{width:390,height:844}].entries()){
-    const context=await browser.newContext({viewport,...(i?{isMobile:true,hasTouch:true}:{})});const page=await context.newPage();pages.push(page);page.on('pageerror',e=>errors.push(e.message));await page.goto(url);await page.waitForFunction(()=> (window as any).beaver?.link.state==='live',{},{timeout:60000});await page.waitForFunction(()=> (window as any).beaver?.town.built,{},{timeout:60000});await page.getByText('Slip in quietly',{exact:true}).click();await sleep(1200);await page.screenshot({path:join(out,i?'phone.png':'desktop.png')});
+    const context=await browser.newContext({viewport,...(i?{isMobile:true,hasTouch:true}:{})});const page=await context.newPage();pages.push(page);page.on('pageerror',e=>errors.push(e.message));await page.goto(url);await page.waitForFunction(()=> (window as any).beaver?.link.state==='live',{},{timeout:60000});await page.waitForFunction(()=> (window as any).beaver?.town.built,{},{timeout:60000});await page.getByText('Skip the ride',{exact:true}).click();await page.waitForFunction(()=>(window as any).beaver?.phase==='town',{},{timeout:60000});await sleep(1200);await page.screenshot({path:join(out,i?'phone.png':'desktop.png')});
   }
   assert.equal(await pages[0].evaluate(()=> (window as any).beaver.room),await pages[1].evaluate(()=> (window as any).beaver.room));
   await pages[0].evaluate(()=> (window as any).beaver.link.send({t:'log',slot:4,log:{v:1,wood:0,cut:Array(32).fill(100)}})); await sleep(250);
@@ -80,4 +80,4 @@ try {
   const denied=new WebSocket(url.replace('http','ws')+'/live');denied.on('error',()=>{});const [,response]=await once(denied,'unexpected-response');assert.equal(response.statusCode,429);denied.terminate();
   results.push('Per-address socket limit enforced.');
   writeFileSync(join(out,'results.txt'),results.join('\n')+'\n'); console.log(results.join('\n'));
-} finally { for(const c of clients)c.terminate();await browser?.close();await mf.dispose();rmSync(persist,{recursive:true,force:true,maxRetries:5,retryDelay:100}); }
+} finally { for(const c of clients)c.terminate();await browser?.close();await mf.dispose();try{rmSync(persist,{recursive:true,force:true,maxRetries:10,retryDelay:200});}catch{/* Windows may still hold the file. It is in the temp folder. */} }
