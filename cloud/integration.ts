@@ -25,7 +25,7 @@ const start = async () => {
 await build({entryPoints:['cloud/probe.ts'],outfile:'cloud/artifacts/probe.js',bundle:true,format:'esm',platform:'neutral',external:['cloudflare:*','node:*']});
 let mf=await start(), browser;
 const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
-{ const r = await fetch(url), html = await r.text(); assert.ok(html.includes(`property="og:image" content="${url}/town.jpg"`)); assert.equal((await fetch(url + '/town.jpg')).headers.get('Content-Type'), 'image/jpeg'); assert.ok(r.headers.get('Content-Security-Policy')); console.log('A pasted link shows the town\'s picture from its own address.'); }
+{ const r = await fetch(url), html = await r.text(); assert.ok(html.includes(`property="og:image" content="${url}/card.jpg"`)); assert.equal((await fetch(url + '/card.jpg')).headers.get('Content-Type'), 'image/jpeg'); assert.ok(r.headers.get('Content-Security-Policy')); console.log('A pasted link shows the town\'s picture from its own address.'); }
 const clients:WebSocket[]=[];
 async function come(more={}) {
   const ws=new WebSocket(url.replace('http','ws')+'/live'), heard:any[]=[]; clients.push(ws); ws.on('message',d=>heard.push(JSON.parse(String(d)))); await once(ws,'open');

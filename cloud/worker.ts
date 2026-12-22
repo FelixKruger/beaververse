@@ -18,7 +18,7 @@ export default {
     if (response.status === 101) return response;
     // A link pasted into a chat shows a picture only from a full address, and only this town knows its own.
     const page = !dynamic && request.method === 'GET' && response.ok && response.headers.get('Content-Type')?.startsWith('text/html');
-    const out = new Response(page ? (await response.text()).replace(/(property="og:image" content=")[^"]+/, (_all, before: string) => `${before}${new URL('/town.jpg', request.url).href}`) : response.body, response);
+    const out = new Response(page ? (await response.text()).replace(/(property="og:image" content=")[^"]+/, (_all, before: string) => `${before}${new URL('/card.jpg', request.url).href}`) : response.body, response);
     if (page) { out.headers.delete('Content-Length'); out.headers.delete('ETag'); }
     for (const [k,v] of Object.entries(SECURITY)) if (!out.headers.has(k)) out.headers.set(k,v); return out;
   }

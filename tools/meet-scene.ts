@@ -58,7 +58,7 @@ export async function meetScene(page: Page, url: string, phone: boolean, quiet: 
     await press('Pockets');
     await press('Build something');
     await page.getByRole('heading', { name: 'What I made' }).waitFor();
-    assert.equal((await page.request.get(url + '/town.jpg')).status(), 200);
+    assert.equal((await page.request.get(url + '/card.jpg')).status(), 200);
     assert.match(await page.content(), /property="og:image" content="https?:\/\//);
     await page.waitForTimeout(450);
     await snap(page, 'build-board');
