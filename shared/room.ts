@@ -1,7 +1,9 @@
 // One copy of the town, and the memory every copy shares. No Node, no browser: the same Room runs on the server and
 // alone in a tab. Everything that lasts is a Fact; the world is what you get by reading the facts in order.
 import { FlopBook } from './flop.ts';
+import type { Flop } from './flop.ts';
 import { ISLE_BYTES, readIsle } from './isle.ts';
+import { forgotten } from './forget.ts';
 import type { Isle } from './isle.ts';
 import { patchEarth, readEarthPatch } from './earth.ts';
 import type { EarthPatch } from './earth.ts';
@@ -80,7 +82,7 @@ export type Fact =
   | { k: 'wish'; at: number; wish: KeptWish }
   | { k: 'wish-is'; at: number; id: string; state: Wish['state']; note?: string; by?: string }
   | { k: 'isle'; at: number; by: string; id: string; isle: Isle }
-  | { k: 'isle-put'; at: number; by: string; id: string; isle: Isle; repo?: string }
+  | { k: 'isle-put'; at: number; by: string; id: string; isle: Isle; repo?: string; fresh?: true }
   | { k: 'isle-earth'; at: number; by: string; id: string; patch: EarthPatch }
   | { k: 'isle-delete'; at: number; by: string; id: string }
   | { k: 'isle-restore'; at: number; by: string; id: string }
@@ -88,6 +90,9 @@ export type Fact =
   | { k: 'thrown'; at: number; hat: string; n: number };
 
 export interface Store {
+  privateGet?(key: string): string | null;
+  privateSet?(key: string, value: string | null): void;
+  erase?(world: World, owner: string): void;
   /** The last snapshot, and every fact kept since. */
   load(): { base: World | null; facts: Fact[] };
   /** Returns only once the fact is safely kept, and throws if it could not be. */
@@ -104,6 +109,10 @@ const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
 /** Forgets everything when it goes. */
 export class MemoryStore implements Store {
+  private readonly privateRows = new Map<string, string>();
+  privateGet(key: string): string | null { return this.privateRows.get(key) ?? null; }
+  privateSet(key: string, value: string | null): void { if (value === null) this.privateRows.delete(key); else this.privateRows.set(key, value); }
+  erase(world: World, owner: string): void { this.snapshot(world); this.privateRows.delete(`notes:${owner}`); }
   readonly seed: unknown;
   private base: World | null = null;
   private facts: Fact[] = [];
@@ -391,6 +400,9 @@ const thrownText = (n: number) => (n === 1 ? 'Old Plonk was thrown at the bell o
 
 /** Everything the town remembers. Every Room on the same Store shares one. */
 export class Ledger {
+  readonly recorded = new Set<(fact: Fact) => void>();
+  /** Moments that change nothing in town but belong in somebody's diary. */
+  readonly moments = new Set<(owner: string, flop: Flop) => void>();
   readonly world: World = emptyWorld();
   readonly rooms = new Set<Room>();
   /** Who is in which room now. A person can only be in one place. */
@@ -420,6 +432,7 @@ export class Ledger {
   record(fact: Fact): void {
     this.store.append(fact);
     this.take(fact);
+    for (const listen of this.recorded) listen(fact);
     // Islands are heavy, and a browser tab only has about 5 MB to keep a town in.
     this.weight += fact.k === 'isle' || fact.k === 'isle-put' ? JSON.stringify(fact).length : 500;
     if (++this.since >= 400 || this.weight > 1_500_000) this.save();
@@ -437,6 +450,24 @@ export class Ledger {
     const hash = sha256(key), recent = this.expected.get(hash), keeper = this.byHash.get(hash) ?? recent?.keeper;
     return keeper ? { keeper, allow: recent?.allow ?? new Map() } : null;
   }
+  remember(key: string): Keeper | null {
+    const found = this.find(key)?.keeper;
+    if (found && !this.world.people[found.id]) this.record({ k: 'person', at: Date.now(), keeper: found });
+    return found ?? null;
+  }
+  forget(owner: string, take: boolean, key: string): void {
+    if (!this.store.erase) throw new Error('This store cannot erase a person.');
+    this.catchUp();
+    const here = this.present.get(owner); if (here) here.room.leave(here.client);
+    this.store.privateSet?.(`forgot:${sha256('erased:'+key)}`,'1');
+    const next = forgotten(this.world, owner, take);
+    this.store.erase(next, owner);
+    Object.assign(this.world, next);
+    for (const [hash, p] of this.byHash) if (p.id === owner) this.byHash.delete(hash);
+    for (const [hash, p] of this.expected) if (p.keeper.id === owner) this.expected.delete(hash);
+    this.since = 0; this.weight = 0;
+  }
+  erased(key: string): boolean { return this.store.privateGet?.(`forgot:${sha256('erased:'+key)}`) === '1'; }
   expect(keeper: Keeper, allow: Map<string, Allowance>, until: number): void {
     this.expected.delete(keeper.hash); this.expected.set(keeper.hash, { keeper, allow, until });
     if (this.expected.size > 5000) this.expected.delete(this.expected.keys().next().value!);
@@ -534,13 +565,14 @@ type Kind = ToRoom['t'];
 /** How often each kind of message may come from one person: this many at once, then this many a second. */
 const PACE_OF: Record<Kind, [most: number, perSecond: number]> = {
   hello: [4, 0.2], move: [50, 30], slap: [4, 1.6], log: [6, 0.5], thing: [4, 0.1], 'plonk-hat': [3, 0.07], undo: [6, 0.5], wish: [3, 0.02], phrase: [4, 0.5], say: [6, 0.8], paw: [4, 0.5], coat: [5, 0.3], report: [4, 0.01],
+  'agent-remember': [2, 0.02],
   'agent-invite': [4, 0.1], 'agent-mine': [4, 0.5], 'agent-home': [6, 1], 'agent-tell': [6, 0.5], 'agent-allow': [6, 0.5], 'offer-answer': [10, 1], 'isle-save': [6, 0.012], 'isle-earth': [24, 12], 'isle-act': [12, 0.05], 'isle-link': [3, 0.02], place: [8, 0.5], ping: [6, 1],
 };
 /** Metres a second. The flume is fast; nobody walks this fast. */
 const TOP_SPEED: Partial<Record<Mode, number>> = { ride: 32, air: 24, flail: 24, flop: 16 };
 const MOVES_EVERY_MS = 80;
 
-export type OwnerTalk = Extract<ToRoom, { t: 'agent-invite' | 'agent-mine' | 'agent-home' | 'agent-tell' | 'agent-allow' | 'offer-answer' }>;
+export type OwnerTalk = Extract<ToRoom, { t: 'agent-invite' | 'agent-mine' | 'agent-home' | 'agent-remember' | 'agent-tell' | 'agent-allow' | 'offer-answer' }>;
 /** Where a person's own agent comes in. Only the live town has one. */
 export interface Door {
   heard(room: Room, person: string, message: OwnerTalk): string | null;
@@ -630,7 +662,7 @@ export class Room {
     let key = h.key as string, keeper = known?.keeper;
     if (!keeper) {
       // A visitor who has kept nothing still returns as the same beaver after a server restart, without writing a visitor record.
-      key = typeof h.key === 'string' && /^[A-Za-z0-9_-]{22}$/.test(h.key) ? h.key : newKey();
+      key = typeof h.key === 'string' && /^[A-Za-z0-9_-]{22}$/.test(h.key) && !this.ledger.erased(h.key) ? h.key : newKey();
       const hash = sha256(key), wished = 'b' + BigInt('0x' + hash.slice(0, 13)).toString(36).padStart(10, '0').slice(-10);
       // The tag is public and short, so a patient stranger could craft a key that lands on somebody else's. Then they get another.
       const id = this.ledger.knows(wished, hash) ? newId('b') : wished;
@@ -792,7 +824,7 @@ export class Room {
 
   private agentTalk(p: Here, t: OwnerTalk['t'], m: Fields): string | null {
     let talk: OwnerTalk;
-    if (t === 'agent-invite' || t === 'agent-home') talk = { t };
+    if (t === 'agent-invite' || t === 'agent-home' || t === 'agent-remember') talk = { t };
     else if (t === 'agent-tell') {
       const text = readLine(m.text, 500), { pointing } = m;
       if (!text) return 'Say it in 1 to 500 letters.';
@@ -888,7 +920,10 @@ export class Room {
   tick(): void {
     const now = this.now(), beat = beatAt(now, this.zero);
     try { this.ledger.tick(now); } catch (error) { if (now > this.nextGrumble) { this.nextGrumble = now + 10_000; console.error(error); } }
-    for (const flop of this.flops.step(now)) this.everyone({ t: 'flops', flop, best: this.flops.best });
+    for (const flop of this.flops.step(now)) {
+      this.everyone({ t: 'flops', flop, best: this.flops.best });
+      if (this.flops.best.includes(flop)) for (const tell of this.ledger.moments) tell(flop.by, flop);
+    }
     while (this.planned[0] && this.planned[0].beat <= beat) {
       const s = this.planned.shift()!;
       if (beat - s.beat > 1 || !this.nearPond(s.by)) continue;
@@ -1030,7 +1065,7 @@ export class Room {
       if (!fitsIslands(w, p.me.id, isle)) return 'Your islands together are too heavy. Save one as a file or make it smaller.';
       const id = typeof m.id === 'string' && /^i[a-z0-9]{10}$/.test(m.id) ? m.id : newId('i');
       if ([...Object.values(w.isles), ...Object.values(w.removed)].some((i) => i.id === id)) return 'That island already exists.';
-      this.remember(p, now); p.wrote.set(id, now); this.ledger.record({ k: 'isle-put', at: now, by: p.me.id, id, isle });
+      this.remember(p, now); p.wrote.set(id, now); this.ledger.record({ k: 'isle-put', at: now, by: p.me.id, id, isle, fresh: true });
       return this.kept(p, id, 'isle-act');
     }
     if (m.action === 'restore') {

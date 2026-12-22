@@ -1,16 +1,18 @@
-import { build } from '../node_modules/esbuild/lib/main.js';
 // Run after a Wrangler dry-run bundle. Isolated workerd, temporary SQLite, headless muted Chrome.
+import { build } from '../node_modules/esbuild/lib/main.js';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { chromium } from '../node_modules/playwright-core/index.mjs';
 import { WebSocket } from '../node_modules/ws/wrapper.mjs';
 import { once } from 'node:events';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { PROTOCOL } from '../shared/protocol.ts';
 import { plainLog } from '../shared/log.ts';
 import { stumpAt } from '../shared/pond.ts';
+import { privateScene } from '../tools/private-scene.ts';
+import { authorizationAttacks, publicMetadataProbe } from '../tools/authorization-attacks.ts';
 const persist = mkdtempSync(join(tmpdir(),'nearly-cloud-')), port=8793, url=`http://127.0.0.1:${port}`;
 const out = resolve('artifacts/cloud'); mkdirSync(out,{recursive:true});
 const start = async () => {
@@ -48,20 +50,28 @@ try {
   const wait=fetch(url+'/a/look?wait=1',{headers}).then(r=>r.json());await sleep(100);a.say({t:'agent-mine',yes:true});assert.equal((await wait as any).you.state,'here');
   const offered=await fetch(url+'/a/offer',{method:'POST',headers,body:JSON.stringify({what:'log',slot:2,log:plainLog(1),why:'A second voice.'})});assert.equal(offered.status,200);const offer=await a.hear('offer');a.say({t:'offer-answer',id:offer.offer.id,yes:true});await a.hear('kept');
   await fetch(url+'/a/look',{headers}).then(r=>r.text());
-  const began=Date.now(); const quiet=await fetch(url+'/a/look?wait=1',{headers}).then(r=>r.json()) as any; assert.equal(quiet.you.state,'here'); assert.ok(Date.now()-began>=49_000);
-  results.push('Agent joins, waits for approval, offers a log; owner accepts. A quiet wait streams for 50 seconds.');
+  if(!process.argv.includes('--private-only')){const began=Date.now(); const quiet=await fetch(url+'/a/look?wait=1',{headers}).then(r=>r.json()) as any; assert.equal(quiet.you.state,'here'); assert.ok(Date.now()-began>=49_000);}
+  results.push('Agent joins, waits for approval, offers a log; owner accepts.'+(process.argv.includes('--private-only')?' Legacy 50-second wait skipped in this private-only pass.':' A quiet wait streams for 50 seconds.'));
   assert.equal((await fetch(url+'/a',{headers:{Origin:'https://evil.example'}})).status,403);
   assert.equal((await fetch(url+'/a',{headers:{Origin:'https://page.example'}})).status,200);
   assert.equal((await fetch(url+'/a/offer',{method:'POST',headers,body:'x'.repeat(430000)})).status,413);
   assert.equal((await fetch(url+'/owner')).status,401);
   assert.equal((await fetch(url+'/owner',{headers:{Authorization:'Bearer fixture-owner-key-for-tests-only'}})).status,200);
-  const mcp=await fetch(url+'/mcp',{method:'POST',body:JSON.stringify({jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-06-18'}})}); assert.equal(mcp.status,200);assert.ok(mcp.headers.get('mcp-session-id'));results.push('MCP initializes; wrong origins, body limits and owner authentication enforced.');
+  const mcp=await fetch(url+'/mcp/invite',{method:'POST',body:JSON.stringify({jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-06-18'}})}); assert.equal(mcp.status,200);assert.ok(mcp.headers.get('mcp-session-id'));results.push('MCP initializes; wrong origins, body limits and owner authentication enforced.');
   // Browser proof on desktop and phone. No existing desktop surfaces are captured.
-  browser=await chromium.launch({channel:'chrome',headless:true,args:['--mute-audio','--autoplay-policy=user-gesture-required']});
-  const errors:string[]=[];const pages=[];
+  browser=await chromium.launch({channel:'chrome',headless:true,args:['--mute-audio','--use-angle=d3d11','--enable-gpu','--ignore-gpu-blocklist','--autoplay-policy=user-gesture-required']});
+  const errors:string[]=[];const pages=[];const oauthCredentials=[];
   for(const [i,viewport] of [{width:1280,height:720},{width:390,height:844}].entries()){
     const context=await browser.newContext({viewport,...(i?{isMobile:true,hasTouch:true}:{})});const page=await context.newPage();pages.push(page);page.on('pageerror',e=>errors.push(e.message));await page.goto(url);await page.waitForFunction(()=> (window as any).beaver?.link.state==='live',{},{timeout:60000});await page.waitForFunction(()=> (window as any).beaver?.town.built,{},{timeout:60000});await page.getByText('Skip the ride',{exact:true}).click();await page.waitForFunction(()=>(window as any).beaver?.phase==='town',{},{timeout:60000});await sleep(1200);await page.screenshot({path:join(out,i?'phone.png':'desktop.png')});
   }
+  for(const [i,page] of pages.entries()){
+    oauthCredentials.push((await privateScene(page,url,'agent-light',async(p,name)=>{await p.screenshot({path:join(out,`${i?'phone':'desktop'}-${name}.png`)});}))!);
+  }
+  const noteKey=await pages[0].evaluate(()=>(window as any).beaver.save.key);
+  const privateHeaders={Origin:url,Authorization:'Bearer '+noteKey,'Content-Type':'application/json'};
+  assert.equal((await fetch(url+'/me/notebook',{method:'POST',headers:privateHeaders,body:JSON.stringify({action:'put',id:'restart-note',title:'Cloud memory',text:'A real private memory.',base:0})})).status,200);
+  assert.ok(!(await fetch(url+'/town.json').then(r=>r.text())).includes('A real private memory.'));
+  results.push('OAuth approval by a real browser on desktop and phone; MCP look, notebook off, permission on, attributed writing and one-tap undo.');
   assert.equal(await pages[0].evaluate(()=> (window as any).beaver.room),await pages[1].evaluate(()=> (window as any).beaver.room));
   await pages[0].evaluate(()=> (window as any).beaver.link.send({t:'log',slot:4,log:{v:1,wood:0,cut:Array(32).fill(100)}})); await sleep(250);
   const secondId=await pages[1].evaluate(()=> (window as any).beaver.myId);await pages[0].waitForFunction(id=>(window as any).beaver.others.all.has(id),secondId);
@@ -70,6 +80,17 @@ try {
   await mf.dispose();mf=await start();
   const again=await come({key:a.welcome.key});assert.equal(again.welcome.you.id,a.welcome.you.id);assert.ok(again.welcome.rim.some((l:any)=>l.id===kept.id));
   assert.equal((await fetch(url+'/a/look',{headers})).status,401);
+  const durable=oauthCredentials[0];assert.equal((await fetch(url+'/a/look',{headers:{Authorization:'Bearer '+durable.access}})).status,200);
+  assert.ok((await fetch(url+'/me/notebook',{headers:privateHeaders}).then(r=>r.text())).includes('A real private memory.'));
+  const rotate=()=>fetch(url+'/oauth/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'refresh_token',client_id:durable.client,refresh_token:durable.refresh,resource:url+'/mcp'})});
+  const rotated=await rotate().then(r=>r.json()) as any;assert.ok(rotated.access_token);assert.equal((await rotate()).status,400);assert.equal((await fetch(url+'/a/look',{headers:{Authorization:'Bearer '+rotated.access_token}})).status,401);
+  const second=oauthCredentials[1],secondKey=await pages[1].evaluate(()=>(window as any).beaver.save.key),mineHeaders={Origin:url,Authorization:'Bearer '+secondKey,'Content-Type':'application/json'};
+  const grants=await fetch(url+'/me/agents',{headers:mineHeaders}).then(r=>r.json()) as any[];assert.ok(grants.length);await fetch(url+'/me/agents',{method:'POST',headers:mineHeaders,body:JSON.stringify({id:grants[0].id})});assert.equal((await fetch(url+'/a/look',{headers:{Authorization:'Bearer '+second.access}})).status,401);
+  results.push('OAuth grant and notebook survive abrupt workerd restart; refresh rotates; refresh replay revokes fresh access; owner removal is immediate.');
+  const attacks=await authorizationAttacks(url,noteKey);results.push(...attacks.map(n=>'Attack refused: '+n));
+  const metadataDiagnostic=await fetch(url+'/__metadata').then(r=>r.json()) as {status?:number;error?:string};
+  if(metadataDiagnostic.status===403)results.push('NOT PROVEN: native workerd public CIMD fetch receives HTTP 403 from the metadata host on this machine. Node accepts both live public documents. DCR works in workerd.');
+  else {assert.equal(metadataDiagnostic.status,200,'Public CIMD transport failed');await publicMetadataProbe(url);results.push('Public Codex and ChatGPT CIMD documents fetched and accepted with their exact published redirects; no product login.');}
   assert.deepEqual(await fetch(url+'/__probe').then(r=>r.json()),big);results.push('A 6.4 MB town snapshot loads intact from real Durable Object SQL after abrupt kill.');
   await pages[0].waitForFunction((id)=> (window as any).beaver?.link.state==='live' && (window as any).beaver.myId===id,browserId,{timeout:20000});
   const stolen:any[]=[];const context=pages[0].context();await context.routeWebSocket('ws://evil.test/live',ws=>ws.onMessage(m=>stolen.push(JSON.parse(String(m)))));
@@ -79,5 +100,12 @@ try {
   for(let i=0;i<21;i++) await come();
   const denied=new WebSocket(url.replace('http','ws')+'/live');denied.on('error',()=>{});const [,response]=await once(denied,'unexpected-response');assert.equal(response.statusCode,429);denied.terminate();
   results.push('Per-address socket limit enforced.');
+  const forgottenName=await pages[0].evaluate(()=>(window as any).beaver.name);
+  assert.equal((await fetch(url+'/me/forget',{method:'POST',headers:privateHeaders,body:JSON.stringify({confirm:'forget',take:false})})).status,200);
+  await browser.close();browser=undefined;await mf.dispose();
+  const databases=readdirSync(persist,{recursive:true}).filter((name):name is string=>typeof name==='string'&&name.endsWith('.sqlite'));
+  assert.ok(databases.length);
+  for(const file of databases){const raw=readFileSync(join(persist,file));for(const text of ['A real private memory.','Cloud memory',forgottenName,noteKey])assert.ok(!raw.includes(Buffer.from(text)),'Erasure left private text in the raw workerd database.');}
+  results.push('Forget me removes the beaver and private notebook; raw workerd SQLite files contain none of the erased private test text, name or key.');
   writeFileSync(join(out,'results.txt'),results.join('\n')+'\n'); console.log(results.join('\n'));
 } finally { for(const c of clients)c.terminate();await browser?.close();await mf.dispose();try{rmSync(persist,{recursive:true,force:true,maxRetries:10,retryDelay:200});}catch{/* Windows may still hold the file. It is in the temp folder. */} }

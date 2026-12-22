@@ -169,6 +169,16 @@
 #ui .field:has(textarea:focus-visible) > .cut .hollow { stroke: var(--indigo); stroke-width: 2.6; }
 #ui textarea.plain, #ui input[type=text] { width: 100%; padding: .5rem .7rem; border: 0; border-bottom: 2px solid var(--ink-soft); background: #fbf1da; color: var(--ink); font: 400 1.0625rem/1.35 var(--speak); -webkit-user-select: text; user-select: text; border-radius: 0; pointer-events: auto; min-height: 44px; }
 #ui ::placeholder { color: var(--grey); opacity: 1; }
+#ui input[type=search], #ui select { width:100%; min-height:44px; padding:.5rem .7rem; background:#fbf1da; color:var(--ink); border:1px solid var(--ink-soft); font:inherit; border-radius:2px; }
+#ui .sheet pre { white-space:pre-wrap; overflow-wrap:anywhere; font:400 .85rem/1.5 ui-monospace,Consolas,monospace; padding:.65rem; background:#fbf1da; user-select:text; }
+#ui .notebook { display:grid; gap:.65rem; }
+#ui .notebook .note-list { display:flex; flex-wrap:wrap; gap:.2rem .6rem; max-height:8rem; overflow:auto; border-bottom:1px solid var(--ink-soft); }
+#ui .notebook .choices { display:flex; flex-wrap:wrap; gap:.3rem .6rem; }
+#ui .notebook button { min-height:44px; text-align:left; }
+#ui .notebook section { min-width:0; }
+#ui .notebook .markdown { overflow-wrap:anywhere; user-select:text; }
+#ui .notebook .markdown p { margin:.45rem 0; white-space:pre-wrap; }
+#ui:has(.sheet[data-kind=notebook]:not([hidden])) .line { visibility:hidden; }
 
 /* ---------- Folded paper ---------- */
 #ui .shade { position: absolute; inset: 0; z-index: 8; pointer-events: auto; }

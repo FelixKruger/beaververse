@@ -10,6 +10,7 @@ export interface SqliteStore extends Store { close(): void }
 export function sqliteStore(file: string, seed?: unknown): SqliteStore {
   mkdirSync(dirname(file), { recursive: true });
   const db = new DatabaseSync(file);
+  db.exec('PRAGMA secure_delete = ON; CREATE TABLE IF NOT EXISTS private (key TEXT PRIMARY KEY, body TEXT NOT NULL) STRICT;');
   // FULL: a commit does not return until the disk has it, so "Kept" survives the plug being pulled.
   db.exec(`PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA busy_timeout = 3000;
     CREATE TABLE IF NOT EXISTS events (seq INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, kind TEXT NOT NULL, writer TEXT NOT NULL, body TEXT NOT NULL) STRICT;
@@ -25,6 +26,14 @@ export function sqliteStore(file: string, seed?: unknown): SqliteStore {
 
   return {
     seed,
+    privateGet(key) { return (db.prepare('SELECT body FROM private WHERE key = ?').get(key) as { body: string } | undefined)?.body ?? null; },
+    privateSet(key, value) { if (value === null) db.prepare('DELETE FROM private WHERE key = ?').run(key); else db.prepare('INSERT INTO private VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET body=excluded.body').run(key, value); },
+    erase(world, owner) {
+      db.exec('BEGIN IMMEDIATE');
+      try { db.exec('DELETE FROM events; DELETE FROM snapshot;'); keep.run(0, JSON.stringify(world)); db.prepare('DELETE FROM private WHERE key = ?').run(`notes:${owner}`); db.exec('COMMIT'); }
+      catch (error) { db.exec('ROLLBACK'); throw error; }
+      seen = 0; db.exec('PRAGMA wal_checkpoint(TRUNCATE); VACUUM; PRAGMA wal_checkpoint(TRUNCATE);');
+    },
     load() {
       const saved = db.prepare('SELECT seq, body FROM snapshot WHERE id = 1').get() as { seq: number; body: string } | undefined;
       seen = saved?.seq ?? 0;

@@ -3,6 +3,7 @@ import type { ToYou } from '../shared/protocol.ts';
 import { Allowance, RULES, Room, ledgerOf } from '../shared/room.ts';
 import type { Store } from '../shared/room.ts';
 import { Agents, CODE_LETTERS, newCode } from './agents.ts';
+import { OAuth } from './oauth.ts';
 export const HEAVIEST = 450_000;
 const TOWN = 'town', COMFORTABLE = 16;
 export interface Socket { readyState: number; bufferedAmount: number; send(text: string): void; terminate(): void; close(code: number, why: string): void }
@@ -12,10 +13,11 @@ export const addressGroup = (address: string): string => { const a = address.rep
 export function mayCall(origin: string | null | undefined, own: string, allowed: string[] = []): boolean {
   return !origin || origin === own || allowed.includes(origin);
 }
-export function liveTown(store: Store, options: { waitMs?: number; spaceMs?: number } = {}) {
+export function liveTown(store: Store, options: { waitMs?: number; spaceMs?: number; cimd?: boolean } = {}) {
   const now = Date.now, started = now(), ledger = ledgerOf(store, now());
   const lines = new Map<string, Line>(), rooms = new Map<string, Room>(), knocks = new Map<string, Allowance>();
-  const agents = new Agents({ ledger, now, origin: (client) => lines.get(client)?.origin ?? '', ...options });
+  const oauth = new OAuth(store, ledger, now, fetch, options.cimd);
+  const agents = new Agents({ ledger, now, oauth, origin: (client) => lines.get(client)?.origin ?? '', ...options });
   let nextLine = 0;
   // The same message usually goes to everyone in a room, so it is only written out once.
   const written = new WeakMap<ToYou, string>();
@@ -78,7 +80,7 @@ export function liveTown(store: Store, options: { waitMs?: number; spaceMs?: num
     if (!r.join(line.id, message)) depart(line);
   }
 
-  return { ledger, agents, lines, rooms, hear,
+  return { ledger, agents, oauth, lines, rooms, hear,
     admit(address: string, limit = 24): boolean {
       if (knocks.size > 5000) knocks.clear();
       let knock = knocks.get(address);

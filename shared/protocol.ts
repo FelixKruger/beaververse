@@ -47,6 +47,7 @@ export type ToRoom =
   | { t: 'agent-invite' }
   | { t: 'agent-mine'; yes: boolean }
   | { t: 'agent-home' }
+  | { t: 'agent-remember' }
   | { t: 'agent-tell'; text: string; pointing: string | null }
   | { t: 'agent-allow'; meet: boolean }
   | { t: 'offer-answer'; id: string; yes: boolean }

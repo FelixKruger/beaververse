@@ -11,6 +11,29 @@ export const EARTH = {
   undo: 'Undo', done: 'Done', size: 'Paw size', camera: 'Drag the right edge to look. A mouse can use the right button.',
 };
 
+export const CONNECTION = {
+  title: 'A light for your beaver', asks: (name: string) => `${name} would like to be your light. Let it in?`,
+  rights: 'Your AI agent may look, talk to you, try ideas and suggest. It cannot place anything. You decide what stays.',
+  notes: 'The notebook stays private. AI agents can use it only if you allow it in your notebook.',
+  remembered: 'It can return until you remove it in Pockets. You do not need an AI agent to play.',
+  /** Who is asking, in words a person can check. A name is only what the program calls itself. */
+  here: 'It says it is a program on this computer.', there: (host: string) => `It says it is ${host}. Your answer will be sent there.`,
+  careful: 'Only say yes if you asked for this just now.',
+  full: 'You have let in eight agents already. Remove one in Pockets first, then try again.',
+ for: 'For', make: 'Make my beaver', allow: 'Let it in', deny: 'No, thank you', failed: 'That did not work. Open the town and try again.',
+  choose: 'What do you use?', copy: 'Copy the setup', remember: 'Remember it', manage: 'Agents you have let in', remove: 'Remove', wake: 'Quiet? Ask your AI agent to call look with wait: true again.',
+  code: 'Run this in your terminal, then use /mcp to sign in.', codex: 'Run the add command, then the login command. Approve this town in the page that opens.',
+  claude: 'In Settings → Connectors, add a custom connector with this address. It needs a public HTTPS town.',
+  chatgpt: 'Add this remote MCP server in your ChatGPT MCP or plugin settings. Availability depends on your plan and workspace. Choose OAuth and follow the town page.',
+  other: 'Add this HTTP MCP address in your AI agent. If it cannot use MCP, use the pasted invitation below.',
+};
+export const NOTEBOOK = {
+  log: (slot:number,note:string) => `Set log ${slot}. It plays ${note}.`, thing: (name: string) => `Made "${name}".`, isle: (name: string) => `Started an island: ${name}.`,
+  flop: (height: number, cards: readonly string[]) => `Flopped from ${height} metres. Bramble ${cards[0]}, Old Plonk ${cards[1]}, the frog ${cards[2]}.`,
+  title: 'Notebook', more: 'Private notes, with room for tomorrow.', search: 'Find a note', new: 'New note', name: 'Note title', text: 'Your words', save: 'Keep note', edit: 'Edit', read: 'Read', remove: 'Delete note', undo: 'Undo last change', empty: 'Nothing written yet.', links: 'Links here', export: 'Download my notebook', import: 'Read a folder', allow: 'Let my AI agents read and write notes', permission: 'Asked once. Off means off. Agent changes carry their name and can be undone.', by: (name: string) => `Written by ${name}`, kept: 'Kept here', pending: 'Kept on this device. Will join the town when it is back.', failed: 'Could not keep that change. Your words are still here.',
+  forget: 'Forget me in this town', forgetMore: 'Download what you want to keep first. This removes your name, looks, key, islands, wishes, notebook, agents and news. It cannot be undone.', archive: 'Download my creations', take: 'Remove my town creations too', confirm: 'Yes, forget me for good', cancel: 'Keep me here', forgotten: 'You have left this town. Close this tab when you are ready.', untitled: 'A new note', pick: 'Open a note, or start one.',
+};
+
 /* ---------- The first screen and the round button ---------- */
 export const DOOR = {
   title: 'Nearly',
@@ -74,6 +97,7 @@ export const PANEL: Record<PanelKind, string> = {
   say: 'Say something',
   about: 'About Nearly',
   wishes: 'Wishes',
+  notebook: 'Notebook',
 };
 export const COMMON = { close: 'Close', back: 'Back to pockets', copied: 'Copied', copyByHand: 'Your browser blocked copying. Copy this by hand:' };
 

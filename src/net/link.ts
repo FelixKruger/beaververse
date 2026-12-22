@@ -15,6 +15,8 @@ function townUrl(): string | null {
 }
 
 export class Link {
+  private forgotten = false;
+  forget(): void { this.forgotten=true;this.hello.key=null;this.socket?.close();this.socket=null;this.room=null; }
   state: 'opening' | 'live' | 'alone' | 'lost' = 'opening';
   private zero = Date.now();
   private offset = 0;
@@ -38,6 +40,7 @@ export class Link {
   get now(): number { return Date.now() + this.offset; }
 
   send(m: ToRoom): void {
+    if(this.forgotten)return;
     if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(m));
     else if (this.room) { if (navigator.locks) void navigator.locks.request('beaver.town.write', () => { this.room?.handle('me', m); }); else this.room.handle('me', m); }
   }
@@ -53,12 +56,14 @@ export class Link {
   }
 
   private dial(url: string): void {
+    if(this.forgotten)return;
     const s = new WebSocket(url);
     let open = false;
     const slow = setTimeout(() => { if (!open) s.close(); }, 3500);
     s.onopen = () => { open = true; clearTimeout(slow); this.socket = s; this.tries = 0; s.send(JSON.stringify({ t: 'hello', v: PROTOCOL, ...this.hello } satisfies ToRoom)); this.set('live'); };
     s.onmessage = (e) => { try { this.take(JSON.parse(String(e.data)) as ToYou); } catch (err) { console.error('unreadable message', err); } };
     s.onclose = () => {
+      if(this.forgotten)return;
       clearTimeout(slow);
       this.socket = null;
       // Never been in: play alone. Dropped out: keep trying, the town is probably restarting.

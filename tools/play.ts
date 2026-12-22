@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { bundle } from './build.ts';
 import { damScene } from './dam.ts';
+import { privateScene } from './private-scene.ts';
 
 const root = resolve(import.meta.dirname, '..'), [scene = 'first', ...flags] = process.argv.slice(2), phone = flags.includes('--phone');
 const out = join(root, 'artifacts/play', `${scene}${phone ? '-phone' : ''}${flags.includes('--low') ? '-low' : flags.includes('--high') ? '-high' : ''}`), data = mkdtempSync(join(tmpdir(), 'beaver-play-'));
@@ -56,6 +57,7 @@ try {
   const quiet = async (p: Page) => { await p.waitForFunction('beaver.arrival.ready', undefined, {timeout:60000}); await p.keyboard.up('Space').catch(() => undefined); await p.evaluate(() => { const g = (window as never as { beaver: { slipIn(): void; phase: string } }).beaver; if (g.phase === 'gate') g.slipIn(); }); await wait(600); };
   const run = <T>(p: Page, js: string) => p.evaluate(js) as Promise<T>;
   if (scene === 'flop') await flopScene(a, out, snap);
+  if(scene==='notebook')await privateScene(a,`http://127.0.0.1:${port}`,scene,snap);
   if (scene === 'controls') {
     await quiet(a); await run(a, 'beaver.me.place(-2.6,0,12.4,Math.PI)'); await wait(800);
     const assert = (ok: unknown, message: string) => { if(!ok) throw new Error(message); };
@@ -107,6 +109,7 @@ try {
     await a.keyboard.press('KeyQ');await a.locator('textarea').waitFor({state:'visible'});if(await a.locator('textarea').inputValue())throw new Error('Q must not type into its newly opened line');await snap(a,'talk-to-moth');
     await a.keyboard.press('Escape');await run(a,'beaver.agentAsk("home")');
     console.log('invited, knocking and here light routes passed');
+    await privateScene(a,`http://127.0.0.1:${port}`,scene,snap);
   }
   if (scene === 'dam') await damScene(a, out, phone, query => join_('b', query), snap);
   if (scene === 'log') {

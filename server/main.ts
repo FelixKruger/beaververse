@@ -5,6 +5,8 @@ import type { AddressInfo } from 'node:net';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { Duplex } from 'node:stream';
+import { Readable } from 'node:stream';
+import { oauthPath } from './oauth.ts';
 import { WebSocket, WebSocketServer } from 'ws';
 import { liveTown, HEAVIEST, SECURITY, mayCall as originAllowed, addressGroup } from './live.ts';
 import { townText } from './town.ts';
@@ -39,6 +41,7 @@ export async function open(settings: Settings): Promise<Running> {
   const live = liveTown(store, settings), { ledger, agents, lines } = live;
   const files = fileServer(settings.dist ?? join(root, 'dist'));
   let closing = false, exported = '', exportAt = 0;
+  live.oauth.erased=()=>{exported='';exportAt=0;};
   const originOf = (req: IncomingMessage): string => publicOrigin ?? `${String(req.headers['x-forwarded-proto'] ?? 'http').split(',')[0]}://${req.headers.host ?? `${host}:${port}`}`;
   /** Browsers say which page is calling. Only our own pages may. Programs that are not browsers say nothing. */
   function mayCall(req: IncomingMessage): boolean {
@@ -51,7 +54,12 @@ export async function open(settings: Settings): Promise<Running> {
     const answer = (status: number, body: unknown) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(`${JSON.stringify(body)}\n`); };
     const failed = (error: unknown) => { console.error(error); if (!res.headersSent) answer(500, { why: 'Something broke on our side.' }); else res.end(); };
     if (!url) { answer(400, { why: 'That address makes no sense.' }); return; }
-    if (path === '/a' || path.startsWith('/a/') || path === '/mcp') {
+    if (oauthPath(path)) {
+      const init: RequestInit & {duplex?: string} = { method:req.method, headers:Object.entries(req.headers).flatMap(([k,v]) => typeof v === 'string' ? [[k,v]] : []), ...(req.method === 'GET' || req.method === 'HEAD' ? {} : { body:Readable.toWeb(req) as ReadableStream<Uint8Array>, duplex:'half' }) };
+      void live.oauth.handle(new Request(originOf(req)+(req.url ?? '/'),init),addressOf(req)).then(async out => { res.writeHead(out.status,Object.fromEntries(out.headers)); if(out.body) for await(const chunk of out.body) res.write(chunk); res.end(); }).catch(() => { if(!res.headersSent) answer(500,{why:'The town could not answer.'}); else res.end(); });
+      return;
+    }
+    if (path === '/a' || path.startsWith('/a/') || path === '/mcp' || path === '/mcp/invite') {
       if (!mayCall(req)) { answer(403, { why: 'Web pages may not use this door. Agents may.' }); return; }
       agents.http(req, res, url, addressOf(req), originOf(req)).catch(failed);
       return;

@@ -323,16 +323,16 @@ test('nothing a stranger can write ever reaches a look', async () => {
 test('the same door as tools, over MCP', async () => {
   const url = await town(), ana = await Person.come(url), headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' };
   let n = 0;
-  const rpc = async (method: string, params?: unknown) => { const r = await fetch(`${url}/mcp`, { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', id: ++n, method, params }) }); return { status: r.status, session: r.headers.get('mcp-session-id'), body: (await r.json()) as Json }; };
+  const rpc = async (method: string, params?: unknown) => { const r = await fetch(`${url}/mcp/invite`, { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', id: ++n, method, params }) }); return { status: r.status, session: r.headers.get('mcp-session-id'), body: (await r.json()) as Json }; };
   const tool = async (name: string, args: unknown = {}) => { const { result } = (await rpc('tools/call', { name, arguments: args })).body; return { bad: !!result.isError, text: result.content[0].text as string }; };
   assert.equal((await rpc('tools/list')).status, 404, 'say hello first');
   const hello = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
   assert.equal(hello.body.result.protocolVersion, '2025-06-18');
   headers['Mcp-Session-Id'] = hello.session!;
-  assert.equal((await fetch(`${url}/mcp`, { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) })).status, 202);
+  assert.equal((await fetch(`${url}/mcp/invite`, { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) })).status, 202);
   assert.deepEqual((await rpc('ping')).body.result, {});
   const { tools } = (await rpc('tools/list')).body.result;
-  assert.deepEqual((tools as Json[]).map((t) => t.name), ['join', 'guide', 'look', 'say', 'try', 'offer', 'play', 'wishes', 'take_wish', 'meet']);
+  assert.deepEqual((tools as Json[]).map((t) => t.name), ['appear', 'remember', 'note_search', 'note_read', 'note_write', 'join', 'guide', 'look', 'say', 'try', 'offer', 'play', 'wishes', 'take_wish', 'meet']);
   assert.ok((tools as Json[]).every((t) => t.inputSchema.type === 'object' && !('what' in t)));
   assert.match((await tool('look')).text, /Join first/);
   ana.say({ t: 'agent-invite' });
@@ -348,9 +348,9 @@ test('the same door as tools, over MCP', async () => {
   assert.equal((await tool('offer', { what: 'log', slot: 99, log: LOG, why: 'x' })).bad, true);
   assert.equal((await rpc('nonsense')).body.error.code, -32601);
   assert.equal((await rpc('tools/call', { name: 'rm' })).body.error.code, -32602);
-  assert.equal((await fetch(`${url}/mcp`, { method: 'POST', headers, body: '{' })).status, 400);
-  assert.equal((await fetch(`${url}/mcp`, { headers })).status, 405);
-  assert.equal((await fetch(`${url}/mcp`, { method: 'DELETE', headers })).status, 204);
+  assert.equal((await fetch(`${url}/mcp/invite`, { method: 'POST', headers, body: '{' })).status, 400);
+  assert.equal((await fetch(`${url}/mcp/invite`, { headers })).status, 405);
+  assert.equal((await fetch(`${url}/mcp/invite`, { method: 'DELETE', headers })).status, 204);
   await ana.hear('agent', (m) => m.state === 'none');
   assert.equal((await rpc('tools/call', { name: 'look' })).status, 404);
 });

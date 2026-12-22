@@ -31,6 +31,8 @@ import { nearest } from './interest.ts';
 import type { Interest } from './interest.ts';
 import { PlonkAct } from './plonk-act.ts';
 import { keepSave, loadSave } from './save.ts';
+import { offlineMoment } from './notebook.ts';
+import { NOTEBOOK } from '../ui/words.ts';
 import { Town } from './town.ts';
 import { bankAt, gloomAt } from '../town/flume.ts';
 import type { Flume } from '../town/flume.ts';
@@ -46,6 +48,7 @@ import { MODES, PHRASES, PROTOCOL } from '../../shared/protocol.ts';
 import type { Band, IsleCard, News, Offer, RimLog, ToYou, TownThing, Wish } from '../../shared/protocol.ts';
 
 const V = (p: readonly [number, number, number]) => new Vector3(...p);
+const NAMES = ['C', 'C sharp', 'D', 'D sharp', 'E', 'F', 'F sharp', 'G', 'G sharp', 'A', 'A sharp', 'B'];
 /** A golden evening, blue hour, lantern night and dawn, every forty minutes, the same for everyone. */
 const DAY = 40 * 60 * 1000;
 const HAND = new Vector3();
@@ -68,6 +71,7 @@ export class Game {
   readonly ears = new Sound();
   readonly others = new Others();
   readonly save = loadSave();
+  private forgotten = false;
   readonly taste = new Taste(this.save.taste ?? undefined);
   readonly cues = new Cues();
   readonly beaver: Beaver;
@@ -193,6 +197,7 @@ export class Game {
     this.flopJudges = new FlopJudges(root);
     this.town.group.add(this.flopJudges.group);
     this.link = new Link({ key: this.keyFromLink() ?? this.save.key, name: this.save.name, coat: this.save.coat, room: new URLSearchParams(location.search).get('meet') }, (m) => this.hear(m), () => this.refresh());
+    window.addEventListener('beaver-forgotten',()=>{this.forgotten=true;this.link.forget();});
 
     U.uIgnite.value = 0;
     this.stage.setHour(0.5);
@@ -522,6 +527,11 @@ export class Game {
   }
 
   private kept(what: string, id: string): void {
+    if(this.link.state==='alone'){
+      const log=this.rim.find(l=>l.id===id);
+      if(what==='log' && log)offlineMoment(NOTEBOOK.log(log.slot+1,NAMES[noteOf(log.log.cut) % 12]!));
+      else if (what === 'thing' || what === 'plonk-hat') offlineMoment(NOTEBOOK.thing([...this.things].find((t) => t.id === id)?.thing.name ?? this.making.hatName ?? ''));
+    }
     if (what === 'log') {
       const log = this.rim.find((l) => l.id === id);
       this.dropLog();
@@ -723,6 +733,7 @@ export class Game {
     this.refresh();
   }
   private agentAsk(what: string, text?: string): void {
+    if (what === 'remember') this.link.send({ t: 'agent-remember' });
     if (what === 'invite') this.link.send({ t: 'agent-invite' });
     if (what === 'mine') this.link.send({ t: 'agent-mine', yes: true });
     if (what === 'not-mine') this.link.send({ t: 'agent-mine', yes: false });
@@ -800,7 +811,7 @@ export class Game {
     };
   }
   private applySettings(): void { const s = this.save.settings; this.ears.mute(!s.sound); this.ears.hush(s.quietPond); this.eye.steady = s.steady; this.keep(); }
-  keep(): void { this.save.taste = this.taste.save(); this.save.last = Date.now(); keepSave(this.save); }
+  keep(): void { if(this.forgotten)return;this.save.taste = this.taste.save(); this.save.last = Date.now(); keepSave(this.save); }
   done(what: string): void { if (!this.save.done.includes(what)) { this.save.done.push(what); this.keep(); } }
   note(what: string): void { this.lately.push(what); if (this.lately.length > 20) this.lately.shift(); this.taste.saw(what); this.wear(); }
   /** The light wears what it thinks you like, where you can see it. */

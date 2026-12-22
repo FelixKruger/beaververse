@@ -1,5 +1,8 @@
 // Folded paper, kept in your pockets. One sheet is out at a time.
 import type { PanelData, PanelKind, Settings, UiEvents } from './contract.ts';
+import { NotebookUI, agentManagement } from './notebook.ts';
+import { currentTown } from '../net/town.ts';
+import { CONNECTION } from './words.ts';
 import type { Isle } from '../../shared/isle.ts';
 import { isleWords } from '../../shared/room.ts';
 import { friendlyName, readName } from '../../shared/words.ts';
@@ -30,6 +33,8 @@ export function leftWords(seconds: number | undefined): string | null {
 }
 
 export class Panels {
+  private notebookView: NotebookUI | null = null;
+  notebook(): Node[] { return [(this.notebookView ??= new NotebookUI()).open()]; }
   readonly el = h('section', { class: 'sheet late', role: 'dialog', 'aria-modal': 'true' });
   kind: PanelKind | null = null;
   data: PanelData | null = null;
@@ -103,6 +108,7 @@ export class Panels {
   refresh(): void {
     const { kind, data } = this;
     if (!kind || !data) return;
+    if(kind === 'notebook' && this.sig)return;
     const { left, ...agent } = data.agent, sig = JSON.stringify([kind, kind === 'menu' || kind === 'agent' ? [agent, leftWords(left)] : kind === 'say' ? [agent.state, agent.name] : 0, this.pasting, this.guessing, this.deleting, kind === 'menu' ? { ...data, agent: 0 } : kind === 'agent' ? 0 : { ...data, agent: 0 }]);
     if (sig === this.sig) return;
     const again = this.sig !== '', active = this.body.contains(document.activeElement) ? document.activeElement : null, k = active?.getAttribute('data-k') ?? null, top = this.body.scrollTop;
@@ -150,6 +156,7 @@ export class Panels {
       words(company, 'company'),
       h('div', { class: 'rows' }, big('agent', 'light', mood, 'indigo'), big('isle', 'isle', isle.islands.length ? ISLE.all : MENU.isleNone), big('lake', 'boat', MENU.lake(isles.length))),
       h('div', { class: 'rows two' }, row('say', 'speech'), row('wishes', 'leaf'), row('news', 'bell', news.length ? MENU.news(news.length) : ''), row('beads', 'thread'), row('me', 'paw'), row('settings', 'cog'), row('about', 'bite')),
+      row('notebook','leaf'),
       h('div', { class: 'friend' }, h('b', {}, ME.friend), this.copier(ME.friendGo, 'friend', () => me.friendLink)), ...tipJar(),
     ];
   }
@@ -161,16 +168,21 @@ export class Panels {
       : quiet(AGENT.chatOnly, () => { this.pasting = true; this.refresh(); });
     const meet = agent.friends && (agent.state === 'here' || agent.state === 'quiet') ? this.toggle(AGENT.meet, AGENT.meetMore, agent.meet, (v) => on.agent(v ? 'meet-on' : 'meet-off')) : null;
     switch (agent.state) {
-      case 'none': return [words(AGENT.none, 'lead'), h('ul', { class: 'stitched' }, ...AGENT.facts.map((f) => h('li', {}, f))), press(AGENT.invite, () => on.agent('invite'), 'board', { icon: 'light', cls: 'big' }), paste];
+      case 'none': return [words(AGENT.none, 'lead'), this.connection(), h('ul', { class: 'stitched' }, ...AGENT.facts.map((f) => h('li', {}, f))), press(AGENT.invite, () => on.agent('invite'), 'board', { icon: 'light', cls: 'big' }), paste,agentManagement()];
       case 'invited': {
         const text = () => agent.invitation ?? '';
         const code = agent.code ? cut(h('div', { class: 'pass' }, h('b', {}, AGENT.elsewhere), h('div', { class: 'letters', role: 'img', 'aria-label': `${AGENT.code}: ${[...agent.code].join(' ')}` }, ...[...agent.code].map((c) => h('span', {}, c))), this.sender(text)), 'cloth', { stitch: true, bite: 12 }) : null;
         return [words(AGENT.give, 'lead'), this.copier(AGENT.copy, 'invitation', text), code, words(AGENT.waiting, 'dim'), paste];
       }
       case 'knocking': return [words(AGENT.knock(name), 'lead'), words(AGENT.words), cut(h('div', { class: 'pair' }, h('span', {}, agent.match ?? '')), 'cloth', { stitch: true, bite: 12 }), words(AGENT.ask, 'dim'), h('div', { class: 'choices' }, press(AGENT.mine, () => on.agent('mine')), press(AGENT.notMine, () => on.agent('not-mine'), 'card'))];
-      case 'here': { const left = leftWords(agent.left); return [words(AGENT.here(name), 'lead'), left ? words(AGENT.left(left)) : null, press(AGENT.talk(name), () => on.agent('talk'), 'board', { icon: 'speech', key: 'talk', cls: 'big' }), words(AGENT.hereMore), meet, press(AGENT.home, () => on.agent('home'), 'card')]; }
-      case 'quiet': return [words(AGENT.quiet(name), 'lead'), words(AGENT.quietMore), meet, press(AGENT.home, () => on.agent('home'), 'card')];
+      case 'here': { const left = leftWords(agent.left); return [words(AGENT.here(name), 'lead'), left ? words(AGENT.left(left)) : null, press(AGENT.talk(name), () => on.agent('talk'), 'board', { icon: 'speech', key: 'talk', cls: 'big' }), words(AGENT.hereMore),press(CONNECTION.remember,()=>on.agent('remember'),'card'),meet, press(AGENT.home, () => on.agent('home'), 'card'),agentManagement()]; }
+      case 'quiet': return [words(AGENT.quiet(name), 'lead'), words(CONNECTION.wake), meet, press(AGENT.home, () => on.agent('home'), 'card'),agentManagement()];
     }
+  }
+
+  private connection(): HTMLElement {
+    const url=(currentTown()??location.origin)+'/mcp',select=h('select',{'aria-label':CONNECTION.choose},...['Claude Code','Codex','Claude app','ChatGPT app','Something else'].map(name=>h('option',{},name))),detail=h('div',{});
+    const show=()=>{const n=select.selectedIndex,text=n===0?`claude mcp add --transport http nearly ${url}`:n===1?`codex mcp add nearly --url ${url}\ncodex mcp login nearly`:url;detail.replaceChildren(words([CONNECTION.code,CONNECTION.codex,CONNECTION.claude,CONNECTION.chatgpt,CONNECTION.other][n]!),h('pre',{},text),this.copier(CONNECTION.copy,'invitation',()=>text,'card'));};select.onchange=show;show();return section(CONNECTION.choose,select,detail,words(CONNECTION.remembered,'dim'));
   }
 
   private pasteBox(): HTMLElement {

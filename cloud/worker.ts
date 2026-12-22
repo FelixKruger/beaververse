@@ -5,16 +5,17 @@ import { pieceById } from '../shared/room.ts';
 import { townText } from '../server/town.ts';
 import { cloudStore } from './store.ts';
 import { agentFetch } from './http.ts';
+import { oauthPath } from '../server/oauth.ts';
 import seed from './seed.json';
 interface Env { TOWN: DurableObjectNamespace<Town>; ASSETS: Fetcher; ALLOWED_ORIGINS?: string; OWNER_KEY?: string; LOCAL?: string }
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...SECURITY, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const path = new URL(request.url).pathname;
-    const dynamic = path === '/live' || path === '/health' || path === '/town.json' || path === '/owner' || path === '/a' || path.startsWith('/a/') || path === '/mcp' || path.startsWith('/world/isles/');
+    const dynamic = oauthPath(path) || path === '/mcp/invite' || path === '/live' || path === '/health' || path === '/town.json' || path === '/owner' || path === '/a' || path.startsWith('/a/') || path === '/mcp' || path.startsWith('/world/isles/');
     const response = dynamic ? await env.TOWN.get(env.TOWN.idFromName('nearly')).fetch(request) : await env.ASSETS.fetch(request);
     if (response.status === 101) return response;
-    const out = new Response(response.body, response); for (const [k,v] of Object.entries(SECURITY)) out.headers.set(k,v); return out;
+    const out = new Response(response.body, response); for (const [k,v] of Object.entries(SECURITY)) if (!out.headers.has(k)) out.headers.set(k,v); return out;
   }
 };
 export class Town extends DurableObject<Env> {
@@ -23,13 +24,15 @@ export class Town extends DurableObject<Env> {
   private heartbeat = Date.now() + 20_000;
   private exported = ''; private exportAt = 0;
   constructor(ctx: DurableObjectState, env: Env) {
-    super(ctx, env); this.town = liveTown(cloudStore(ctx.storage, seed));
+    super(ctx, env); this.town = liveTown(cloudStore(ctx.storage, seed), { cimd: false });
+    this.town.oauth.erased=()=>{this.exported='';this.exportAt=0;};
   }
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url), path = url.pathname, origin = request.headers.get('Origin');
     if (!mayCall(origin, url.origin, (this.env.ALLOWED_ORIGINS ?? '').split(',').map(s => s.trim()).filter(Boolean))) return json({ why: 'That page may not call this town.' }, 403);
     // Only the Cloudflare edge supplies this header in production. Local dev has one shared address.
     const address = addressGroup(request.cf && this.env.LOCAL !== 'true' ? request.headers.get('CF-Connecting-IP') ?? 'unknown' : 'local');
+    if (oauthPath(path)) return this.town.oauth.handle(request,address);
     if (path === '/owner') return this.owner(request);
     if (path === '/live') {
       if (request.method !== 'GET' || request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return json({ why: 'Use a socket.' },426);
@@ -51,7 +54,7 @@ export class Town extends DurableObject<Env> {
       if (!this.timer) this.timer = setInterval(() => { this.town.tick(); if (Date.now() >= this.heartbeat) { this.heartbeat = Date.now()+20_000; for (const line of this.town.lines.values()) { if (!line.alive) line.socket.terminate(); line.alive = false; } } },40);
       return new Response(null, { status: 101, webSocket: client, headers: SECURITY });
     }
-    if (path === '/a' || path.startsWith('/a/') || path === '/mcp') return agentFetch(this.town.agents, request, address);
+    if (path === '/a' || path.startsWith('/a/') || path === '/mcp' || path === '/mcp/invite') return agentFetch(this.town.agents, request, address);
     if (request.method !== 'GET' && request.method !== 'HEAD') return json({ why: 'Use GET.' },405);
     if (path === '/health') return json(this.town.health());
     if (path === '/town.json') {
