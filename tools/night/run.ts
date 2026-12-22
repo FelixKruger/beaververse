@@ -46,7 +46,7 @@ export function bestSpot(text: string, open: Spot[]): Spot | null {
 /** Oldest first, one per person, each with a spot nobody else has tonight. */
 export function choose(waiting: Waiting[], taken: Set<string>, most: number): { wish: Waiting; spot: Spot }[] {
   const out: { wish: Waiting; spot: Spot }[] = [], people = new Set<string>(), used = new Set(taken);
-  for (const wish of [...waiting].sort((a, b) => a.at - b.at)) {
+  for (const wish of [...waiting].sort((a, b) => Number(!!b.priority) - Number(!!a.priority) || a.at - b.at)) {
     if (out.length >= most) break;
     if (people.has(wish.by)) continue;
     const asked = spotCalled(wish.spot), spot = asked && !used.has(asked.id) ? asked : bestSpot(wish.text, SPOTS.filter((s) => !used.has(s.id)));

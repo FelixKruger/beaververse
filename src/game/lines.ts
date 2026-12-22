@@ -56,7 +56,7 @@ export const lines = {
   ] as const,
   agent: { talk: (n: string) => `Talk to ${n}`, only: (n: string) => `Only ${n} sees what you write here.`, here: (n: string) => `${n} is now the light at your shoulder.`, home: 'Sent home. It can no longer see or do anything here.', of: (n: string, who: string) => `${n}, ${who}'s agent` },
 
-  wish: { text: 'Hang a wish here. The night shift reads them, and some get built.', make: 'Hang a wish', read: 'See my wishes', hung: 'Wish hung. You, whoever looks after the town and the night shift can read it. If it gets built, your name goes on it.', title: 'What do you wish were in town?' },
+  wish: { text: 'Hang a wish here. The night shift reads them, and some get built.', make: 'Hang a wish', read: 'See my wishes', hung: 'Wish hung. Only you, whoever looks after the town and the night shift can read it.', shared: 'Wish hung. Once it has been looked at, others can read it and put a paw behind it.', title: 'What do you wish were in town?' },
   fire: { text: 'Room by the fire.' },
   nook: { text: 'A dry seat behind the waterfall. Nothing to do here.' },
   dock: { text: 'Boats leave here for your island and other people’s.', start: 'Start my own island', mine: 'Sail to my island', look: 'Visit other islands' },

@@ -7,8 +7,11 @@ import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { sqliteStore } from '../../server/store.ts';
 import type { Wish } from '../../shared/protocol.ts';
-import { NIGHT, ledgerOf, newId } from '../../shared/room.ts';
-import type { Ledger, World } from '../../shared/room.ts';
+import { NIGHT, ledgerOf } from '../../shared/room.ts';
+import type { Ledger } from '../../shared/room.ts';
+import { nightStanding, placeAtNight } from '../../server/night-desk.ts';
+import { PAWS_TO_BUILD } from '../../shared/ruling.ts';
+import { openWish } from '../../shared/town-decisions.ts';
 import type { Thing } from '../../shared/thing.ts';
 
 export interface Waiting {
@@ -20,6 +23,7 @@ export interface Waiting {
   at: number;
   /** False when the town promised to keep the words to itself. They then stay out of the night's public diary. */
   open: boolean;
+  priority?: boolean;
 }
 export interface Standing { id: string; spot: string; thing: Thing }
 
@@ -78,16 +82,15 @@ export function fileSource(path: string): Source {
 export function townSource(path: string): Source {
   const now = () => Date.now();
   const inTown = async <T>(ask: (ledger: Ledger) => T): Promise<T> => { const store = sqliteStore(path); try { return ask(ledgerOf(store)); } finally { store.close(); } };
-  const up = ({ pieces, verdicts }: World, spot: string) => pieces[spot]?.findLast((p) => p.state === 'shown' && !['undone', 'hidden'].includes(verdicts[p.id] ?? ''));
   return {
     // In town only the person who wished can read a wish, and friends' rooms keep theirs to themselves entirely.
-    waiting: () => inTown(({ world }) => world.wishes.filter((w) => w.state === 'waiting' && w.room === null).map(({ id, text, spot, by, at }) => ({ id, text, spot, by, at, open: false }))),
-    standing: () => inTown(({ world }) => Object.keys(world.pieces).flatMap((spot) => { const p = up(world, spot); return p ? [{ id: p.id, spot, thing: p.thing }] : []; })),
+    waiting: () => inTown(({ world }) => world.wishes.filter(w => w.state === 'waiting' && w.room === null && (!w.offered || w.sharing === 'small')).map(w => ({
+      id: w.id, text: w.text, spot: w.spot, by: w.by, at: w.at, open: openWish(w), priority: w.sharing === 'small' && (w.votes?.length ?? 0) >= PAWS_TO_BUILD,
+    }))),
+    standing: () => inTown(ledger => nightStanding(ledger).map(({ id, spot, thing }) => ({ id, spot, thing }))),
     place: (spot, thing, wish) => inTown((ledger) => {
-      const { world } = ledger, by = world.wishes.find((w) => w.id === wish)?.by, id = newId('t');
-      if (up(world, spot)) throw new Error(`Something already stands at ${spot}.`);
-      // Signed by the night shift, so nobody takes it for a person's work. The wisher's mark is the first ring: the idea was theirs.
-      ledger.record({ k: 'piece', at: now(), piece: { id, spot, thing, by: NIGHT, mark: 0, at: now(), rings: by ? [{ by, mark: world.people[by]?.mark ?? 0 }] : [], state: 'shown', room: null } });
+      const id = placeAtNight(ledger, spot, thing, wish, now(), false);
+      if (!id) throw new Error(`The wish or spot at ${spot} is no longer ready.`);
       return id;
     }),
     takeBack: (id) => inTown((ledger) => {
@@ -99,10 +102,34 @@ export function townSource(path: string): Source {
   };
 }
 
+export function remoteSource(address: string, key: string, request: typeof fetch = fetch): Source {
+  if (!URL.canParse(address)) throw new Error('Set a secure NEARLY_TOWN_URL and NEARLY_OWNER_KEY.');
+  const town = new URL(address);
+  if (town.protocol !== 'https:' || town.username || town.password || town.search || town.hash || key.length < 24) throw new Error('Set a secure NEARLY_TOWN_URL and NEARLY_OWNER_KEY.');
+  const url = new URL('/desk/api/night', town);
+  async function call<T>(body?: object): Promise<T> {
+    const response = await request(url, {
+      method: body ? 'POST' : 'GET', redirect: 'error', signal: AbortSignal.timeout(12_000),
+      headers: { Authorization: `Bearer ${key}`, Origin: town.origin, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    if (!response.ok) throw new Error(`The town refused the night shift (${response.status}).`);
+    return await response.json() as T;
+  }
+  return {
+    async waiting() { return (await call<{ waiting: Waiting[] }>()).waiting; },
+    async standing() { return (await call<{ standing: Standing[] }>()).standing; },
+    async place(spot, thing, id) { return (await call<{ id: string }>({ action: 'place', spot, thing, id })).id; },
+    async takeBack(id) { return (await call<{ took: boolean }>({ action: 'back', id })).took; },
+    async settle(id, state, note) { await call({ action: 'settle', id, state, note }); },
+  };
+}
+
 const root = resolve(import.meta.dirname, '../..');
 
 /** A .db, .json or .ts file. With none given: the live town if this computer has one, or else data/night.json. */
 export async function openSource(from?: string): Promise<Source> {
+  if (!from && process.env.NEARLY_TOWN_URL) return remoteSource(process.env.NEARLY_TOWN_URL, process.env.NEARLY_OWNER_KEY ?? '');
   const live = join(resolve(process.env.DATA_DIR ?? join(root, 'data')), 'town.db'), at = from ? resolve(root, from) : existsSync(live) ? live : join(root, 'data/night.json');
   if (from && !at.endsWith('.json') && !existsSync(at)) throw new Error(`There is no town at ${at}.`);
   if (at.endsWith('.ts')) return ((await import(pathToFileURL(at).href)) as { openSource(): Source | Promise<Source> }).openSource();

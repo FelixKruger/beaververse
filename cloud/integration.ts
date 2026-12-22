@@ -5,6 +5,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { chromium } from '../node_modules/playwright-core/index.mjs';
 import { WebSocket } from '../node_modules/ws/wrapper.mjs';
 import { once } from 'node:events';
+import { createInterface } from 'node:readline';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -14,12 +15,13 @@ import { stumpAt } from '../shared/pond.ts';
 import { privateScene } from '../tools/private-scene.ts';
 import { authorizationAttacks, publicMetadataProbe } from '../tools/authorization-attacks.ts';
 const persist = mkdtempSync(join(tmpdir(),'nearly-cloud-'));
-let url = '';
+let url = '', port = 0;
 const out = resolve('artifacts/cloud'); mkdirSync(out,{recursive:true});
 const start = async () => {
-  const child=spawn(process.execPath,['cloud/fixture.ts', persist, url ? new URL(url).port : '0'],{stdio:['ignore','pipe','pipe'],detached:process.platform!=='win32'});
+  const child=spawn(process.execPath,['cloud/fixture.ts',persist,String(port)],{stdio:['ignore','pipe','pipe'],detached:process.platform!=='win32'});
   child.stderr.on('data',d=>process.stderr.write(d));
-  url = await new Promise<string>((ok,no)=>{child.stdout.on('data',d=>{const origin = /READY (http:\/\/127\.0\.0\.1:\d+)/.exec(String(d))?.[1]; if (origin) ok(origin);});child.once('error', no);child.once('exit',code=>no(new Error(`Fixture exited ${code}`)));});
+  url = await new Promise<string>((ok,no)=>{createInterface({ input: child.stdout }).on('line', line=>{if(line.startsWith('READY '))ok(line.slice(6));});child.once('exit',code=>no(new Error(`Fixture exited ${code}`)));});
+  port = Number(new URL(url).port);
   return { async dispose() { if(child.exitCode !== null)return; if(process.platform==='win32') spawnSync('taskkill',['/PID',String(child.pid),'/T','/F'],{stdio:'ignore'}); else process.kill(-child.pid!,'SIGKILL'); await once(child,'exit').catch(()=>{}); } };
 };
 await build({entryPoints:['cloud/probe.ts'],outfile:'cloud/artifacts/probe.js',bundle:true,format:'esm',platform:'neutral',external:['cloudflare:*','node:*']});
@@ -67,6 +69,24 @@ try {
   assert.equal((await fetch(url+'/a/offer',{method:'POST',headers,body:'x'.repeat(430000)})).status,413);
   assert.equal((await fetch(url+'/owner')).status,401);
   assert.equal((await fetch(url+'/owner',{headers:{Authorization:'Bearer fixture-owner-key-for-tests-only'}})).status,200);
+  assert.equal((await fetch(url+'/desk')).status,200);
+  assert.equal((await fetch(url+'/desk/api/state')).status,401);
+  assert.equal((await fetch(url+'/desk/api/night')).status,401);
+  const deskKey = 'fixture-owner-key-for-tests-only', deskLogin = await fetch(url+'/desk/api/sign-in',{method:'POST',headers:{Origin:url},body:JSON.stringify({key:deskKey})});
+  assert.equal(deskLogin.status,200);
+  const deskCookie = deskLogin.headers.get('Set-Cookie')!.split(';')[0]!;
+  const deskState = async () => await (await fetch(url+'/desk/api/state',{headers:{Cookie:deskCookie}})).json() as import('../shared/desk.ts').DeskState;
+  const deskVisitor = await come();
+  deskVisitor.say({t:'pulse',visit:'1'.repeat(32),age:3,start:true,phone:false,returning:false,steps:[['came',0],['first-slap',3]],words:[],hidden:false,end:false});
+  deskVisitor.say({t:'wish',text:'A bench for frogs',spot:'fire-side',share:true}); await deskVisitor.hear('kept',m=>m.what==='wish');
+  const wishes = await fetch(url+'/desk/api/night',{headers:{Authorization:`Bearer ${deskKey}`}}).then(r=>r.json()) as {waiting:{id:string;text:string}[]};
+  assert.equal(wishes.waiting[0]?.text,'A bench for frogs');
+  const make = await fetch(url+'/desk/api/night',{method:'POST',headers:{Origin:url,Authorization:`Bearer ${deskKey}`},body:JSON.stringify({action:'place',id:wishes.waiting[0]!.id,spot:'fire-side',thing:{v:1,kind:'thing',name:'A little stool',parts:[{s:'rod',p:[0,.25,0],z:[.4,.5,.4],c:'#c9803a'}],habits:[]}})});
+  assert.equal(make.status,200);
+  const d = await deskState();
+  assert.equal(d.day.steps['first-slap'],1);
+  assert.ok(d.decisions.some(decision=>decision.ruling.reason==='built'));
+  results.push('Desk cookie protects state. Pulse counts a public step. The authenticated night shift places a screened wish with a durable because.');
   const mcp=await fetch(url+'/mcp/invite',{method:'POST',body:JSON.stringify({jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-06-18'}})}); assert.equal(mcp.status,200);assert.ok(mcp.headers.get('mcp-session-id'));results.push('MCP initializes; wrong origins, body limits and owner authentication enforced.');
   // Browser proof on desktop and phone. No existing desktop surfaces are captured.
   browser=await chromium.launch({channel:'chrome',headless:true,args:['--mute-audio','--use-angle=d3d11','--enable-gpu','--ignore-gpu-blocklist','--autoplay-policy=user-gesture-required']});
@@ -88,6 +108,7 @@ try {
   const browserId=await pages[0].evaluate(()=> (window as any).beaver.myId);
   // Kill the exact disposable process tree while people are still connected.
   await mf.dispose();mf=await start();
+  assert.ok((await deskState()).decisions.some(decision=>decision.ruling.reason==='built'));
   const again=await come({key:a.welcome.key});assert.equal(again.welcome.you.id,a.welcome.you.id);assert.ok(again.welcome.rim.some((l:any)=>l.id===kept.id));
   assert.equal((await fetch(url+'/a/look',{headers})).status,401);
   const durable=oauthCredentials[0];assert.equal((await fetch(url+'/a/look',{headers:{Authorization:'Bearer '+durable.access}})).status,200);

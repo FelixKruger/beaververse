@@ -5,6 +5,7 @@ import type { Interest } from './interest.ts';
 import type { Shot } from '../play/eye.ts';
 import type { ComposeKind } from '../ui/contract.ts';
 import { lines } from './lines.ts';
+import { WISHES } from '../ui/words.ts';
 import { U } from '../engine/uniforms.ts';
 import { buildThing } from '../make/build.ts';
 import { sketch, STARTERS, tweak, vary } from '../../shared/sketch.ts';
@@ -161,20 +162,22 @@ export class Making {
   }
   /** Make something at any place, for example on your own island. */
   beginAt(place: Place, words = ''): void {
+    this.game.pulse.step('opened-making');
     this.place = place; this.active = true;
     this.compose('thing', this.changing ? lines.make.change : lines.make.title(place.asks), this.ideas('thing', place.asks));
     if (this.changing) this.look(this.changing.thing, 'thing', '', null);
     if (words) this.submit('thing', words);
   }
   hat(words = ''): void {
+    this.game.pulse.step('opened-making');
     this.place = HAT; this.active = true;
     this.compose('hat', lines.make.hat, this.ideas('hat', ''));
     if (words) this.submit('hat', words);
   }
-  wish(spot: string | null): void {
+  wish(spot: string | null, draft = ''): void {
     this.active = true;
     this.place = { ...HAT, spot };
-    this.compose('wish', lines.wish.title, ['a bridge that remembers who crossed it', 'somewhere to be alone with someone', 'a door that opens on the last note', 'something the lake would be jealous of']);
+    this.compose('wish', lines.wish.title, [...(draft ? [draft] : []), 'a bridge that remembers who crossed it', 'somewhere to be alone with someone', 'a door that opens on the last note', 'something the lake would be jealous of']);
   }
   /** A line to your own agent. It stays open, so the two of you can go back and forth. */
   talk(words = ''): void {
@@ -203,14 +206,15 @@ export class Making {
   private compose(kind: ComposeKind, title: string, ghosts: string[], note?: string, choices?: { id: string; label: string; quiet?: boolean }[]): void {
     this.talking = kind === 'tell';
     this.game.ui.button(null);
-    this.game.ui.compose({ kind, title, ghosts, more: (typed) => this.game.finish(kind, typed), note, choices });
+    this.game.ui.compose({ kind, title, ghosts, more: (typed) => this.game.finish(kind, typed), note, choices, shareWish: kind === 'wish' && this.game.link.state === 'live' && !this.game.friends ? WISHES.share : undefined });
   }
 
-  submit(kind: ComposeKind, text: string): void {
+  submit(kind: ComposeKind, text: string, share = false): void {
     const { game } = this;
-    if (kind === 'wish') { game.link.send({ t: 'wish', spot: this.place.spot, text }); game.ui.line(lines.wish.hung, 8); this.close(); return; }
+    if (kind === 'wish') { game.link.send({ t: 'wish', spot: this.place.spot, text, share }); game.ui.line(share ? lines.wish.shared : lines.wish.hung, 8); this.close(); return; }
     if (kind !== 'thing' && kind !== 'hat') return;
     const seed = Math.floor(Math.random() * 1e9), found = sketch(text, { kind, size: this.place.size, seed });
+    if (!found || found.missed.length) game.pulse.misses(found ? found.missed.join(' ') : text);
     if (!found) {
       if (this.draft) this.takeDown(this.draft.view);
       this.draft = null; this.words = text;
@@ -250,7 +254,7 @@ export class Making {
   choose(kind: ComposeKind, choice: string): void {
     const { game } = this, d = this.draft;
     if (choice === 'drop') { if (d?.offer) game.answerOffer(false); this.close(); return; }
-    if (choice === 'night') { const text = d?.words || this.words; if (text) { game.link.send({ t: 'wish', spot: this.place.spot, text }); game.ui.line(lines.wish.hung, 8); } this.close(); return; }
+    if (choice === 'night') { const text = d?.words || this.words, spot = this.place.spot; this.close(); if (text) this.wish(spot, text); return; }
     if (choice === 'ask') { this.waiting = true; game.tell(d?.words || this.words || 'What would you put here?'); game.ui.line(lines.make.asked, 6); return; }
     if (!d) return;
     if (choice === 'keep') {

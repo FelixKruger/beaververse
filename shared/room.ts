@@ -22,6 +22,8 @@ import { MODES, PHRASES, PROTOCOL } from './protocol.ts';
 import type { Band, Coat, Companion, IsleCard, Mode, News, Person, RimLog, ToRoom, ToYou, TownThing, Wish } from './protocol.ts';
 import { readThing } from './thing.ts';
 import type { Thing } from './thing.ts';
+import type { Ruling, Sharing } from './ruling.ts';
+import { keepRuling, wishFor } from './town-decisions.ts';
 import { friendlyName, hasBadWords, hasLink, isFriendlyName, readLine, readName } from './words.ts';
 
 export const RULES = {
@@ -55,7 +57,7 @@ export const NIGHT = 'night';
 export interface Keeper { id: string; hash: string; name: string; chosen: boolean; coat: Coat; mark: number; slapped: boolean; seen: number; logs: number }
 /** One version of something standing in a spot. `room` is the friends room it was made in. */
 export interface Piece { id: string; spot: string; thing: Thing; by: string; mark: number; at: number; from?: string; rings: { by: string; mark: number }[]; state: 'shown' | 'waiting'; room: string | null }
-export interface KeptWish extends Wish { room: string | null }
+export interface KeptWish extends Wish { room: string | null; offered?: true; sharing?: Sharing; votes?: { by: string; group: string }[] }
 /** `who` is the person the line talks about, so it can go when they do. It never leaves the server. */
 interface Note extends News { about?: string; n?: number; who?: string }
 
@@ -71,6 +73,7 @@ export interface World {
   verdicts: Record<string, 'undone' | 'hidden' | 'cleared'>;
   reports: Record<string, string[]>;
   wishes: KeptWish[];
+  rulings: Ruling[];
   isles: Record<string, { id: string; isle: Isle; at: number; by?: string; repo?: string }>;
   removed: Record<string, import('./protocol.ts').RemovedIsle>;
   links: Record<string, { id: string; repo: string; at: number }>;
@@ -86,12 +89,14 @@ export type Fact =
   | { k: 'seen'; at: number; by: string }
   | { k: 'log'; at: number; log: RimLog }
   | { k: 'raise'; at: number; rim: RimLog[] }
-  | { k: 'piece'; at: number; piece: Piece }
+  | { k: 'piece'; at: number; piece: Piece; ruling?: Ruling }
   | { k: 'undo'; at: number; by: string; id: string }
-  | { k: 'report'; at: number; by: string; id: string }
+  | { k: 'report'; at: number; by: string; id: string; desk?: true }
   | { k: 'review'; at: number; id: string; ok: boolean }
-  | { k: 'back'; at: number; id: string }
+  | { k: 'back'; at: number; id: string; ruling?: Ruling }
   | { k: 'wish'; at: number; wish: KeptWish }
+  | { k: 'wish-paw'; at: number; id: string; by: string; group: string }
+  | { k: 'ruling'; at: number; ruling: Ruling }
   | { k: 'wish-is'; at: number; id: string; state: Wish['state']; note?: string; by?: string }
   | { k: 'isle'; at: number; by: string; id: string; isle: Isle }
   | { k: 'isle-put'; at: number; by: string; id: string; isle: Isle; repo?: string; fresh?: true }
@@ -104,6 +109,7 @@ export type Fact =
 export interface Store {
   privateGet?(key: string): string | null;
   privateSet?(key: string, value: string | null): void;
+  privateBatch?(rows: [key: string, value: string | null][]): void;
   erase?(world: World, owner: string): void;
   /** The last snapshot, and every fact kept since. */
   load(): { base: World | null; facts: Fact[] };
@@ -300,7 +306,7 @@ function freshRing(at: number, random: () => number): RimLog[] {
 
 // ---------------------------------------------------------------- facts into world
 
-const emptyWorld = (): World => ({ ring: 1, rim: [], full: null, bands: [], pieces: {}, verdicts: {}, reports: {}, wishes: [], isles: {}, links: {}, people: {}, news: {}, removed: {} });
+const emptyWorld = (): World => ({ ring: 1, rim: [], full: null, bands: [], pieces: {}, verdicts: {}, reports: {}, wishes: [], rulings: [], isles: {}, links: {}, people: {}, news: {}, removed: {} });
 const NEWS_KEPT = 20, MONTH = 30 * 86_400_000;
 const slotPlace = (slot: number): P3 => { const { x, z } = slotAt(slot); return [round(x, 100), POND.rim, round(z, 100)]; };
 const spotPlace = (spot: string): P3 => SPOTS.find((s) => s.id === spot)?.at ?? [BELL.x, POND.rim, -POND.f];
@@ -369,6 +375,7 @@ function change(w: World, f: Fact): Told[] {
       versions.push(piece);
       if (versions.length > RULES.versions) { const [old] = versions.splice(0, 1); delete w.verdicts[old!.id]; delete w.reports[old!.id]; }
       if (before && before.by !== piece.by && piece.state === 'shown') tell(before.by, { kind: 'changed', at: f.at, who: piece.by, text: piece.spot === PLONK ? `${nameOf(w, piece.by)} gave Old Plonk a new hat. Yours is safe in the box.` : `${nameOf(w, piece.by)} carried on with your "${before.thing.name}". Your mark is still on it.`, go: spotPlace(piece.spot) });
+      if (f.ruling) keepRuling(w, f.ruling, piece, tell);
       break;
     }
     case 'undo': {
@@ -382,7 +389,13 @@ function change(w: World, f: Fact): Told[] {
     case 'report': {
       const by = (w.reports[f.id] ??= []);
       if (!by.includes(f.by)) by.push(f.by);
-      if (by.length >= RULES.reports && !w.verdicts[f.id]) w.verdicts[f.id] = 'hidden';
+      if (!f.desk && by.length >= RULES.reports && !w.verdicts[f.id]) w.verdicts[f.id] = 'hidden';
+      break;
+    }
+    case 'ruling': keepRuling(w, f.ruling, f.ruling.target === 'piece' ? pieceById(w, f.ruling.id) : null, tell); break;
+    case 'wish-paw': {
+      const wish = w.wishes.find(q => q.id === f.id);
+      if (wish) (wish.votes ??= []).push({ by: f.by, group: f.group });
       break;
     }
     case 'review': {
@@ -398,6 +411,7 @@ function change(w: World, f: Fact): Told[] {
       const versions = w.pieces[piece.spot]!;
       versions.push(...versions.splice(versions.indexOf(piece), 1));
       w.verdicts[f.id] = 'cleared'; piece.state = 'shown';
+      if (f.ruling) keepRuling(w, f.ruling, piece, tell);
       break;
     }
     case 'wish': w.wishes.push(f.wish); break;
@@ -641,7 +655,7 @@ export function readTown(raw: unknown, now: number): Extract<Fact, { k: 'begin' 
 
 // ---------------------------------------------------------------- one copy of the town
 
-type Kind = ToRoom['t'];
+type Kind = Exclude<ToRoom['t'], 'pulse' | 'pulse-off' | 'wish-paw'>;
 /** How often each kind of message may come from one person: this many at once, then this many a second. */
 const PACE_OF: Record<Kind, [most: number, perSecond: number]> = {
   'meet-hide': [24, 2], 'meet-report': [4, 0.01], 'meet-card': [4, 1], 'meet-slap': [5, 2], 'meet-wave': [4, 0.8], 'meet-go': [2, 0.2], folk: [4, 0.3], hello: [4, 0.2], move: [50, 30], slap: [4, 1.6], log: [6, 0.5], thing: [4, 0.1], 'plonk-hat': [3, 0.07], undo: [6, 0.5], wish: [3, 0.02], phrase: [4, 0.5], say: [6, 0.8], paw: [4, 0.5], coat: [5, 0.3], report: [4, 0.01],
@@ -699,6 +713,7 @@ export interface RoomOptions {
   random?: () => number;
   door?: Door;
   brain?: TalkBrain;
+  desk?: boolean;
 }
 
 export class Room {
@@ -719,6 +734,7 @@ export class Room {
   private readonly store: Store;
   private readonly random: () => number;
   private readonly door: Door | null;
+  private readonly desk: boolean;
   private readonly onStump = new Map<number, string[]>();
   private planned: Planned[] = [];
   private lastMoves = 0;
@@ -727,9 +743,10 @@ export class Room {
   private presence(): void { this.everyone({ t: 'presence', count: this.people.size, lastLeft: this.lastLeft }); }
   private nextGrumble = 0;
 
-  constructor({ id, friends, store, now, send, random = Math.random, door, brain }: RoomOptions) {
+  constructor({ id, friends, store, now, send, random = Math.random, door, brain, desk = false }: RoomOptions) {
     this.id = id; this.friends = friends; this.now = now; this.sendRaw = send; this.store = store; this.random = random; this.door = door ?? null;
     this.zero = now();
+    this.desk = desk && !friends;
     this.ledger = ledgerOf(store, now(), random);
     this.ledger.rooms.add(this);
     this.sim.logs = this.ledger.world.rim.length;
@@ -901,7 +918,7 @@ export class Room {
         if (wishes.length >= RULES.wishes) return 'The wish tree has no branch left. Tell whoever looks after the town.';
         this.remember(p, now);
         const id = newId('w');
-        this.ledger.record({ k: 'wish', at: now, wish: { id, spot, text, by: me, at: now, state: 'waiting', room: this.friends ? this.id : null } });
+        this.ledger.record({ k: 'wish', at: now, wish: { id, spot, text, by: me, at: now, state: 'waiting', room: this.friends ? this.id : null, ...(this.desk && m.share === true ? { offered: true } : {}) } });
         return this.kept(p, id, t);
       }
       case 'phrase': {
@@ -1253,7 +1270,7 @@ export class Room {
     if (why) return why;
     this.remember(p, now);
     const rings = before ? [...before.rings.filter((r) => r.by !== before.by), { by: before.by, mark: before.mark }].slice(-24) : [], id = newId('t');
-    this.ledger.record({ k: 'piece', at: now, piece: { id, spot, thing: read.thing, by: p.me.id, mark: p.keeper.mark, at: now, ...(before ? { from: before.id } : {}), rings, state: looksFine(read.thing) ? 'shown' : 'waiting', room: this.friends ? this.id : null } });
+    this.ledger.record({ k: 'piece', at: now, piece: { id, spot, thing: read.thing, by: p.me.id, mark: p.keeper.mark, at: now, ...(before ? { from: before.id } : {}), rings, state: !this.desk && looksFine(read.thing) ? 'shown' : 'waiting', room: this.friends ? this.id : null } });
     return this.kept(p, id, kind === 'hat' ? 'plonk-hat' : 'thing');
   }
 
@@ -1275,7 +1292,7 @@ export class Room {
     if (piece.by === p.me.id) return 'That one is yours. You can take it back instead.';
     if (w.reports[id]?.includes(p.me.id)) return 'You have reported that already. You will not see it again.';
     this.remember(p, now);
-    this.ledger.record({ k: 'report', at: now, by: p.me.id, id });
+    this.ledger.record({ k: 'report', at: now, by: p.me.id, id, ...(this.desk && 'room' in piece && piece.room === null ? { desk: true } : {}) });
     return this.kept(p, id, 'report');
   }
 
@@ -1362,12 +1379,7 @@ export class Room {
     return { ...log, maker: nameOf(w, log.by), ...(plain ? { log: plainLog(log.log.wood), plain: true } : {}) };
   }
   private dressBand(band: Band, person: string): Band { return { ...band, logs: band.logs.map((l) => this.dressLog(l, person)) }; }
-  /** Strangers see that a wish hangs there, not what it says. */
-  private dressWish({ room, ...wish }: KeptWish, person: string): Wish {
-    if (wish.by === person || (this.friends && room === this.id)) return wish;
-    const { note: _, ...rest } = wish;
-    return { ...rest, text: '' };
-  }
+  private dressWish(wish: KeptWish, person: string): Wish { return wishFor(wish, person, this.friends ? this.id : null); }
   private islesFor(person: string): IsleCard[] {
     const { isles, links } = this.ledger.world, cards: (IsleCard & { at: number })[] = [];
     for (const [key, entry] of Object.entries(isles)) { const { id, isle, at } = entry, by = entry.by ?? key; if (isle.door === 'open' || (by === person && isle.door === 'link')) cards.push({ id, name: isle.name, by, hue: hueOf(isle.land.color), seed: isle.seed, what: isleWords(isle), door: isle.door, ...(entry.repo ? { repo: entry.repo } : {}), maker: nameOf(this.ledger.world, by), at }); }
@@ -1407,8 +1419,11 @@ export class Room {
         this.refresh();
         break;
       case 'log': case 'piece': case 'undo': case 'review': case 'back': this.refresh(); break;
-      case 'wish': case 'wish-is': {
-        const wish = w.wishes.find((q) => q.id === (f.k === 'wish' ? f.wish.id : f.id));
+      case 'ruling':
+        if (f.ruling.target === 'piece') { this.refresh(); break; }
+        // A ruling on a wish changes whether the words are visible.
+      case 'wish': case 'wish-is': case 'wish-paw': {
+        const wish = w.wishes.find((q) => q.id === (f.k === 'wish' ? f.wish.id : f.k === 'ruling' ? f.ruling.id : f.id));
         if (wish) for (const p of this.people.values()) this.send(p.client, { t: 'wish', wish: this.dressWish(wish, p.me.id) });
         break;
       }

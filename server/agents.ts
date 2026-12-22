@@ -12,7 +12,8 @@ import { BPM, CROSS, POND, PondSim, SLOTS, facing, inPond, msOf, other, rippleBe
 import type { Stump, Wave } from '../shared/pond.ts';
 import type { Companion, Offer, ToRoom } from '../shared/protocol.ts';
 import { Allowance, NIGHT, paced, PLONK, RIVER, newId, newKey, ownIsles, thingSize, tooBig } from '../shared/room.ts';
-import type { Door, Ledger, OwnerTalk, Piece, Room } from '../shared/room.ts';
+import { openWish } from '../shared/town-decisions.ts';
+import type { KeptWish, Door, Ledger, OwnerTalk, Piece, Room } from '../shared/room.ts';
 import { DOES, HEARS, LIMITS, SHAPES, STUFF, readThing } from '../shared/thing.ts';
 import type { Thing } from '../shared/thing.ts';
 import { hasBadWords, hasLink, readLine, readName, withoutLinks, wordPair } from '../shared/words.ts';
@@ -378,12 +379,13 @@ export class Agents implements Door {
 
   private wishes(g: Grant): unknown[] {
     const room = this.place(g);
-    return this.ledger.world.wishes.filter((w) => w.state === 'waiting' && w.by === g.owner).slice(-20).map((w) => ({ id: w.id, spot: w.spot, asks: SPOTS.find((s) => s.id === w.spot)?.asks ?? null, letters: w.text.length, from: this.wisher(g, room, w), ...(this.claims.has(w.id) ? { taken: this.claims.get(w.id)!.by === g.owner ? 'by you' : 'by another companion' } : {}) }));
+    return this.ledger.world.wishes.filter((w) => w.state === 'waiting' && this.mayRead(g, w)).slice(-20).map((w) => ({ id: w.id, spot: w.spot, asks: SPOTS.find((s) => s.id === w.spot)?.asks ?? null, letters: w.text.length, from: this.wisher(g, room, w), ...(this.claims.has(w.id) ? { taken: this.claims.get(w.id)!.by === g.owner ? 'by you' : 'by another companion' } : {}) }));
   }
   private wisher(g: Grant, room: Room, w: { by: string; room: string | null }): string { return w.by === g.owner ? 'your person' : room.friends && w.room === room.id ? 'someone in this room' : 'a stranger'; }
-  private mayRead(g: Grant, room: Room, w: { by: string; room: string | null; text: string }): boolean { return this.wisher(g, room, w) !== 'a stranger' || (!hasBadWords(w.text) && !hasLink(w.text)); }
+  /** Their own person's, and those whose makers let others read and back them. */
+  private mayRead(g: Grant, w: KeptWish): boolean { return w.by === g.owner || (openWish(w) && !hasBadWords(w.text) && !hasLink(w.text)); }
   private takeWish(g: Grant, body: Fields): unknown {
-    const room = this.place(g), wish = this.ledger.world.wishes.find((w) => w.id === body.id && w.state === 'waiting' && w.by === g.owner);
+    const room = this.place(g), wish = this.ledger.world.wishes.find((w) => w.id === body.id && w.state === 'waiting' && this.mayRead(g, w));
     if (!wish) return refuse(404, 'That wish is not waiting any more. GET /a/wish lists the ones that are.');
     const claim = this.claims.get(wish.id);
     if (claim && claim.by !== g.owner) return refuse(409, 'Another companion is working on that one. Try a different wish.');

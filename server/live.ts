@@ -6,21 +6,37 @@ import { Allowance, LASTS, RULES, Room, ledgerOf, paced } from '../shared/room.t
 import type { Store } from '../shared/room.ts';
 import { Agents, CODE_LETTERS, newCode } from './agents.ts';
 import { OAuth } from './oauth.ts';
+import { Architect } from './architect.ts';
+import type { ArchitectSettings } from './architect.ts';
+import { Pulse } from './pulse.ts';
+import { DAY } from '../shared/pulse.ts';
+import { BeaverReviews } from './beaver-reviews.ts';
+import { beaverReports } from '../shared/meet.ts';
+import type { ReadBeaverReports } from './beaver-reviews.ts';
 export const HEAVIEST = 450_000;
 const TOWN = 'town', COMFORTABLE = 16;
 /** The most this one town takes on at once. */
 const LINES = 600, ROOMS = 300;
 export interface Socket { readyState: number; bufferedAmount: number; send(text: string): void; terminate(): void; close(code: number, why: string): void }
-export interface Line { id: string; socket: Socket; address: string; origin: string; room: Room | null; alive: boolean; allow: Allowance; hellos: Allowance; said: boolean; /** Messages sent far too fast, so far. */ rush: number }
+export interface Line { id: string; socket: Socket; address: string; origin: string; room: Room | null; alive: boolean; allow: Allowance; hellos: Allowance; pulse: Allowance; noTracking: boolean; said: boolean; /** Messages sent far too fast, so far. */ rush: number }
 export const SECURITY = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "object-src 'none'; base-uri 'self'; frame-ancestors 'self'" };
-export const addressGroup = (address: string): string => { const a = address.replace(/^::ffff:/, ''); return a.includes(':') ? a.split(':').slice(0, 4).join(':') : a; };
+export function addressGroup(address: string): string {
+  const a = address.toLowerCase().replace(/^::ffff:(?=\d+\.)/, '');
+  if (!a.includes(':')) return a;
+  const [head, tail] = a.split('::'), first = head ? head.split(':') : [], end = tail ? tail.split(':') : [];
+  if (tail !== undefined && first.length + end.length < 8) first.push(...Array<string>(8 - first.length - end.length).fill('0'), ...end);
+  return first.slice(0, 4).map(word => word.replace(/^0+(?=.)/, '')).join(':');
+}
 export function mayCall(origin: string | null | undefined, own: string, allowed: string[] = []): boolean {
   return !origin || origin === own || allowed.includes(origin);
 }
-export function liveTown(store: Store, options: { waitMs?: number; spaceMs?: number; cimd?: boolean; talk?: TalkSettings; now?: () => number } = {}) {
+export function liveTown(store: Store, options: { waitMs?: number; spaceMs?: number; cimd?: boolean; talk?: TalkSettings; architect?: ArchitectSettings; readBeaverReports?: ReadBeaverReports; now?: () => number } = {}) {
   const now = options.now ?? Date.now, started = now(), ledger = ledgerOf(store, now());
   const talk = new TalkService(store, options.talk, now);
+  const architect = new Architect(ledger, store, options.architect, now), pulse = new Pulse(store, now);
+  const beaverReviews = new BeaverReviews(store, options.readBeaverReports ?? beaverReports, now);
   const lines = new Map<string, Line>(), rooms = new Map<string, Room>(), knocks = new Map<string, Allowance>(), leaves = new Map<string, Allowance>(), shut = new Map<string, number>();
+  const invites = new Map<string, number>(JSON.parse(store.privateGet?.('desk:invites') ?? '[]'));
   const oauth = new OAuth(store, ledger, now, fetch, options.cimd);
   const agents = new Agents({ ledger, now, oauth, origin: (client) => lines.get(client)?.origin ?? '', ...options });
   let nextLine = 0;
@@ -39,14 +55,23 @@ export function liveTown(store: Store, options: { waitMs?: number; spaceMs?: num
 
   function room(id: string, friends: boolean): Room {
     let r = rooms.get(id);
-    if (!r) rooms.set(id, (r = new Room({ id, friends, store, now, send, door: agents, brain: (owner,c) => talk.answer(owner,c) })));
+    if (!r) rooms.set(id, (r = new Room({ id, friends, store, now, send, door: agents, desk: true, brain: (owner,c) => talk.answer(owner,c) })));
     return r;
   }
   room(TOWN, false);
   /** `asked` is a friends code, 'new' for a fresh one, or null for the town. Null back means it is not a code at all. */
   function seat(asked: unknown): Room | null {
     if (rooms.size >= ROOMS && !(typeof asked === 'string' && rooms.has(asked.toUpperCase().replace(/[\s-]/g, '')))) asked = null;
-    if (asked === 'new') return room(newCode(), true);
+    if (asked === 'new') {
+      let code = newCode();
+      while (invites.has(code) || rooms.has(code)) code = newCode();
+      const time = now();
+      for (const [old, until] of invites) if (until <= time) invites.delete(old);
+      if (invites.size >= 512) invites.delete(invites.keys().next().value!);
+      invites.set(code, time + 30 * DAY);
+      store.privateSet?.('desk:invites', JSON.stringify([...invites]));
+      return room(code, true);
+    }
     const code = typeof asked === 'string' ? asked.toUpperCase().replace(/[\s-]/g, '') : '';
     if (code.length === 6 && [...code].every((c) => CODE_LETTERS.includes(c))) return room(code, true);
     if (asked !== null && asked !== undefined && !/^town(-\d+)?$/.test(String(asked))) return null;
@@ -62,6 +87,7 @@ export function liveTown(store: Store, options: { waitMs?: number; spaceMs?: num
     return room(`${TOWN}-${n}`, false);
   }
   const depart = (line: Line) => {
+    pulse.depart(line.id);
     const r = line.room;
     line.room = null;
     const owner = r?.people.get(line.id)?.me.id;
@@ -71,8 +97,23 @@ export function liveTown(store: Store, options: { waitMs?: number; spaceMs?: num
   };
 
   function hear(line: Line, message: unknown, size: number): void {
-    const m = message as { t?: unknown; room?: unknown } | null, t = m && typeof m === 'object' ? m.t : null;
+    const m = message as { t?: unknown; room?: unknown; key?: unknown } | null, t = m && typeof m === 'object' ? m.t : null;
     if (size > 20_000 && t !== 'isle-save' && t !== 'isle-act' && t !== 'place') { send(line.id, { t: 'no', what: typeof t === 'string' ? t.slice(0, 20) : 'message', why: 'That is too big to carry.' }); return; }
+    if (t === 'pulse-off') { pulse.depart(line.id); return; }
+    if (t === 'pulse' || t === 'wish-paw') {
+      const r = line.room, p = r?.people.get(line.id);
+      if (!r || r.friends || !p) return;
+      if (t === 'pulse') {
+        if (!line.noTracking && architect.switches.pulse && size <= 2048 && line.pulse.take(now())) pulse.hear(line.id, line.address, message, { room: r.id, at: p.me.place ? null : p.me.at });
+      } else {
+        const id = (m as { id?: unknown }).id;
+        if (typeof id === 'string' && id.length <= 32 && !p.me.place) {
+          const ok = !ledger.full(now()) && paced(leaves, line.address, () => new Allowance(80, 1 / 20)).take(now()) && architect.paw(id, p.me.id, line.address, p.keeper);
+          send(line.id, ok ? { t: 'kept', what: t, id } : { t: 'no', what: t, why: 'This paw could not be added. A wish takes one paw from each home.' });
+        }
+      }
+      return;
+    }
     if (t !== 'hello') {
       // Once somebody has come in elsewhere with the same key, this line has nobody on it.
       if (line.room?.people.has(line.id)) {
@@ -85,20 +126,43 @@ export function liveTown(store: Store, options: { waitMs?: number; spaceMs?: num
     }
     line.said = true;
     if (!line.hellos.take(now())) { send(line.id, { t: 'no', what: 'hello', why: 'That was a little quick. Give it a moment and try again.' }); return; }
+    if (!architect.switches.doors) {
+      const code = typeof m!.room === 'string' ? m!.room.toUpperCase().replace(/[\s-]/g, '') : '';
+      const invited = (invites.get(code) ?? 0) > now();
+      if (!invited && !(m!.room === 'new' && line.room?.people.has(line.id))) {
+        send(line.id, { t: 'no', what: 'hello', why: 'The town is resting. A friend’s invitation will still let you in.' });
+        return;
+      }
+    }
+    if (m!.room === 'new' && line.room && !line.room.friends && architect.switches.pulse) pulse.invited(line.id);
     depart(line);
     const r = seat(m!.room);
     if (!r) { send(line.id, { t: 'no', what: 'hello', why: 'A friend’s room has a code of six letters. That was not one.' }); return; }
+    const returning = ledger.find(m!.key)?.keeper;
+    if (!r.friends && returning && beaverReviews.hidden(returning.id)) {
+      send(line.id, { t: 'no', what: 'hello', why: 'The public town is taking a day apart. A friend’s room is still open to you.' });
+      return;
+    }
     line.room = r;
     if (!r.join(line.id, message)) depart(line);
   }
 
-  return { ledger, agents, oauth, talk, lines, rooms, hear,
+  return { ledger, agents, oauth, talk, architect, pulse, beaverReviews, lines, rooms, hear,
+    reviewBeaver(id: string, newest: number, hide: boolean): boolean {
+      if (!beaverReviews.decide(id, newest, hide)) return false;
+      const found = ledger.present.get(id), line = found && lines.get(found.client);
+      if (hide && line && line.room && !line.room.friends) {
+        depart(line);
+        send(line.id, { t: 'no', what: 'hello', why: 'The public town is taking a day apart. A friend’s room is still open to you.' });
+      }
+      return true;
+    },
     admit(address: string, limit = 24): boolean {
       if ((shut.get(address) ?? 0) > now()) return false;
       return lines.size < LINES && paced(knocks, address, () => new Allowance(40, 1)).take(now()) && [...lines.values()].filter(l => l.address === address).length < limit;
     },
-    connect(socket: Socket, address: string, origin: string): Line {
-      const line: Line = { id: `c${++nextLine}`, socket, address, origin, room: null, alive: true, allow: new Allowance(150, 40), hellos: new Allowance(5, 0.2), said: false, rush: 0 };
+    connect(socket: Socket, address: string, origin: string, noTracking = false): Line {
+      const line: Line = { id: `c${++nextLine}`, socket, address, origin, room: null, alive: true, allow: new Allowance(150, 40), hellos: new Allowance(5, 0.2), pulse: new Allowance(4, 0.05), noTracking, said: false, rush: 0 };
       lines.set(line.id, line); return line;
     },
     /** A walking beaver sends about thirteen messages a second. Something that never stops sending far more is not a beaver, and every message counts against the town's day. */
@@ -110,8 +174,8 @@ export function liveTown(store: Store, options: { waitMs?: number; spaceMs?: num
       line.socket.close(4008, 'Too many messages'); return false;
     },
     disconnect(line: Line) { depart(line); lines.delete(line.id); },
-    tick() { for (const r of rooms.values()) r.tick(); agents.tick(); },
+    tick() { for (const r of rooms.values()) r.tick(); agents.tick(); pulse.tick(); },
     health() { return { ok: true, people: [...rooms.values()].reduce((n,r) => n + r.people.size, 0), rooms: rooms.size, ring: ledger.world.ring, logs: ledger.world.rim.length, upSeconds: Math.round((now()-started)/1000) }; },
-    close() { talk.off(); agents.close(); for (const line of lines.values()) { depart(line); line.socket.close(1001, 'The town is restarting'); } for (const r of rooms.values()) r.close(); ledger.close(now()); }
+    close() { talk.off(); architect.stop(); agents.close(); for (const line of lines.values()) { depart(line); line.socket.close(1001, 'The town is restarting'); } for (const r of rooms.values()) r.close(); pulse.tick(true); ledger.close(now()); }
   };
 }

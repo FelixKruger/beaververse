@@ -4,5 +4,5 @@ if(!address || !key) throw new Error('Set NEARLY_OWNER_KEY, then give the town a
 const url=new URL('/owner',address);
 if(url.protocol !== 'https:' && !['127.0.0.1','localhost'].includes(url.hostname)) throw new Error('Use https.');
 const body=action==='restore'?{action,time:id}:{action,id};
-const response=await fetch(url,{method:action==='list'?'GET':'POST',headers:{Authorization:`Bearer ${key}`},...(action==='list'?{}:{body:JSON.stringify(body)})});
+const response=await fetch(url,{method:action==='list'?'GET':'POST',headers:{Authorization:`Bearer ${key}`,Origin:url.origin},...(action==='list'?{}:{body:JSON.stringify(body)})});
 console.log(await response.text());if(!response.ok)process.exitCode=1;

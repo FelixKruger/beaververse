@@ -6,6 +6,7 @@ import type { LogShape } from './log.ts';
 import type { Arrival, Ripple, Stump, Wave } from './pond.ts';
 import type { Thing } from './thing.ts';
 import type { EarthPatch } from './earth.ts';
+import type { PulseBatch } from './pulse.ts';
 
 export const PROTOCOL = 2;
 
@@ -25,7 +26,7 @@ export interface RimLog { id: string; slot: number; log: LogShape; by: string; m
 export interface Band { n: number; logs: RimLog[]; at: number }
 /** Something standing in an open spot in town. */
 export interface TownThing { id: string; spot: string; thing: Thing; by: string; mark: number; at: number; from?: string; rings: { by: string; mark: number; maker?: string }[]; state: 'shown' | 'waiting'; maker?: string }
-export interface Wish { id: string; spot: string | null; text: string; by: string; at: number; state: 'waiting' | 'building' | 'built' | 'not-this-time'; note?: string }
+export interface Wish { id: string; spot: string | null; text: string; by: string; at: number; state: 'waiting' | 'building' | 'built' | 'not-this-time'; note?: string; public?: true; paws?: number; backed?: boolean }
 /** What an agent suggests to its own person. Nothing exists until they say yes. */
 export interface Offer { id: string; what: 'log' | 'thing' | 'hat' | 'isle'; slot?: number; spot?: string; log?: LogShape; thing?: Thing; isle?: Partial<Isle>; island?: string; why: string }
 /** What happened to things you made, since you were last here. Only ever true events. */
@@ -38,6 +39,9 @@ export type ToRoom =
   | { t: 'meet-wave'; to: string }
   | { t: 'meet-slap' }
   | { t: 'meet-card'; flop: number; n: number }
+  | PulseBatch
+  | { t: 'pulse-off' }
+  | { t: 'wish-paw'; id: string }
   | { t: 'folk'; what: 'talk' | 'hide' | 'tag' | 'stop'; text?: string }
   | { t: 'hello'; v: number; key: string | null; name: string | null; coat: Coat; room: string | null; hidden?: string[] }
   | { t: 'move'; at: [number, number, number]; yaw: number; mode: Mode; vy: number; pitch?: number }
@@ -46,7 +50,7 @@ export type ToRoom =
   | { t: 'thing'; spot: string; thing: Thing; from?: string }
   | { t: 'plonk-hat'; thing: Thing }
   | { t: 'undo'; id: string }
-  | { t: 'wish'; spot: string | null; text: string }
+  | { t: 'wish'; spot: string | null; text: string; share?: boolean }
   | { t: 'phrase'; n: number }
   | { t: 'say'; text: string; to?: string }
   | { t: 'paw'; to: string; yes?: boolean; letGo?: boolean }

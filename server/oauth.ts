@@ -34,7 +34,7 @@ export class OAuth {
   private readonly farewells = new Allowance(10, 1 / 30);
   private readonly cimd: boolean;
   revoked: (owner: string, id?: string) => void = () => {};
-  erased: () => void = () => {};
+  erased: (owner: string) => void = () => {};
   constructor(store: Store, ledger: Ledger, now = Date.now, metadata = fetch, cimd = true) {
     this.cimd=cimd; this.store=store; this.ledger=ledger; this.now=now; this.metadata=metadata.bind(globalThis);
     this.state = JSON.parse(store.privateGet?.('oauth') ?? '{"clients":[],"grants":[]}');
@@ -159,7 +159,7 @@ export class OAuth {
           const b = await smallJson(request,2000); if (b.confirm !== 'forget' || typeof b.take !== 'boolean') throw new Error('Please choose clearly.');
           if (!still()) return json({ why:'Your beaver key is needed.' },401);
           for (const g of this.state.grants.filter(g => g.owner === person.id)) this.revoke(g.id);
-          this.revoked(person.id); this.ledger.forget(person.id,b.take,key); this.erased(); return json({ok:true});
+          this.revoked(person.id); this.ledger.forget(person.id,b.take,key); this.erased(person.id); return json({ok:true});
         }
       }
       if (p === '/oauth/register' && request.method === 'POST') {

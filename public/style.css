@@ -34,6 +34,9 @@
 .cut .hollow { fill: #fbf1da; stroke: #a98753; stroke-width: 1.4; }
 .cut .stitch { fill: none; stroke: #b9c1f4; stroke-width: 1.7; stroke-dasharray: 7 5; stroke-linecap: round; }
 .cut.sheet { filter: drop-shadow(0 5px 9px rgba(8, 4, 12, .5)); }
+#ui .wish-share { display: flex; align-items: center; gap: .5rem; min-height: 2.75rem; color: var(--ink-soft); font: 500 .95rem var(--plain); cursor: pointer; }
+#ui .wish-share[hidden] { display: none; }
+#ui .wish-share input { width: 1.2rem; height: 1.2rem; margin: 0; accent-color: var(--indigo); }
 
 /* ---------- Things you press ---------- */
 #ui .peg, #ui .slip { position: relative; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; gap: .55em; min-height: max(44px, 2.75rem); padding: .4rem 1.2rem; font: 600 1.0625rem/1.15 var(--plain); font-size-adjust: .48; text-align: center; transition: transform .09s; }

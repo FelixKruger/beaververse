@@ -21,13 +21,21 @@ export function sqliteStore(file: string, seed?: unknown): SqliteStore {
   const last = db.prepare('SELECT coalesce(max(seq), 0) AS seq FROM events');
   const changes = db.prepare('PRAGMA data_version');
   const keep = db.prepare('INSERT INTO snapshot (id, seq, body) VALUES (1, ?, ?) ON CONFLICT (id) DO UPDATE SET seq = excluded.seq, body = excluded.body');
+  const writePrivate = db.prepare('INSERT INTO private VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET body=excluded.body');
+  const deletePrivate = db.prepare('DELETE FROM private WHERE key = ?');
+  const privateSet = (key: string, value: string | null) => { if (value === null) deletePrivate.run(key); else writePrivate.run(key, value); };
   let seen = 0, version = -1;
   const read = (rows: Record<string, unknown>[]): Fact[] => rows.map((r) => { seen = Math.max(seen, Number(r.seq)); return JSON.parse(String(r.body)) as Fact; });
 
   return {
     seed,
     privateGet(key) { return (db.prepare('SELECT body FROM private WHERE key = ?').get(key) as { body: string } | undefined)?.body ?? null; },
-    privateSet(key, value) { if (value === null) db.prepare('DELETE FROM private WHERE key = ?').run(key); else db.prepare('INSERT INTO private VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET body=excluded.body').run(key, value); },
+    privateSet,
+    privateBatch(rows) {
+      db.exec('BEGIN IMMEDIATE');
+      try { for (const [key, value] of rows) privateSet(key, value); db.exec('COMMIT'); }
+      catch (error) { db.exec('ROLLBACK'); throw error; }
+    },
     erase(world, owner) {
       db.exec('BEGIN IMMEDIATE');
       try { db.exec('DELETE FROM events; DELETE FROM snapshot;'); keep.run(0, JSON.stringify(world)); db.prepare('DELETE FROM private WHERE key = ?').run(`notes:${owner}`); db.exec('COMMIT'); }

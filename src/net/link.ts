@@ -27,6 +27,7 @@ export class Link {
   private hello: Hello;
   private readonly hear: (m: ToYou) => void;
   private readonly change: (state: Link['state']) => void;
+  sent: (m: ToRoom) => void = () => {};
 
   constructor(hello: Hello, hear: (m: ToYou) => void, change: (state: Link['state']) => void) {
     this.hello = hello; this.hear = hear; this.change = change;
@@ -41,8 +42,13 @@ export class Link {
 
   send(m: ToRoom): void {
     if(this.forgotten)return;
-    if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(m));
+    if (this.socket?.readyState === WebSocket.OPEN) { this.sent(m); this.socket.send(JSON.stringify(m)); }
     else if (this.room) { if (navigator.locks) void navigator.locks.request('beaver.town.write', () => { this.room?.handle('me', m); }); else this.room.handle('me', m); }
+  }
+  pulse(m: import('../../shared/pulse.ts').PulseBatch): boolean {
+    if (this.socket?.readyState !== WebSocket.OPEN || this.socket.bufferedAmount > 8192) return false;
+    this.socket.send(JSON.stringify(m));
+    return true;
   }
   remember(hello: Partial<Hello>): void { this.hello = { ...this.hello, ...hello }; }
 

@@ -7,10 +7,16 @@ export function cloudStore(storage: Storage, seed?: unknown): Store {
   sql.exec('CREATE TABLE IF NOT EXISTS events (seq INTEGER PRIMARY KEY, body TEXT NOT NULL)');
   sql.exec('CREATE TABLE IF NOT EXISTS picture (part INTEGER PRIMARY KEY, seq INTEGER NOT NULL, body TEXT NOT NULL)');
   sql.exec('CREATE TABLE IF NOT EXISTS private (key TEXT PRIMARY KEY, body TEXT NOT NULL)');
+  function put(key: string, value: string | null): void {
+    sql.exec("UPDATE private SET body = printf('%*s', length(CAST(body AS BLOB)), '') WHERE key = ?", key);
+    if (value === null) sql.exec('DELETE FROM private WHERE key = ?', key);
+    else sql.exec('INSERT INTO private VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET body=excluded.body', key, value);
+  }
   return {
     seed, roomy: true,
     privateGet(key) { return String([...sql.exec('SELECT body FROM private WHERE key = ?', key)][0]?.body ?? '') || null; },
-    privateSet(key, value) { storage.transactionSync(() => { sql.exec("UPDATE private SET body = printf('%*s', length(CAST(body AS BLOB)), '') WHERE key = ?", key); if (value === null) sql.exec('DELETE FROM private WHERE key = ?', key); else sql.exec('INSERT INTO private VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET body=excluded.body', key, value); }); },
+    privateSet(key, value) { storage.transactionSync(() => put(key, value)); },
+    privateBatch(rows) { storage.transactionSync(() => { for (const [key, value] of rows) put(key, value); }); },
     erase(world, owner) {
       storage.transactionSync(() => {
         // Equal-byte overwrites scrub freed payload cells too. DELETE alone leaves private text on SQLite free pages.

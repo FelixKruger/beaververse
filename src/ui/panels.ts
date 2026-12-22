@@ -52,6 +52,7 @@ export class Panels {
   private guessing = true;
   private pasting = false;
   private deleting: string | null = null;
+  private shareWish = false;
 
   constructor(on: UiEvents) {
     this.on = on;
@@ -95,7 +96,7 @@ export class Panels {
     }
     const opening = this.kind !== kind;
     if (!this.kind) { const a = document.activeElement; this.from = a instanceof HTMLElement && a.matches(':focus-visible') && !this.el.contains(a) && a !== document.body ? a : null; }
-    if (opening) { this.sig = ''; this.pasting = false; }
+    if (opening) { this.sig = ''; this.pasting = false; this.shareWish = false; }
     this.kind = kind;
     this.refresh();
     this.changed(kind);
@@ -288,9 +289,22 @@ export class Panels {
   }
 
   wishes(): Node[] {
-    const { wishes } = this.data!, form = this.field(WISHES.field, WISHES.ghosts, WISHES.go, (text) => { this.on.submit('wish', text); const b = form.querySelector('textarea')!; b.value = ''; b.dispatchEvent(new Event('input')); });
-    const mine = wishes.filter((w) => w.text), hidden = wishes.length - mine.length;
-    return [words(WISHES.intro, 'lead'), form, hidden ? words(WISHES.others(hidden), 'dim') : null!, mine.length ? h('ul', { class: 'wishes' }, ...[...mine].sort((a, b) => b.at - a.at).map((w) => cut(h('li', { class: w.state }, h('b', {}, w.text), h('small', {}, WISHES.states[w.state]), w.note ? h('p', {}, w.note) : null), 'card', { bite: 9 }))) : words(WISHES.empty, 'dim')].filter(Boolean);
+    const { wishes, me } = this.data!;
+    const box = h('input', { type: 'checkbox', 'data-k': 'wish-share', onchange: () => { this.shareWish = box.checked; } });
+    box.checked = this.shareWish;
+    const form = this.field(WISHES.field, WISHES.ghosts, WISHES.go, (text) => {
+      this.on.submit('wish', text, !me.friends && box.checked);
+      this.shareWish = box.checked = false;
+      const b = form.querySelector('textarea')!; b.value = ''; b.dispatchEvent(new Event('input'));
+    });
+    if (!me.friends) form.insertBefore(h('label', { class: 'wish-share' }, box, WISHES.share), form.children[1] ?? null);
+    const shown = wishes.filter(w => w.text), hidden = wishes.length - shown.length;
+    const cards = shown.sort((a, b) => b.at - a.at).map(w => cut(h('li', { class: w.state },
+      h('b', {}, w.text), h('small', {}, WISHES.states[w.state]),
+      w.public ? words(WISHES.backing(w.paws ?? 0), 'dim') : null,
+      w.public && !w.by && w.state === 'waiting' ? w.backed ? words(WISHES.backed) : quiet(WISHES.back, () => this.on.backWish?.(w.id)) : null,
+      w.note ? words(w.note) : null), 'card', { bite: 9 }));
+    return [words(WISHES.intro, 'lead'), form, ...(hidden ? [words(WISHES.others(hidden), 'dim')] : []), cards.length ? h('ul', { class: 'wishes' }, ...cards) : words(WISHES.empty, 'dim')];
   }
 
   news(): Node[] {
@@ -304,7 +318,7 @@ export class Panels {
     const s = this.data!.settings;
     const flick = (key: 'sound' | 'quietPond' | 'steady' | 'tapToHold' | 'bigText') => this.toggle(SETTINGS[key][0], SETTINGS[key][1], s[key], (v) => this.set(key, v));
     const tiers = (['low', 'mid', 'high'] as const).map((q) => ({ on: s.quality === q, label: SETTINGS.qualities[q], fn: () => this.set('quality', q) }));
-    return [h('div', { class: 'keys' }, h('b', {}, CONTROLS.keys), h('dl', { class: 'keylist' }, ...CONTROLS.list.flatMap(([key, does]) => [h('dt', {}, h('kbd', {}, key)), h('dd', {}, does)]))), flick('sound'), flick('quietPond'), flick('steady'), flick('tapToHold'), flick('bigText'), section(SETTINGS.quality, this.oneOf(SETTINGS.quality, tiers), words(SETTINGS.qualityMore, 'dim'))];
+    return [h('div', { class: 'keys' }, h('b', {}, CONTROLS.keys), h('dl', { class: 'keylist' }, ...CONTROLS.list.flatMap(([key, does]) => [h('dt', {}, h('kbd', {}, key)), h('dd', {}, does)]))), flick('sound'), flick('quietPond'), flick('steady'), flick('tapToHold'), flick('bigText'), this.toggle(...SETTINGS.pulse, s.pulse !== false, v => this.set('pulse', v)), section(SETTINGS.quality, this.oneOf(SETTINGS.quality, tiers), words(SETTINGS.qualityMore, 'dim'))];
   }
   /** Shown at once; the game hears about it in the same breath. */
   private set<K extends keyof Settings>(key: K, value: Settings[K]): void {

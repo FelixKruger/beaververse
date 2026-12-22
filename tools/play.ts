@@ -15,12 +15,13 @@ import { bundle } from './build.ts';
 import { meetScene } from './meet-scene.ts';
 import { damScene } from './dam.ts';
 import { privateScene } from './private-scene.ts';
+import { deskScene, DESK_FIXTURE_KEY } from './desk-scene.ts';
 
 const root = resolve(import.meta.dirname, '..'), [scene = 'first', ...flags] = process.argv.slice(2), phone = flags.includes('--phone');
 const out = join(root, 'artifacts/play', `${scene}${phone ? '-phone' : ''}${flags.includes('--low') ? '-low' : flags.includes('--high') ? '-high' : ''}`), data = mkdtempSync(join(tmpdir(), 'beaver-play-'));
 mkdirSync(out, { recursive: true });
 await bundle();
-const server = spawn(process.execPath, [scene === 'folk' ? 'tools/folk-server.ts' : 'server/main.ts'], { cwd: root, env: { ...process.env, HOST: '127.0.0.1', PORT: '0', DATA_DIR: data }, stdio: ['ignore', 'pipe', 'pipe'] });
+const server = spawn(process.execPath, [scene === 'folk' ? 'tools/folk-server.ts' : 'server/main.ts'], { cwd: root, env: { ...process.env, ...(scene === 'desk' ? { OWNER_KEY: DESK_FIXTURE_KEY, ARCHITECT_BRAIN: 'none' } : {}), HOST: '127.0.0.1', PORT: '0', DATA_DIR: data }, stdio: ['ignore', 'pipe', 'pipe'] });
 server.stderr.on('data', (d) => process.stdout.write(`[server] ${d}`));
 // Wait for this child to bind its own port. Another checkout may be running the same scene.
 const port = await new Promise<number>((ok, fail) => {
@@ -53,6 +54,8 @@ const state = (p: Page) => p.evaluate(() => { const g = (window as never as { be
 const built = (p: Page) => p.waitForFunction(() => (window as never as { beaver?: { town: { built: boolean } } }).beaver?.town.built, undefined, { timeout: 60000 });
 
 try {
+  if (scene === 'desk') await deskScene(browser, `http://127.0.0.1:${port}`, phone, snap);
+  else {
   const t0 = performance.now(), a = await join_('a', flags.includes('--low') ? 'q=low' : flags.includes('--high') ? 'q=high' : scene === 'dam' && phone ? 'q=low' : '');
   await a.waitForFunction(() => 'beaver' in window, undefined, { timeout: 30000 });
   console.log('first script running after', Math.round(performance.now() - t0), 'ms');
@@ -221,6 +224,7 @@ try {
     await snap(b, 'b-sees');
     if ((await a.locator('body').innerText()).includes('too far from that stump')) throw new Error('server refused the two-person stump fixture');
     if (!twoWave || !twoArrival) throw new Error('two-player slap must start a real wave and throw an occupied stump');
+  }
   }
   console.log(problems.length ? `PROBLEMS ${problems.length}\n${[...new Set(problems)].slice(0, 12).join('\n')}` : 'no page errors');
 } finally {

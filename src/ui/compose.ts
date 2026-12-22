@@ -91,6 +91,8 @@ export class Composer {
   private readonly title = h('h2');
   private readonly note = h('p', { class: 'honest', role: 'status' });
   private readonly choices = h('div', { class: 'choices' });
+  private readonly share = h('input', { type: 'checkbox' });
+  private readonly sharing = h('label', { class: 'wish-share' }, this.share, h('span'));
   private go = h('span');
   private readonly shuffle: HTMLButtonElement;
   private field: Field;
@@ -101,7 +103,7 @@ export class Composer {
     this.field = new Field({ label: '', ghosts: [], submit: () => {} });
     this.shuffle = h('button', { type: 'button', class: 'quiet shuffle', onclick: () => this.field.shuffle() }, icon('shuffle', 20), h('span', {}, FIELD.shuffle));
     const close = h('button', { type: 'button', class: 'round', 'aria-label': FIELD.close, onclick: () => this.close() }, icon('close', 18));
-    this.el.append(h('div', { class: 'in' }, h('header', {}, this.title, close), this.field.el, this.note, this.choices, h('footer', {}, this.shuffle, h('p', { class: 'keys tip' }, h('kbd', {}, 'Tab'), ` ${FIELD.tab}`), h('p', { class: 'taps tip' }, FIELD.tapGrey), this.go)));
+    this.el.append(h('div', { class: 'in' }, h('header', {}, this.title, close), this.field.el, this.note, this.sharing, this.choices, h('footer', {}, this.shuffle, h('p', { class: 'keys tip' }, h('kbd', {}, 'Tab'), ` ${FIELD.tab}`), h('p', { class: 'taps tip' }, FIELD.tapGrey), this.go)));
     cut(this.el, 'sheet', { bite: 17, seed: 88 });
     this.el.hidden = true;
   }
@@ -116,6 +118,9 @@ export class Composer {
     this.el.setAttribute('aria-label', this.title.textContent);
     this.note.textContent = c.note ?? '';
     this.note.hidden = !c.note;
+    this.sharing.hidden = !c.shareWish;
+    this.sharing.querySelector('span')!.textContent = c.shareWish ?? '';
+    if (!same || !c.shareWish) this.share.checked = false;
     const choices = c.choices ?? [];
     // Small changes go last and stay small, so the sketch itself is not buried.
     this.choices.replaceChildren(...[...choices.filter((o) => !o.quiet), ...choices.filter((o) => o.quiet)].map((o, i) => { const b = h('button', { type: 'button', class: o.quiet ? 'quiet' : i ? 'slip' : 'peg', onclick: () => this.on.composeChoice(c.kind, o.id) }, h('span', {}, o.label)); return o.quiet ? b : cut(b, i ? 'card' : 'board', { seed: 30 + i }); }));
@@ -136,7 +141,7 @@ export class Composer {
     if (kind === 'chat' || kind === 'tell') this.field.value = '';
     // Fold the phone's keyboard away, so what was asked for can be seen.
     else if (matchMedia('(pointer: coarse)').matches) this.field.box.blur();
-    this.on.submit(kind, text);
+    this.on.submit(kind, text, !this.sharing.hidden && this.share.checked);
   }
 
   close(): void {

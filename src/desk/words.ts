@@ -1,0 +1,58 @@
+import type { Step } from '../../shared/pulse.ts';
+import type { Choice, TownSwitches } from '../../shared/ruling.ts';
+import { SOURCE } from '../ui/words.ts';
+
+export const titles = {
+  waiting: 'Waiting for you', done: 'Done without you', activity: 'What people do',
+  wants: 'What they want', learned: 'What it learned', loop: 'How the town works', switches: 'Switches',
+};
+export const words = {
+  empty: 'The deck is clear. The dam is holding.',
+  quiet: 'The town is quiet.',
+  noDone: 'The Architect has left things as they were.',
+  noVisits: 'The way in is quiet today.',
+  noWishes: 'No backed wishes yet.',
+  noWords: 'No new words have stuck yet.',
+  noChanges: 'Nothing has changed yet.',
+  short: 'Too few visits to say',
+  yes: 'Yes', no: 'Not this time', back: 'Take it back', undo: 'Undo',
+  hideBeaver: 'Hide for a day', dismiss: 'Dismiss',
+  changed: 'Saved. Undo for ten seconds.',
+  restored: 'The decision went back.',
+  unavailable: 'The desk could not answer. Try again.',
+  picture: 'Drawing the piece…', noPicture: 'The piece could not be drawn here.',
+  map: 'Town map. Amber light shows places sampled while people played. Rings show places they left.',
+  loopBack: '↶ Count again',
+  stayed: 'Spent time', left: 'Left here', more: 'Earlier decisions', older: 'Load older decisions',
+  signIn: 'Open the desk', key: 'Owner key', signOut: 'Sign out everywhere',
+  configured: 'The desk opens with the owner key.', setup: 'Set OWNER_KEY to at least 24 characters on the town server.',
+  demo: 'See the example', draft: 'Yes, open issue',
+  by: (name: string) => `Made by ${name}`,
+  wished: (name: string) => `Wished by ${name}`,
+  today: (here: number, visits: number, returning: number) =>
+    !here && !visits ? 'The town is quiet.' : `${here ? `${here} ${here === 1 ? 'beaver is' : 'beavers are'} here` : 'Nobody is here'}, and ${visits} came today${returning ? `, including ${returning} returning` : ''}.`,
+  paws: (n: number, priority: boolean) => `${n} ${n === 1 ? 'paw' : 'paws'}${priority ? ' · First in line' : ''}`,
+};
+/** The reason was written to whoever made it. On the desk somebody else is reading. */
+export const toOwner = (because: string): string => because.replace(/^Because you /, 'Because they ').replace(/\byour\b/g, 'their');
+export const switchLabels: Record<keyof TownSwitches, string> = {
+  architect: 'The Architect decides small things', doors: 'Doors open to strangers', pulse: 'Help the town learn',
+};
+export const choices: Record<Choice, string> = { yes: 'Let in', no: 'Held back', ask: 'Waiting', small: 'Small wish', bigger: 'Bigger wish', restore: 'Taken back' };
+export const steps: Partial<Record<Step, string>> = {
+  came: 'Came', 'reached-pond': 'Reached the pond', 'first-slap': 'Slapped', 'first-jump': 'Jumped',
+  'chewed-log': 'Chewed a log', 'set-log': 'Set a log', 'hung-wish': 'Hung a wish', 'made-thing': 'Made a thing',
+};
+export const dropWords = (before: Step, after: Step, n: number): string => `Biggest gap is from “${steps[before]}” to “${steps[after]}” (${n} fewer).`;
+const ideas: Partial<Record<Step, string>> = {
+  'reached-pond': 'Make the path from the landing to the pond easier to read.',
+  'first-slap': 'Put a clear tail-slap cue at the first stump.',
+  'first-jump': 'Give the first hop a place to land.',
+  'chewed-log': 'Move the first chewable log closer to the pond.',
+  'set-log': 'Mark the first open gap from the log pile.',
+};
+export function suggestion(step: Step): { title: string; link: string } | null {
+  const title = ideas[step];
+  if (!title) return null;
+  return { title, link: `${SOURCE}/issues/new?${new URLSearchParams({ title, body: `Fewer beavers get to “${steps[step]}” than to the step before it. Try one small change, then compare the next seven full days with the seven before.` })}` };
+}

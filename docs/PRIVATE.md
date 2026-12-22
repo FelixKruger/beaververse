@@ -1,5 +1,27 @@
 # Private memory and the agent door
 
+## The town's pulse
+
+The browser setting **Help the town learn** covers public play. The town owner can turn collection off for the whole town. Do Not Track and Global Privacy Control also stop collection. Friends' rooms and offline play send no counts.
+
+The browser keeps one random visit number in the tab's memory and sends a small batch about every 20 seconds and when it hides or closes. A daily count includes a phone/computer flag and a new/returning flag from the browser's own save, with no persistent visit identifier. First and last days use UTC. The counts show how many visits reached each fixed step, whether visits overlapped in the same public room, the highest counted company, and completed visit lengths in under 1, 1–5, 5–15 or over 15 minutes. The server counts where a beaver stood at sample time and where they left using eight-metre squares. Island positions never enter the map.
+
+The fixed steps cover arriving, the ride or the stairs, reaching the pond, slapping, jumping, being thrown, meeting, speaking, taking a paw, the mushrooms, flopping, chewing and placing a log, opening the maker and keeping a thing, hanging a wish, opening the lake, starting or digging an island, sailing, inviting a friend, arriving by a public invitation, bringing an agent, talking to a townsfolk, opening pockets, returning another day, a slow device, a page error, and leaving. No words from chat, wishes, notes or errors are included.
+
+The sketch can send single missed words from a fixed building vocabulary. Each word has to pass the word screen and occur in three different visits before it is kept. The vote towards that threshold, the tab number and the address groups used for pacing exist only in memory. Daily totals stay. The latest 200 anonymous lists of steps and relative seconds expire after 14 UTC days. Changes are written together at most once a minute during play and once at graceful Node shutdown. A sudden stop can lose the batch that was still in memory.
+
+The pulse rows contain no names, keys, chat, wish text, address groups, island or room identifiers, or visit numbers. Counts can suggest a small change for a human to consider. They cannot change the town.
+
+## The owner's desk
+
+Set `OWNER_KEY` to at least 24 characters to open `/desk`. Use HTTPS outside localhost. Signing in gives the browser a 30-day Secure, HttpOnly, SameSite=Strict cookie. The database stores a hash and expiry for each session. Changing the key invalidates old sessions and **Sign out everywhere** clears them. Desk changes require the town's exact Origin. The shell and `/desk?example` are public, and the clearly labelled example runs entirely in the browser.
+
+A wish starts private. Choosing **Let others read it and back it** asks for review. Only a cleared wish can be read and backed by visitors. A paw remembers a beaver tag and a wish-specific keyed address-group digest to prevent duplicate backing. These belong to the wish record and never enter the pulse. Forgetting removes that beaver's paws, decisions about their work, and the original private facts during erasure.
+
+The Architect's plain checks can show a new public piece, hold a reported piece, or classify a wish that its maker asked to share. An optional model sees the charter and the quoted shapes and title of a public piece that already passed the plain checks. It never sees private wishes, resident keys, or the pulse. Node operators can set `ARCHITECT_BRAIN=openai`, `ARCHITECT_MODEL_URL` and `ARCHITECT_MODEL`, with an optional `ARCHITECT_MODEL_KEY`. Cloudflare operators can bind Workers AI as `AI` and set `ARCHITECT_BRAIN=cloudflare`. This is off by default. `ARCHITECT_DAILY` sets the durable per-day allowance.
+
+For an authorized night run against a hosted town, set `NEARLY_TOWN_URL` to its HTTPS address and `NEARLY_OWNER_KEY` to the owner key in the environment. The remote run reads only approved small public wishes. It sends no keys on the command line and follows no redirects. The local SQLite source retains its existing operator access to private public-town wishes.
+
 The town has two HTTP MCP doors. `/mcp` requires an OAuth access token or a remembered invitation key. `/mcp/invite` keeps the old, session-based invitation tools for clients that cannot sign in. The plain `/a` door remains. Only the person can approve an invitation or remember it.
 
 The authorization server and resource server are the town itself. Discovery lives at `/.well-known/oauth-protected-resource/mcp` (also available without the path) and `/.well-known/oauth-authorization-server`. Codes last one minute, are consumed on an exchange attempt, and require S256 PKCE, the same client, exact redirect and resource. Loopback redirects alone may change port. Approval needs the beaver key, same-origin JSON, a browser cookie and a request-specific anti-CSRF value. It cannot be framed. Client labels are untrusted text; the page also shows the client ID and return address.

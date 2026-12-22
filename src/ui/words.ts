@@ -302,6 +302,10 @@ export const WISHES = {
   field: 'What do you wish were here?',
   ghosts: ['a bench that tips when you both sit down', 'a door in a rock that goes nowhere useful', 'something that whistles when the wind is right', 'a very small post office', 'steps down to the water, for frogs'],
   go: 'Hang the wish',
+  share: 'Let others read it and back it',
+  backing: (n: number) => `${n} ${n === 1 ? 'paw' : 'paws'}`,
+  back: 'Add my paw',
+  backed: 'You put a paw on it',
   /** Other people's wishes hang there too, but only their makers may read them. */
   others: (n: number) => (n === 1 ? 'One more hangs here. Only whoever hung it can read it.' : `${n} more hang here. Only the beavers who hung them can read them.`),
   states: { waiting: 'Waiting. Nobody has built it yet.', building: 'Being built now.', built: 'Built.', 'not-this-time': 'Not built this round.' },
@@ -319,6 +323,7 @@ export const SETTINGS = {
   steady: ['Steady camera', 'Stops the camera swaying and jolting.'],
   tapToHold: ['Tap instead of hold', 'Tap once to wind up a slap, tap again to release.'],
   bigText: ['Bigger text', ''],
+  pulse: ['Help the town learn', 'Send anonymous play steps and rough places in town.'],
   quality: 'Graphics',
   qualities: { low: 'Low', mid: 'Medium', high: 'High' },
   qualityMore: 'The page reloads to change this.',
@@ -340,6 +345,8 @@ export const ABOUT = {
     'On the town’s server: your name and looks, what you made, wished for or reported, your island, and when you were last here.',
     'Tansy may use a small AI model. Its tag says AI then; its written answers work without one. Only you see your answers. Talk preferences last for this visit.',
     'What you say out loud is passed on and not kept. No email address, no password, no adverts.',
+    'If you help the town learn, it counts public play steps, phone or computer, new or returning visits, company, rough time bands, and eight-metre squares where people stop and leave. The last 200 anonymous step lists last up to 14 days.',
+    'The sketch can send a few words from a fixed building vocabulary. A word only stays after three visits use it. Play counts carry no name, key, chat, wish, or address. Do Not Track and Global Privacy Control turn them off.',
   ],
 };
 

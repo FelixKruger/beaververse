@@ -11,6 +11,7 @@ export async function bundle({ dev = false, out = join(root, 'dist'), only = '' 
   mkdirSync(out, { recursive: true });
   const entries: Record<string, string> = {};
   if (!only.startsWith('bench/') && existsSync(join(root, 'src/main.ts'))) { entries.main = join(root, 'src/main.ts'); entries['chunks/carver'] = join(root, 'src/engine/carver.ts'); entries.carver = join(root, 'src/engine/carver.ts'); }
+  if (!only.startsWith('bench/')) entries.desk = join(root, 'src/desk/main.ts');
   if (only.startsWith('bench/')) entries[only] = join(root, `${only}.ts`);
   else if (dev && !only) for (const f of readdirSync(join(root, 'bench'))) if (f.endsWith('.ts')) entries[`bench/${f.slice(0, -3)}`] = join(root, 'bench', f);
   await build({
