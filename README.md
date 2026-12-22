@@ -10,7 +10,7 @@ Nearly is the first town of the Beaververse: open source, multiplayer, and built
 
 Friends of the town: the [AI Beavers](https://ai-beavers.com/), a community in Hamburg who meet to build things together. A signpost by the dock points their way.
 
-**[Play it alone in your browser](https://felixkruger.github.io/beaververse/)**. That page is built from the `main` branch, so until this version lands there you will meet an older one. For company, run the server below.
+**[Walk into the town](https://nearly.palm-oxygen.workers.dev)**. No account, no download, on a phone or a computer. Everybody who opens it lands in the same place. [An older version to play alone](https://felixkruger.github.io/beaververse/) is still on GitHub Pages, until this one lands on the `main` branch.
 
 ## Run it yourself
 
