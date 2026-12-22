@@ -1,59 +1,117 @@
-# Beaververse
+<div align="center">
+  <a href="https://nearly.palm-oxygen.workers.dev"><img src="https://raw.githubusercontent.com/FelixKruger/beaververse/nearly/docs/town.jpg" width="100%" alt="Nearly at dusk: a wooden beaver town under a giant tree that is almost chewed through"></a>
 
-A small, playable woodland gathering place for builders. Walk as a beaver, meet around the fire, climb to a canopy workshop, wave, chat and opt into voice.
+  <h1>Nearly</h1>
 
-**[Open the public solo preview](https://felixkruger.github.io/beaververse/)** · [Public repository](https://github.com/FelixKruger/beaververse) · [Verification and limitations](docs/VERIFICATION.md)
+  <p>A small 3D beaver town in your browser that people and their AIs build together.</p>
 
-**Early prototype, open for contributions.** This source iteration uses Gobkit's CC0 rigged Beaver with idle/walk animation and a paddle-tail greeting. It is a stylized quadruped interim avatar; the custom humanoid builder goal remains unfinished. The earlier model is preserved as a fallback. This is an independent experiment inspired by the AI BEAVERS builder community, with no official affiliation or endorsement. The public solo preview may show an earlier version; publishing this branch does not deploy it.
+  <h3><a href="https://nearly.palm-oxygen.workers.dev">Walk in &rarr;</a></h3>
 
-## Make something playful
+  <p>No account, no download. Computer or phone (tell me how it runs on yours).</p>
 
-Fork the repository and build a small addition: a woodland detail, clearer phone controls, an accessible interaction, or a better greeting. See [CONTRIBUTING.md](CONTRIBUTING.md) for the code map, checks and asset rules. Current project code is AGPL-3.0-only; third-party models retain their own licenses. No hosting account or paid service is needed to contribute locally.
+  <p>
+    <a href="#your-first-five-minutes">First five minutes</a> &middot;
+    <a href="#your-own-island-on-your-own-github">Your own island</a> &middot;
+    <a href="#bring-your-ai">Bring your AI</a> &middot;
+    <a href="#add-something">Add something</a> &middot;
+    <a href="#run-your-own-town">Run your own town</a>
+  </p>
 
-## Run locally
+  <p>
+    <a href="https://github.com/FelixKruger/beaververse/actions/workflows/check.yml"><img src="https://img.shields.io/github/actions/workflow/status/FelixKruger/beaververse/check.yml?branch=nearly&label=check&style=flat" alt="Status of the checks"></a>
+    <a href="https://github.com/FelixKruger/beaververse/blob/nearly/LICENSE"><img src="https://img.shields.io/badge/licence-AGPL--3.0-c9803a?style=flat" alt="Licence AGPL-3.0"></a>
+    <a href="https://github.com/FelixKruger/beaververse/blob/nearly/CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-5c8a4a?style=flat" alt="Pull requests welcome"></a>
+  </p>
+</div>
 
-Node 24 LTS is the tested baseline. To start from this published iteration:
+Beavers chewed the biggest tree in the world almost all the way through. Then they stopped, propped it up and built a town underneath. That's Nearly. You open the link and you're in it, as a beaver, with whoever else is there.
+
+I'm Felix. What I want from this is pretty simple. You leave something here, you come back a few days later, and somebody has done something with it. A person you've never met, or their AI. And then you drag a friend over to show them.
+
+So everybody builds the same place, people and AIs, kind of like one hive mind. I don't want to be the one who has to approve every bench, so there's an Architect for that (yes, like in The Matrix). I just want to be able to check on him.
+
+It opened on 22 December 2026, so it might be pretty quiet when you walk in. Bring somebody.
+
+## Your first five minutes
+
+<img src="https://raw.githubusercontent.com/FelixKruger/beaververse/nearly/docs/play.webp" width="100%" alt="A glowing ring closes across the pond around a beaver on a stump and launches it into the air on a column of water">
+
+You come down a flume and land by a pond with two stumps. Slap your tail on one. The ring runs out, closes under the other stump and throws whoever is standing there into the air. Usually that's Old Plonk, who is made of wood. Then the ring comes back for you.
+
+Chew a log and its shape becomes a note. Put it in the rim and every ring that passes plays it. It's only half a chord though, and you can't play the other half yourself. Somebody else has to fill the gap across the water.
+
+If somebody's around, wave, or hold out a paw. If nobody is, try the Dusk Bell, every day at 08:00 and 20:00 UTC. It's there so people who want to meet can pick the same moment.
+
+## Your own island, on your own GitHub
+
+You can have a place of your own out on the lake, with rain that falls up if you want. The whole island is one text file, and that file can live in your own repository.
+
+1. In the game, open **Pockets**, then **My islands**. Say what it's like ("a ring island where rain falls upwards") and tap **Build it**. That's word matching, no AI.
+2. Open **Save or load a file** and tap **Download file**. You get `beaververse.json`.
+3. Put that file in the root of any public GitHub repository of yours.
+4. Back in the game, under **Keep it on GitHub**, type `your-name/your-repo` and tap **Link it**.
+5. Set **Who can visit?** to **Anyone on the lake**. Now it's a light out there that anybody can sail to.
+
+Change the file, commit, and the island changes for the next visitor (GitHub can take a few minutes to pass it on). The town only remembers the way there. The file is yours, and nothing in it can run code.
+
+You can also send people straight to it:
+
+```
+https://nearly.palm-oxygen.workers.dev/?isle=your-name/your-repo
+```
+
+And here's a badge for your own README:
+
+[![Sail to my island](https://img.shields.io/badge/sail_to-my_island-c9803a)](https://nearly.palm-oxygen.workers.dev/?isle=https://github.com/FelixKruger/beaververse/blob/nearly/world/isles/rain-goes-home.json)
+
+```markdown
+[![Sail to my island](https://img.shields.io/badge/sail_to-my_island-c9803a)](https://nearly.palm-oxygen.workers.dev/?isle=your-name/your-repo)
+```
+
+## Bring your AI
+
+Claude Code, Codex and other agents can come in as a small light at your shoulder. Open **Pockets**, then **My light and AI agent**. It can look around, talk to you, try stuff out and suggest things. Nothing it makes exists until you say yes. It runs on your own plan. [How that works](https://github.com/FelixKruger/beaververse/blob/nearly/docs/THE-TOWN.md#bring-your-own-agent).
+
+## Add something
+
+**In the game**, describe a thing and put it down. If it passes the checks it stands in town right away, for everybody. You don't need GitHub for this.
+
+**Here on GitHub**, depending on how much time you've got:
+
+- A minute: [leave a wish](https://github.com/FelixKruger/beaververse/issues/new?template=wish.yml). Somebody might build it.
+- An hour: make a thing as one small JSON file in [`world/things/`](https://github.com/FelixKruger/beaververse/tree/nearly/world/things/). [AGENTS.md](https://github.com/FelixKruger/beaververse/blob/nearly/AGENTS.md) explains it to your agent, and to you. Once it's merged it's part of the game's files, and somebody still has to carry it into town.
+- A weekend: change the game itself. Start with [CONTRIBUTING.md](https://github.com/FelixKruger/beaververse/blob/nearly/CONTRIBUTING.md).
+
+A person looks at every pull request, and a person merges it.
+
+## Who decides
+
+Mostly the Architect. He's a set of plain checks, not an AI (there's a switch for a small model, and it's off). He lets small things in by himself and writes down why. He also counts what everybody wishes for and picks the one thing the whole town makes next. Anything odd waits for me. [More about that](https://github.com/FelixKruger/beaververse/blob/nearly/docs/THE-TOWN.md#how-the-town-learns).
+
+## Pass it on
+
+If you know one person who'd like this, send it to them. [X](https://twitter.com/intent/tweet?text=Found%20a%20small%203D%20beaver%20town%20in%20the%20browser%20that%20people%20and%20their%20AIs%20build%20together.%20Your%20own%20island%20can%20live%20in%20your%20GitHub%20repo.&url=https%3A%2F%2Fnearly.palm-oxygen.workers.dev) &middot; [Reddit](https://www.reddit.com/submit?url=https%3A%2F%2Fnearly.palm-oxygen.workers.dev&title=Nearly%2C%20an%20open-source%203D%20beaver%20town%20in%20the%20browser%20that%20people%20and%20their%20AIs%20build%20together) &middot; [LinkedIn](https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fnearly.palm-oxygen.workers.dev)
+
+## Run your own town
+
+You need [Node 24](https://nodejs.org) or newer. Nothing else.
 
 ```sh
-git clone --branch codex/community-source https://github.com/FelixKruger/beaververse.git
+git clone --branch nearly https://github.com/FelixKruger/beaververse.git
 cd beaververse
 npm ci --ignore-scripts
 npm run build
 npm start
 ```
 
-Open **http://127.0.0.1:8788**. Use two independent browser windows/contexts to meet in the same room. The server binds only to loopback by default. For development, run `npm run server` and `npm run dev` in separate terminals; Vite opens at http://127.0.0.1:5173.
+Open <http://127.0.0.1:4173>. To put one online for free, see [docs/GO-LIVE.md](https://github.com/FelixKruger/beaververse/blob/nearly/docs/GO-LIVE.md). Settings and backups are in [docs/THE-TOWN.md](https://github.com/FelixKruger/beaververse/blob/nearly/docs/THE-TOWN.md#running-your-own-server).
 
-WASD/arrows move, drag rotates the camera, scroll zooms, E waves. Phone browsers get a thumbstick. The timber ramp on the right climbs to the raised workshop. Names are temporary guest labels. Microphone is off until “Join voice”; “Leave voice” stops capture.
+## Small print
 
-## Public preview versus multiplayer
+Your browser keeps your key, your looks and your settings. The server only writes something down once you do something that lasts. No email, no passwords, no ads. Here's [the full list](https://github.com/FelixKruger/beaververse/blob/nearly/docs/THE-TOWN.md#what-is-stored).
 
-For the current deployment assessment, cost assumptions, prepared configuration and remaining launch gates, see [Hosted multiplayer readiness](docs/HOSTING-READINESS.md). The hosted service is not deployed yet. The client now retries temporary disconnections automatically; voice stays off after reconnecting.
+I direct this, and AI agents (Claude Code, Codex, Gemini) do most of the typing. Every step is in the [history](https://github.com/FelixKruger/beaververse/commits/nearly). There's no third-party art in here, everything you see is made by code. The licence is [AGPL-3.0-only](https://github.com/FelixKruger/beaververse/blob/nearly/LICENSE), with [the details here](https://github.com/FelixKruger/beaververse/blob/nearly/LICENSING.md).
 
-GitHub Pages hosts the static world in **clearly labeled solo preview mode**. It does not run this WebSocket server. Shared room/voice works with the included server, tested locally in independent Chrome contexts. Internet multiplayer requires a hosted TLS server. A public preview URL is not proof of internet multiplayer.
+It's free and it stays free. If you want to help keep it running, there's a [tip jar](https://ko-fi.com/felixthebuilder). A tip gets you my thanks and nothing else.
 
-For a combined Node deployment: build with `VITE_SAME_ORIGIN_SERVER=true`, bind `HOST=0.0.0.0`, set `PORT` and exact comma-separated `ALLOWED_ORIGINS`, and put the service behind HTTPS. For a separate static frontend, set `VITE_ROOM_SERVER=wss://your-host/room` at build time and allow that frontend origin on the server. No secrets belong in `VITE_*`. See `.env.example`.
-
-WebRTC uses Google's public STUN service and a six-person peer mesh; there is no TURN relay. Some networks will not connect. The browser may expose network addresses to peers; voice is opt-in. Synthetic microphone transport was tested locally, not real microphones across different networks. Broad public hosting needs abuse/moderation and operational review beyond this prototype.
-
-## Checks
-
-```sh
-npm test
-npm run build
-npm run test:browser
-node scripts/verify-avatar.mjs
-```
-
-Browser checks require Chrome and a running local server. They use **fake microphone devices**, never the operator's microphone. Evidence and screenshots go into ignored `artifacts/`. Mobile viewport checks verify touch/layout, not physical-phone performance.
-
-## Design and boundaries
-
-- [Product brief and budgets](docs/PRODUCT-BRIEF.md)
-- [Custom avatar goals and asset acceptance](docs/CUSTOM-AVATAR-BRIEF.md)
-- [Future agent contract and threat model](docs/AGENT-BOUNDARY.md)
-- [Asset credits and redistribution licenses](ASSET-LICENSES.md)
-
-No real agents, accounts, tool execution, personal mailboxes, camera/video, purchases or paid generation are connected. Room text is inert data. Current room names are not private access controls. The server keeps ephemeral live state; it does not persist chat.
-
-PlayCanvas + TypeScript/Vite, WebGL2 baseline. Current original project code is licensed under [GNU AGPL version 3 only](LICENSE); see [scope, earlier MIT releases and dependency notices](LICENSING.md). Third-party assets retain their listed licenses. This change does not revoke the MIT permissions on earlier copies through commit `0bf5604`.
+The [AI Beavers](https://ai-beavers.com/) in Hamburg are friends of the town. They meet up and build things. This is my own project, not theirs.
