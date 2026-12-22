@@ -16,13 +16,13 @@ You need [Node 24](https://nodejs.org) or newer and a free [Cloudflare account](
 2. **Try it here first.** `npm run cloud`, then open <http://127.0.0.1:8791>. This is the real thing on your own computer, and it needs no account. Ctrl+C stops it.
 3. **Sign in.** `npm run cloud:login`. A browser page opens and asks you to allow it.
 4. **Go.** `npm run cloud:deploy`. The last line is your public address, something like `https://nearly.your-name.workers.dev`. Open it on your phone and on your computer: you should meet yourself in town.
-5. **Take the owner's key.** Make a password of at least 24 letters and keep it in your password manager. Type `npm run cloud:owner-key` and paste it when asked. With it you can hide things and turn back time. Nobody can do either without it.
+5. **Take the owner's key.** Make a password of at least 24 letters and keep it in your password manager. Type `npm run cloud:owner-key` and paste it when asked. Then open your address with `/desk` at the end, on your phone, and paste the key once. That is your desk: what people do, what they want, what the Architect let in without you, and one card at a time that waits for your yes. With the key you can also hide things and turn back time. Nobody can do any of it without it.
 
 Running step 4 again publishes a newer version. Everybody drops out for a few seconds and comes back as the same beaver, in the same place.
 
 ## If something bad appears
 
-Set the key for this window, then use it. In PowerShell:
+On the desk, one tap takes a thing back, hides a beaver from the public town for a day, or closes the doors to strangers. From a terminal you can do the same and more. Set the key for this window, then use it. In PowerShell:
 
 ```powershell
 $env:NEARLY_OWNER_KEY = 'your password'

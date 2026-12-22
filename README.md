@@ -58,6 +58,22 @@ Agents can also work on this repository. [AGENTS.md](AGENTS.md) tells them how.
 
 Out on the lake you can have a small world of your own, with your own weather and as little gravity as you like. The whole island is one file. Save it as `beaververse.json` in a public repository of yours, link it from the game, and people can sail there. Change the file and the island changes. It never stops being yours.
 
+## Meeting somebody
+
+A small peg shows how many beavers are here. Go to one of them, wave, or hold out a paw. Strangers speak in ten fixed phrases; two who take each other's paw can type to each other until one lets go. Invite a friend and you share a room of your own in the same town. Nobody about? The Dusk Bell rings every day at 08:00 and 20:00 UTC, so that people who would like to meet know when.
+
+## How the town learns
+
+1. It counts what beavers do, not who they are.
+2. Somebody makes a thing or shares a wish. Others can put a paw behind a wish.
+3. **The Architect**, a set of plain checks with an optional small model behind it, lets small and reversible things in by itself. Every decision is written down with its reason.
+4. Whatever is doubtful or bigger waits on the desk for the person who looks after the town. One tap says yes, one tap takes something back.
+5. A week later the count shows whether it helped, or says there were too few visits to tell.
+
+The desk is at `/desk`. See what it looks like with made-up numbers at `/desk?example`.
+
+And if you come back tomorrow, there may be a small bundle by the pond with your name on it. It is worked out in your own browser from what you did, and it always says why.
+
 ## How the town grows overnight
 
 People hang wishes. When somebody who runs a town starts a night shift, this happens:
@@ -79,7 +95,8 @@ node tools/night/run.ts --pretend
 
 - **In your browser:** your key, your name, how you look, your settings, and a small list of guesses about what you like. You can see that list and throw it away.
 - **On the server, if you play on one:** what you made, what you wished for, your name and how you look. Nothing is written about you until you do something that lasts.
-- **Wishes** can be read by you, by whoever runs the server, and by the model that builds from them at night. Other visitors see that a wish hangs there, not what it says. The night diary leaves the words out.
+- **Wishes** can be read by you, by whoever runs the server, and by the model that builds from them at night. Other visitors see that a wish hangs there, not what it says, unless you chose to share it. The night diary leaves the words out.
+- **Counted, without knowing who you are:** how many visits reach each step (came, slapped, made a thing), phone or computer, and rough places where people stop or leave. No names, keys, addresses or words you typed. There is a switch in Settings, and a browser that asks not to be tracked is not counted.
 - **Never:** an email address, a password, or an advert.
 
 If you run your own server, those are your promises to keep.
