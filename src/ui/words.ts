@@ -8,11 +8,11 @@ import type { ComposeKind, PanelKind } from './contract.ts';
 
 /* ---------- The first screen and the round button ---------- */
 export const DOOR = {
-  hold: 'Hold',
+  hold: 'Let go',
   letGo: 'Now let go',
   /** Shown if they let go before the town has finished loading. */
-  waiting: 'Nearly',
-  quiet: 'Slip in quietly',
+  waiting: 'Loading',
+  quiet: 'Skip the ride',
 };
 export const HUD = {
   menu: 'Pockets',
@@ -28,98 +28,98 @@ export const HUD = {
 export const TAGS = {
   /** After an agent's name, when the name does not already say whose it is. */
   agent: 'agent',
-  firefly: 'firefly',
+  firefly: 'town light',
   wooden: 'wooden',
   town: 'town',
 };
 
 /* ---------- The line you type into ---------- */
 export const COMPOSE: Record<ComposeKind, { go: string; again: string; label: string }> = {
-  thing: { go: 'Sketch it', again: 'Sketch it again', label: 'What should it be?' },
-  hat: { go: 'Make the hat', again: 'Make another', label: 'What sort of hat?' },
-  isle: { go: 'Grow it', again: 'Grow it again', label: 'What is your island like?' },
+  thing: { go: 'Sketch it', again: 'Try these words', label: 'What should go here?' },
+  hat: { go: 'Make the hat', again: 'Try these words', label: 'What sort of hat?' },
+  isle: { go: 'Build it', again: 'Change it', label: 'What is your island like?' },
   wish: { go: 'Hang the wish', again: 'Hang the wish', label: 'What do you wish were here?' },
-  tell: { go: 'Tell it', again: 'Tell it', label: 'What do you want to say to your agent?' },
+  tell: { go: 'Send', again: 'Send', label: 'What do you want to say to your agent?' },
   chat: { go: 'Say it', again: 'Say it', label: 'What do you want to say?' },
 };
 export const FIELD = {
   shuffle: 'Another idea',
   /** Reads aloud after the grey words. */
-  grey: (words: string) => `Suggestion: ${words}. Tab takes it.`,
-  tab: 'takes the grey words',
-  tapGrey: 'Tap the grey words to take them.',
+  grey: (words: string) => `Suggestion: ${words}. Press Tab to use it.`,
+  tab: 'uses the grey text',
+  tapGrey: 'Tap the grey text to use it.',
   close: 'Close',
 };
 
 /* ---------- Panels: shared ---------- */
 export const PANEL: Record<PanelKind, string> = {
   menu: 'Pockets',
-  agent: 'My light and my agent',
+  agent: 'My light and AI agent',
   isle: 'My island',
   lake: 'The lake',
-  beads: 'What my light thinks I like',
-  me: 'Me',
+  beads: 'My light’s guesses',
+  me: 'My beaver',
   settings: 'Settings',
   news: 'While you were out',
   say: 'Say something',
-  about: 'About this place',
+  about: 'About Nearly',
   wishes: 'Wishes',
 };
-export const COMMON = { close: 'Close', back: 'Back to pockets', copied: 'Copied', copyByHand: 'Your browser will not let me copy. Here it is to copy by hand:' };
+export const COMMON = { close: 'Close', back: 'Back to pockets', copied: 'Copied', copyByHand: 'Your browser blocked copying. Copy this by hand:' };
 
 /* ---------- The menu ---------- */
 export const MENU = {
-  agentNone: 'Your own agent could be that light',
-  agentInvited: 'Invited. Nobody has knocked yet',
-  agentKnocking: 'Somebody is knocking',
+  agentNone: 'Bring your own AI agent, or keep the town light',
+  agentInvited: 'Invite ready. Waiting for your agent to connect',
+  agentKnocking: 'An agent is asking to join',
   agentHere: (name: string, left: string | null) => (left ? `${name} is here, ${left} left` : `${name} is here`),
-  agentQuiet: (name: string) => `${name} has gone quiet`,
-  isleNone: 'You have none yet. It takes one sentence',
-  lake: (n: number) => (n === 0 ? 'No lights out there yet' : n === 1 ? 'One light out there' : `${n} lights out there`),
-  news: (n: number) => (n === 1 ? 'One thing' : `${n} things`),
+  agentQuiet: (name: string) => `${name} is not replying`,
+  isleNone: 'None yet. Describe one in a sentence',
+  lake: (n: number) => (n === 0 ? 'No islands to visit yet' : n === 1 ? 'One island to visit' : `${n} islands to visit`),
+  news: (n: number) => (n === 1 ? 'One new thing' : `${n} new things`),
 };
 
 /* ---------- My light and my agent ---------- */
 export const AGENT = {
   someone: 'Your agent',
   /* Nobody invited */
-  none: 'The small light by your ear belongs to the town. If you already use an agent, such as Claude Code or Codex, it can come in and be the light instead.',
+  none: 'The flying light by your shoulder belongs to the town. If you use an AI agent like Claude Code or Codex, you can invite it to take that light’s place.',
   facts: [
-    'It runs on your own plan. We never see your password or its key.',
-    'It sees what is near you in here. Not your screen, not your files.',
-    'It can talk to you and suggest things. Nothing it makes exists until you say yes.',
+    'It runs on your own account. We never see your password or key.',
+    'It only sees what is near you in Nearly. Never your screen or your files.',
+    'It can chat and suggest things. Nothing it builds is placed until you say yes.',
   ],
   invite: 'Invite my agent',
-  chatOnly: 'Mine can only chat',
-  paste: 'Ask it for a thing, then paste its whole answer here. You see a pale outline before anything is kept.',
-  pasteLabel: 'Its answer',
-  pasteGo: 'Show me the outline',
+  chatOnly: 'Paste from a chat AI',
+  paste: 'Ask your chat AI to make a Nearly thing, then paste its whole reply here. You will see it in town before keeping anything.',
+  pasteLabel: 'Paste reply here',
+  pasteGo: 'Preview in town',
   /* Invited */
-  give: 'Give this to your agent. It works once, for ten minutes.',
-  copy: 'Copy the invitation',
-  elsewhere: 'Is your agent on another computer?',
-  code: 'Six letters',
-  send: 'Send it to my computer',
-  sent: 'Copied. Now paste it to yourself',
-  waiting: 'Nobody has knocked yet. This page will tell you.',
+  give: 'Copy this invite and paste it to your AI agent. Works once, for ten minutes.',
+  copy: 'Copy invitation',
+  elsewhere: 'Agent on another device? Share the invite, or read it this code:',
+  code: 'Six-letter code',
+  send: 'Share to another device',
+  sent: 'Copied. Send it to your other device',
+  waiting: 'Waiting for your agent. This page updates on its own.',
   /* Knocking */
-  knock: (name: string) => `Something is at the door. It says its name is ${name}.`,
-  words: 'Your agent has been given two words to tell you. They should be these:',
-  ask: 'If yours says anything else, or nothing, this one is not yours.',
-  mine: 'It’s mine',
+  knock: (name: string) => `An agent wants to join as ${name}.`,
+  words: 'Check your agent’s window. It should show these two words:',
+  ask: 'If yours shows different words, or none, do not let it in.',
+  mine: 'Let it in',
   notMine: 'Not mine',
   /* Here */
   here: (name: string) => `${name} is here.`,
-  left: (time: string) => `${time} left, then it goes home by itself.`,
-  hereMore: 'It sees what you walk up to. Nothing it makes is kept without your yes.',
+  left: (time: string) => `${time} left, then it goes home on its own.`,
+  hereMore: 'It sees what you walk up to. Nothing it makes is placed without your yes.',
   talk: (name: string) => `Talk to ${name}`,
   home: 'Send it home',
   /* Quiet */
-  quiet: (name: string) => `${name} has gone quiet.`,
-  quietMore: 'It is not listening just now. Say hello in the window where it runs.',
+  quiet: (name: string) => `${name} is not replying.`,
+  quietMore: 'It stopped checking in. Say hello in its own window to wake it.',
   /* The meeting switch, only in rooms made by a friend's link */
   meet: 'Let it talk to your friends’ agents',
-  meetMore: 'Only in this room, and only out loud, where you can both read it. It uses your plan, and theirs.',
+  meetMore: 'Only in this room, out loud where you can both read it. Uses your AI account and theirs.',
 };
 export const time = {
   hours: (h: number, m: number) => (m ? `${h} h ${m} min` : `${h} h`),
@@ -129,41 +129,41 @@ export const time = {
 
 /* ---------- My island ---------- */
 export const ISLE = {
-  none: 'Out on the lake you can keep a small world of your own. Say what it is like. You can change your mind for as long as you like.',
+  none: 'Keep a small world of your own out on the lake. Describe it in a sentence, and change it whenever you like.',
   field: 'What is your island like?',
   /** Grey words that rotate while the line is empty. */
   ghosts: ['a ring of black sand where rain falls upwards', 'a tall spire with pines and slow snow', 'a crescent of willows, always evening', 'mostly mushrooms, and very light gravity', 'three small islands and a lot of stars'],
-  start: 'Grow it',
-  honest: 'It matches your words to land, sky and trees. No AI is involved. An agent can take it much further.',
+  start: 'Build it',
+  honest: 'Matches your words to land, sky and trees. No AI is used. Your own AI agent can edit it further.',
   or: 'Or start from one of these',
   seeds: [
     { name: 'Upside-down rain', words: 'a ring island where rain falls upwards', shape: 'ring' },
     { name: 'One tall hill', words: 'a tall spire with pines and slow snow', shape: 'spire' },
     { name: 'Willow bay', words: 'a crescent of willows with lanterns drifting sideways', shape: 'crescent' },
   ],
-  go: 'Go there',
+  go: 'Sail there',
   leave: 'Back to town',
-  door: 'Who can come?',
+  door: 'Who can visit?',
   doors: { me: 'Just me', link: 'People with my link', open: 'Anyone on the lake' },
-  file: 'Yours to keep',
-  fileMore: 'The whole island is one file you can read. Save it, change it, open it again.',
-  save: 'Save it as a file',
-  open: 'Open a file',
+  file: 'Save or load a file',
+  fileMore: 'Your island is one plain text file. Save a copy, edit it, or load one back.',
+  save: 'Download file',
+  open: 'Load a file',
   git: 'Keep it on GitHub',
-  gitMore: 'Put that file in a public repository, call it beaververse.json, and tell me where it is.',
+  gitMore: 'Save it as beaververse.json in a public GitHub repository, then link it below.',
   gitField: 'Repository',
   gitGhost: 'your-name/your-island',
   gitGo: 'Link it',
   gitBad: 'It should look like your-name/your-island.',
   gitLinked: (repo: string) => `Linked to ${repo}. Change the file there and the island changes here.`,
-  agent: 'Let your agent work on it',
-  agentMore: 'Give your agent the file, or point it at the repository, and ask for something. Land, sky, falls, trees and things are all plain words and numbers. If it goes too far, open the last file you saved.',
+  agent: 'Edit with an AI agent',
+  agentMore: 'Give an AI agent the file or repository and ask for changes. Land, sky, weather, trees and objects are plain words and numbers. Keep a saved copy in case you want to undo.',
 };
 
 /* ---------- The lake ---------- */
 export const LAKE = {
-  intro: 'Every light is an island somebody made. Pick one and the boat knows the way.',
-  empty: 'No lights out there yet. Somebody has to be first, and it may as well be you.',
+  intro: 'Every light is an island somebody made. Pick one to sail there.',
+  empty: 'No islands out there yet. Somebody has to be first, and it may as well be you.',
   start: 'Start an island',
   go: 'Sail there',
   by: (maker: string) => `by ${maker}`,
@@ -172,11 +172,11 @@ export const LAKE = {
 
 /* ---------- What my light thinks I like ---------- */
 export const BEADS = {
-  intro: 'A bead for every guess, and what gave it away. They stay in this browser and only change which grey words you are offered.',
-  empty: 'No beads yet. It has only just met you.',
-  stopped: 'It has stopped guessing. The grey words come in any old order now.',
+  intro: 'Your light guesses what you like from what you do. Those guesses stay in this browser and only steer which suggestions you see.',
+  empty: 'No guesses yet. It has only just met you.',
+  stopped: 'It has stopped guessing. Suggestions now come in any order.',
   notMe: 'Not me',
-  forget: 'Forget all of it',
+  forget: 'Clear all guesses',
   stop: 'Stop guessing',
   start: 'Start guessing again',
 };
@@ -184,35 +184,35 @@ export const BEADS = {
 /* ---------- Me ---------- */
 export const ME = {
   name: 'Name',
-  another: 'Pick me another',
+  another: 'Random name',
   fur: 'Fur',
   /* The names of the furs are in src/play/beaver.ts, beside their colours. */
   scarf: 'Scarf',
   scarves: ['Indigo', 'Red', 'Amber', 'Green', 'Plum', 'Teal'],
-  friend: 'Bring a friend here',
-  friendMore: 'They come down the same flume, into the same pond.',
-  friendGo: 'Copy the link',
-  key: 'Only for you',
-  keyMore: 'This link opens your beaver on another device. Whoever has it is you, so do not pass it round.',
-  keyGo: 'Copy my own link',
+  friend: 'Invite a friend',
+  friendMore: 'Send this link and they will land in the same pond with you.',
+  friendGo: 'Copy invite link',
+  key: 'Your private beaver link',
+  keyMore: 'Open this link on another device to keep your beaver. Anyone with it becomes you, so do not share it.',
+  keyGo: 'Copy private link',
 };
 
 /* ---------- Say something ---------- */
 export const SAY = {
-  strangers: 'With strangers you can say these. In a room made by a friend’s link you can type.',
-  friends: 'Everyone in this room came by a friend’s link, so you can type.',
+  strangers: 'Pick a line to say out loud. To type freely, invite a friend from Pockets.',
+  friends: 'Everyone here came by a friend’s link, so you can type or pick a line.',
   field: 'What do you want to say?',
   go: 'Say it',
 };
 
 /* ---------- Wishes ---------- */
 export const WISHES = {
-  intro: 'Wish for something and it hangs here until somebody builds it.',
+  intro: 'Describe something you wish were here. People or the night shift may build it later.',
   empty: 'You have not wished for anything yet.',
   field: 'What do you wish were here?',
   ghosts: ['a bench that tips when you both sit down', 'a door in a rock that goes nowhere useful', 'something that whistles when the wind is right', 'a very small post office', 'steps down to the water, for frogs'],
   go: 'Hang the wish',
-  states: { waiting: 'Hanging there. Nobody has built it yet.', building: 'Being built now.', built: 'Built.', 'not-this-time': 'Not this time.' },
+  states: { waiting: 'Waiting. Nobody has built it yet.', building: 'Being built now.', built: 'Built.', 'not-this-time': 'Not built this round.' },
 };
 
 /* ---------- News ---------- */
@@ -224,11 +224,11 @@ export const SETTINGS = {
   off: 'off',
   sound: ['Sound', ''],
   quietPond: ['Quieter pond', 'Turns the pond’s music down and leaves the rest of the town on.'],
-  steady: ['Steady camera', 'The view stops swinging about.'],
-  tapToHold: ['Tap instead of hold', 'Tap once to start, tap again to let go.'],
+  steady: ['Steady camera', 'Stops the camera swaying and jolting.'],
+  tapToHold: ['Tap instead of hold', 'Tap once to wind up a slap, tap again to release.'],
   bigText: ['Bigger text', ''],
-  quality: 'Picture',
-  qualities: { low: 'Light', mid: 'Middling', high: 'Full' },
+  quality: 'Graphics',
+  qualities: { low: 'Low', mid: 'Medium', high: 'High' },
   qualityMore: 'The page reloads to change this.',
 } as const;
 
