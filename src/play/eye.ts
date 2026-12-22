@@ -53,6 +53,10 @@ export class Eye {
     }
     const at = to.clone().addScaledVector(dir, reach);
     at.y = Math.max(at.y, walk.floor(at.x, at.z, body.y + 0.6, 1.2).y + 0.45);
+    for (let i = 1; i <= 6; i++) {
+      const t = i / 6, need = walk.hill(to.x + (at.x - to.x) * t, to.z + (at.z - to.z) * t) + 0.4;
+      if (to.y + (at.y - to.y) * t < need) at.y = Math.min(to.y + 9, to.y + (need - to.y) / t);
+    }
     return { at, to, hold: 9 };
   }
 

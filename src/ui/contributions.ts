@@ -14,7 +14,7 @@ export function buildSheet(data: ContributionsData | undefined, on: UiEvents): N
   return [
     ...Object.entries(BUILD.signs).map(([id, label]) => cut(button(label, () => on.build(id), id), 'card')),
     h('a', { class: 'quiet', href: SOURCE, target: '_blank', rel: 'noopener noreferrer' }, BUILD.github),
-    h('h3', {}, BUILD.what), entries.length ? h('ul', { class: 'people-list' }, ...entries.map(p => h('li', { class: 'made-row' }, h('span', {}, h('b', {}, p.label || BUILD.log), h('small', {}, BUILD.state[p.state]), p.note ? h('small', {}, p.note) : null), there(p.where, p.id)))) : h('p', {}, BUILD.none),
+    h('h3', {}, BUILD.what), entries.length ? h('ul', { class: 'people-list' }, ...entries.map(p => h('li', { class: 'made-row' }, h('span', {}, h('b', {}, p.label || BUILD.log), h('small', {}, BUILD.state[p.state]), p.note ? h('small', {}, p.note) : null), h('div', { class: 'made-do' }, there(p.where, p.id), p.until && p.until > Date.now() ? button(BUILD.undo, () => on.build('undo', p.id), 'undo-' + p.id) : null)))) : h('p', {}, BUILD.none),
     h('h3', {}, BUILD.empty), h('ul', { class: 'people-list' }, ...SPOTS.filter(s => data?.empty.includes(s.id)).map(s => h('li', { class: 'made-row' }, h('span', {}, s.asks), there('spot:' + s.id, s.id)))),
   ];
 }

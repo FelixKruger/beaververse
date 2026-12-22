@@ -460,6 +460,8 @@ body.shaping-earth #ui .low:not(:has(.note)) { bottom: calc(6rem + var(--sab)) !
 .gift-choices button:last-child { background:#392c39; color:#ffedbf }
 @media (max-height:540px) { .gift-choices { bottom:2vh; gap:4px } .gift-choices strong { font-size:16px } }
 
-#ui .switch { position: absolute; inset: 0; z-index: 40; display: grid; place-items: center; padding: 1rem; background: #0b090cb8; pointer-events: auto; }
-#ui .switch .note { max-width: min(26rem, 100%); }
+#ui .switch { position: absolute; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: 1rem; background: #0b090cb8; pointer-events: auto; }
+#ui .switch .note { box-sizing: border-box; width: auto; max-width: min(26rem, 100%); min-width: 0; }
+.made-do { display: flex; flex-direction: column; align-items: flex-end; }
+@media (max-height: 500px) { #ui:has(.pinned .note:not(.gone)) .low .line { opacity: 0; } }
 #ui .switch .small + .small { font-weight: 600; }

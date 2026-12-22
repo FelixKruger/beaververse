@@ -300,7 +300,14 @@ export class Making {
     this.game.lightTalk(o.why);
   }
 
-  kept(_what: string): void { if (this.active) { this.game.ears.ui('yes'); this.game.ui.line(lines.thing.kept, 6); this.game.done('made'); this.finish(); } }
+  kept(what: string, id: string): void {
+    if (!this.active) return;
+    const { game } = this, waits = game.things.some((t) => t.id === id && t.state === 'waiting');
+    game.ears.ui('yes'); game.ui.line(waits ? lines.thing.waits : lines.thing.kept, 7); game.done('made');
+    // Stay for a moment to see him wear it.
+    if (what === 'plonk-hat') game.look([1.5, 2.6, -3.9], [0, 1.75, -7], 2);
+    this.finish();
+  }
   refused(what: string): void { if (what === 'thing' || what === 'plonk-hat') { const old = this.changing && this.views.get(this.changing.id); if (old) old.view.group.visible = true; } }
 
   close(): void {

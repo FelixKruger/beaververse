@@ -48,6 +48,7 @@ export class Contributions {
       if (!g.gaps().some(q => q.ok)) { g.ui.line(BUILD.logFull, 5); return; }
       void this.at([-3.5, 0, 11.6]).then(() => g.startChew(2));
     } else if (what === 'landing') void this.at([-2.6, 0, 12.4]);
+    else if (what === 'undo' && id) g.link.send({ t: 'undo', id });
     else if (what === 'go' && id) {
       if (id.startsWith('isle:')) { void g.sailing.sail(id.slice(5)); return; }
       if (id.startsWith('log:')) { const slot = slotAt(Number(id.slice(4))); void this.at([slot.x * 1.21, 0, slot.z * 1.21]); return; }

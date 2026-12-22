@@ -352,3 +352,14 @@ test('a step is told only to those in the same place', () => {
   assert.ok(!f.heard.some((m) => m.t === 'moves' && m.to === 'b'));
   assert.ok(f.heard.some((m) => m.t === 'moves' && m.to === 'a'));
 });
+test('what you made says until when you may take it back, and only the last thing does', () => {
+  const f = fixture();
+  f.join(f.town, 'a');
+  const made = () => (f.heard.findLast((m) => m.to === 'a' && m.t === 'made') as Extract<ToYou, { t: 'made' }>).entries;
+  f.town.handle('a', { t: 'log', slot: 2, log: plainLog(0) });
+  f.clock.now += 20_000;
+  f.town.handle('a', { t: 'thing', spot: 'meadow', thing: seat });
+  assert.deepEqual(made().map((e) => [e.state, !!e.until]), [['standing', true], ['rim', false]]);
+  assert.equal(f.town.handle('a', { t: 'undo', id: made()[0]!.id }), null);
+  assert.deepEqual(made().map((e) => [e.state, !!e.until]), [['removed', false], ['rim', true]]);
+});

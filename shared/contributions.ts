@@ -2,7 +2,7 @@ import type { World } from './room.ts';
 import type { Wish } from './protocol.ts';
 
 export type MadeState = Wish['state'] | 'standing' | 'replaced' | 'removed' | 'rim' | 'raised' | 'island';
-export interface Made { id: string; label: string; state: MadeState; at: number; where: string; note?: string }
+export interface Made { id: string; label: string; state: MadeState; at: number; where: string; note?: string; /** Until when you may take it back yourself. */ until?: number }
 
 export function madeBy(w: World, by: string, standing: (spot: string) => string | null): Made[] {
   const parts: Made[] = Object.values(w.pieces).flat().filter(p => p.by === by).map(p => ({

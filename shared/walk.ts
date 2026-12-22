@@ -19,6 +19,9 @@ export class Walk {
     for (const s of solids) { const i = this.solids.indexOf(s); if (i >= 0) this.solids.splice(i, 1); }
   }
 
+  /** The bare ground, without anything built on it. */
+  hill(x: number, z: number): number { return this.ground(x, z); }
+
   /** The highest thing underfoot that is no more than `step` above `y`. */
   floor(x: number, z: number, y: number, step = 0.55): Floor {
     let best = this.ground(x, z), on: Floor['on'] = 'grass';

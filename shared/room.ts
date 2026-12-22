@@ -1457,6 +1457,9 @@ export class Room {
   }
   private sendMade(p: Here): void {
     const entries = madeBy(this.ledger.world, p.me.id, spot => this.standing(spot, p.me.id)?.id ?? null);
+    // The same rule as undo itself: the last thing you made, for ten minutes, unless it has gone up the tree.
+    const last = entries.find(e => ['standing', 'waiting', 'rim', 'raised', 'replaced'].includes(e.state) && !e.where.startsWith('wishes') && e.id[0] !== 'w');
+    if (last && last.state !== 'raised' && this.now() - last.at < RULES.undoMs) last.until = last.at + RULES.undoMs;
     const empty = SPOTS.filter(s => !this.standing(s.id, p.me.id)).map(s => s.id);
     this.send(p.client, { t: 'made', entries, empty });
   }

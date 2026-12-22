@@ -113,6 +113,7 @@ export const BUILD = {
   signs: { thing: 'Make a thing from words', isle: 'Grow your own island', log: 'Set a log in the song', agent: 'Bring your AI agent', wish: 'Wish for something bigger' },
   github: 'Change the game on GitHub',
   state: { standing: 'Standing in town', waiting: 'Waiting for a look', building: 'Being built', built: 'Built', 'not-this-time': 'Not this time', replaced: 'A newer version stands there', removed: 'Taken down', rim: 'In the song', raised: 'Raised into the tree', island: 'Kept on the lake' },
+  undo: 'Take it back', undone: 'Taken back.',
   landing: 'Back to the landing', log: 'A log for the song', logFull: 'The song is full just now.', openSpot: 'Choose an open spot.',
 };
 export const PEOPLE = {

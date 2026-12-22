@@ -18,6 +18,7 @@ export const lines = {
     judges: ['Bramble', 'Old Plonk', 'Frog'],
   },
   notNow: 'Not now',
+  madeIt: 'That stays here now. Pockets, then Build something, shows all you made.',
   sit: 'Sit down',
   pick: 'Pick it up',
   how: 'How does this work?',
@@ -89,7 +90,7 @@ export const lines = {
     by: (name: string, mine: boolean, who?: string) => (mine ? `${name}. You made this.` : `${name}${who ? `, by ${who}` : ''}. Would you like to change it?`),
     change: 'Change it', copy: 'Copy to my island', poke: 'Poke it', report: 'Hide and report',
     waiting: 'Only you see this until someone reviews it.',
-    kept: 'Placed. It stays here after you leave.', copied: 'Copied for your island. Sail there and stand still to place it.', reported: 'Hidden from your view. Someone will review it.', noIsle: 'Start your own island first, at the dam’s boats or in Pockets.',
+    kept: 'Placed. It stays here after you leave.', waits: 'Placed. You can see it now. Others can once it has been looked at.', copied: 'Copied for your island. Sail there and stand still to place it.', reported: 'Hidden from your view. Someone will review it.', noIsle: 'Start your own island first, at the dam’s boats or in Pockets.',
   },
   make: {
     title: (asks: string) => `What goes here? Try ${asks}.`,

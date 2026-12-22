@@ -30,7 +30,7 @@ import { Link } from '../net/link.ts';
 import { beaverLink, currentTown, linkedKey, usualTown } from '../net/town.ts';
 import { createUi } from '../ui/ui.ts';
 import type { AgentCard, ComposeKind, PanelData, PanelKind, Prompt, Tag, Ui } from '../ui/contract.ts';
-import { CONTROLS, ISLE, PEOPLE } from '../ui/words.ts';
+import { BUILD, CONTROLS, ISLE, PEOPLE } from '../ui/words.ts';
 import { lines as words } from './lines.ts';
 import { Arrival as GateArrival } from './arrival.ts';
 import { Cues } from './cues.ts';
@@ -504,7 +504,7 @@ export class Game {
       case 'folk': this.folk.receive(m.folk); break;
       case 'folk-answer': this.folk.reply(m.who,m.text,m.ai); if(!this.folk.bodies[m.who] || this.folk.bodies[m.who]!.group.position.distanceTo(this.me.at)>6)this.ui.line(m.text,9); break;
       case 'welcome': {
-        this.myId = m.you.id; this.name = m.you.name; this.room = m.room; this.friends = m.friends; this.rim = m.rim; this.bands = m.bands; this.things = m.things; this.wishes = m.wishes; this.isles = [...TOWN_ISLES, ...m.isles]; this.news = m.news; this.logs = m.logs;
+        this.myId = m.you.id; this.name = m.you.name; this.room = m.room; this.friends = m.friends; this.rim = m.rim; this.bands = m.bands; this.things = m.things; this.wishes = m.wishes; this.isles = [...TOWN_ISLES, ...m.isles]; this.news = this.freshNews(m.news); this.logs = m.logs;
         this.save.key = m.key;
         // They arrive looking the way the town remembers them, not the way this browser was dressed.
         if (this.save.borrowed) { this.save.coat = m.you.coat; this.save.name = m.you.name; delete this.save.borrowed; this.beaver.dress({ fur: m.you.coat.fur, scarf: m.you.coat.scarf }); }
@@ -596,11 +596,12 @@ export class Game {
       case 'wish': this.wishes = [...this.wishes.filter((w) => w.id !== m.wish.id), m.wish]; this.town.village.wishTags(this.wishes.length); this.refresh(); break;
       case 'isle-home': void this.sailing.home().then(() => this.ui.line(m.why, 8)); break;
       case 'isles': this.sailing.sync(m.own, m.removed); this.isles = [...TOWN_ISLES, ...m.isles]; if (this.town.built) this.town.far.set(this.isles); this.refresh(); break;
-      case 'news': this.news = m.news; this.refresh(); break;
+      case 'news': this.news = this.freshNews(m.news); this.refresh(); break;
     }
   }
 
   private kept(what: string, id: string): void {
+    if (what === 'undo') { this.ui.line(BUILD.undone, 4); this.refresh(); return; }
     if (what === 'meet-report') { this.meeting.reported(); return; }
     if(this.link.state==='alone'){
       const log=this.rim.find(l=>l.id===id);
@@ -610,6 +611,8 @@ export class Game {
     if (what === 'log') {
       const log = this.rim.find((l) => l.id === id);
       this.dropLog();
+      // The first thing they ever leave here: say where it can be found again.
+      if (!this.save.done.includes('log')) this.cues.at(this.link.beat + 17, () => this.ui.line(words.madeIt, 9));
       this.done('log');
       this.cues.at(this.link.beat + 3, () => {
         this.ui.line(words.logKept(this.logs), 8);
@@ -618,7 +621,7 @@ export class Game {
       });
       if (log) { const s = slotAt(facing(log.slot)); this.stare = { shot: () => ({ at: new Vector3(-s.x * 0.6, 3.6, s.z + 6), to: new Vector3(0, 0.9, s.z - 1), hold: 3 }), until: this.time + 5 }; }
       if (!this.save.done.includes('light')) this.cues.at(this.link.beat + 22, () => this.meetLight());
-    } else { if (what === 'thing') this.morning.placed('town'); this.making.kept(what); }
+    } else { if (what === 'thing') this.morning.placed('town'); this.making.kept(what, id); }
   }
 
   // ---- logs -----------------------------------------------------------------------------------------------------
@@ -988,6 +991,7 @@ export class Game {
     this.meeting.drawMarkers(this.time);
   }
 
+  private freshNews(more: News[]): News[] { return [...more, ...this.news.filter((n) => !more.some((q) => q.at === n.at && q.text === n.text))].sort((a, b) => b.at - a.at).slice(0, 20); }
   private onFar(p: Vector3): boolean { const [x, z] = stumpAt('B'); return Math.hypot(p.x - x, p.z - z) < 1.1; }
 
   private gateTick(dt: number): void {
