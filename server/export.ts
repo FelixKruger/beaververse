@@ -11,7 +11,7 @@ export const townText = (world: World, now: number): string =>
   `${JSON.stringify(writeTown(world, now), null, 1).replace(/\[\n\s+(-?[\d.]+(?:,\n\s+-?[\d.]+)*)\n\s+\]/g, (_, list: string) => `[${list.replace(/\s+/g, ' ')}]`)}\n`;
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename)) {
-  const db = join(resolve(process.env.DATA_DIR ?? './data'), 'town.db'), out = resolve(process.argv[2] ?? join(import.meta.dirname, '../world/town.json'));
+  const db = join(resolve(process.env.DATA_DIR ?? join(import.meta.dirname, '../data')), 'town.db'), out = resolve(process.argv[2] ?? join(import.meta.dirname, '../world/town.json'));
   if (!existsSync(db)) { console.error(`There is no town at ${db}. Set DATA_DIR to where it is kept.`); process.exit(1); }
   const store = sqliteStore(db), { world } = ledgerOf(store), text = townText(world, Date.now());
   store.close();

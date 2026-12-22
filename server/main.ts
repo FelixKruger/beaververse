@@ -195,7 +195,7 @@ export async function open(settings: Settings): Promise<Running> {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename)) {
-  const { PORT = '4173', HOST = '127.0.0.1', DATA_DIR = './data', PUBLIC_ORIGIN } = process.env;
+  const { PORT = '4173', HOST = '127.0.0.1', DATA_DIR = join(root, 'data'), PUBLIC_ORIGIN } = process.env;
   const running = await open({ port: Number(PORT), host: HOST, dataDir: resolve(DATA_DIR), publicOrigin: PUBLIC_ORIGIN ? new URL(PUBLIC_ORIGIN).origin : null });
   console.log(`Nearly is open at ${running.url}`);
   const stop = () => { running.close().then(() => process.exit(0), (error: unknown) => { console.error(error); process.exit(1); }); };

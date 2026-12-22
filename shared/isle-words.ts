@@ -205,15 +205,16 @@ function seat(isle: Isle, i: number, r: () => number): { at: [number, number, nu
 }
 const round = (v: number) => Math.round(v * 100) / 100 + 0;
 
-function stand(m: Making, words: string, big: number, seed: number): string[] | null {
+/** Things come a little over life size, and a snail is still big enough to meet. */
+function stand(m: Making, words: string, seed: number): string[] | null {
   if (m.isle.things.length >= 200) return null;
-  const s = sketch(words, { kind: 'thing', size: big, seed });
+  const tall = meant(words)?.tall ?? 1, s = sketch(words, { kind: 'thing', size: clamp(0.85 + tall * 0.75, 0.9, 4), seed });
   if (!s) return null;
-  const n = m.isle.things.filter((t) => t.id.startsWith('dream')).length, spot = seat(m.isle, n, m.r), box = measure(s.thing), wide = Math.max(box.max[0] - box.min[0], box.max[2] - box.min[2]), grow = /\b(?:giant|huge|enormous|gigantic|massive)\b/.test(words) ? 2.2 : 1;
+  const n = m.isle.things.filter((t) => t.id.startsWith('dream')).length, spot = seat(m.isle, n, m.r), box = measure(s.thing), wide = Math.max(box.max[0] - box.min[0], box.max[2] - box.min[2]), grow = Math.max(clamp(tall / 4, 1, 2.5), /\b(?:giant|huge|enormous|gigantic|massive)\b/.test(words) ? 2.4 : 1);
   const ids = new Set(m.isle.things.map((t) => t.id));
   let id = `dream-${n + 1}`;
   while (ids.has(id)) id += '-';
-  const placed: Placed = { id, thing: s.thing, at: spot.at, yaw: spot.yaw, size: wide * grow > 9 ? 1.5 : grow };
+  const placed: Placed = { id, thing: s.thing, at: spot.at, yaw: spot.yaw, size: round(Math.min(grow, 10 / wide)) };
   m.isle.things.push(placed);
   m.added.add(id);
   mark(m, 'things');
@@ -228,12 +229,12 @@ const WHIMS: Whim[] = [
   { needs: ['falls'], line: 'The leaves fall upwards here. Nobody has told them.', do: (m) => { falls(m, 'leaves', 0.35); way(m, 'up'); } },
   { needs: ['falls'], line: 'A few lanterns drift up now and then. I do not ask.', do: (m) => falls(m, 'lanterns', 0.18) },
   { needs: ['falls'], line: 'I added bubbles. You can say no to bubbles.', do: (m) => falls(m, 'bubbles', 0.3) },
-  { needs: ['things'], line: 'There is a bench facing the boat. Somebody will want it.', do: (m) => { stand(m, 'a wooden bench', 1.7, 11); } },
-  { needs: ['things'], line: 'There is a snail. It brought its own house.', do: (m) => { stand(m, 'a snail with a house on its back', 2.2, 5); } },
-  { needs: ['things'], line: 'There is a door. It does not go anywhere yet.', do: (m) => { stand(m, 'a round door', 2.3, 8); } },
-  { needs: ['things'], line: 'I put a duck on it. You can take the duck off.', do: (m) => { stand(m, 'a duck', 1, 3); } },
-  { needs: ['things'], line: 'I left a lantern by the landing, in case you are late.', do: (m) => { stand(m, 'a tall lantern that glows at night', 1.6, 4); } },
-  { needs: ['things'], line: 'There is a teapot. It puffs when you come near.', do: (m) => { stand(m, 'a teapot that puffs when you come near', 1.1, 6); } },
+  { needs: ['things'], line: 'There is a bench facing the boat. Somebody will want it.', do: (m) => { stand(m, 'a wooden bench', 11); } },
+  { needs: ['things'], line: 'There is a snail. It brought its own house.', do: (m) => { stand(m, 'a snail with a house on its back', 5); } },
+  { needs: ['things'], line: 'There is a door. It does not go anywhere yet.', do: (m) => { stand(m, 'a round door', 8); } },
+  { needs: ['things'], line: 'I put a duck on it. You can take the duck off.', do: (m) => { stand(m, 'a duck', 3); } },
+  { needs: ['things'], line: 'I left a lantern by the landing, in case you are late.', do: (m) => { stand(m, 'a tall lantern that glows at night', 4); } },
+  { needs: ['things'], line: 'There is a teapot. It puffs when you come near.', do: (m) => { stand(m, 'a teapot that puffs when you come near', 6); } },
   { needs: ['gravity'], line: 'You jump higher here than you mean to.', do: (m) => pull(m, 0.55) },
   { needs: ['leaf'], line: 'The leaves came out pink. I let them.', do: (m) => { m.isle.trees.color = '#dc8fa6'; mark(m, 'leaf'); } },
   { needs: ['leaf'], line: 'The leaves are blue. They seemed sure about it.', do: (m) => { m.isle.trees.color = '#5f86b8'; mark(m, 'leaf'); } },
@@ -302,8 +303,8 @@ export function dream(words: string, seed: number, from?: Isle): Dream {
   } else if (/\b(?:call it|name it|rename it(?: to)?|called)\b/i.test(said)) start.name = nameFrom(said, start.name);
 
   let text = ` ${said.toLowerCase().replace(/['\u2019]/g, '').replace(/[.;:!?()"\u201c\u201d]/g, ' , ').replace(/[^a-z0-9,]+/g, ' ').replace(/\b(?:call it|name it|rename it(?: to)?)\b[^,]*/g, (q) => { got.push(q.trim()); return ' , '; })} `;
-  // Things the words name are looked for first, so that a chair stays a chair and `a drum of rain` is still a drum.
-  const early: [string, string][] = [];
+  /** Pieces that name something to stand on the island. */
+  const early: string[] = [];
   // Colour first: `a green sky`, `the sea is red`.
   // `blue leaves` are about the trees, and not about autumn.
   const keep = (thing: string) => (/^lea(?:f|ves)$/.test(thing) ? ' , ' : ` ${thing} `);
@@ -318,9 +319,9 @@ export function dream(words: string, seed: number, from?: Isle): Dream {
     const rest = ` ${piece} `, thing = meant(rest);
     // A piece that names a thing and says nothing else about the place is that thing.
     const placeToo = place(piece);
-    if (thing && !placeToo) { early.push([piece, thing]); continue; }
+    if (thing && !placeToo) { early.push(piece); continue; }
     // `a lantern` is one you can walk up to. `lanterns` are weather.
-    if (thing && placeToo && THINGS_FIRST.has(thing) && (thing !== 'lantern' || /\b(?:a|an|the|one|two|three|four|five|six)\b/.test(piece))) { early.push([piece, thing]); continue; }
+    if (thing && placeToo && THINGS_FIRST.has(thing.key) && (thing.key !== 'lantern' || /\b(?:a|an|the|one|two|three|four|five|six)\b/.test(piece))) { early.push(piece); continue; }
     left.push(rest);
   }
   text = ` ${left.join(' , ')} `;
@@ -333,14 +334,13 @@ export function dream(words: string, seed: number, from?: Isle): Dream {
   }
   // A colour with nothing to colour paints the ground.
   text = text.replace(new RegExp(`\\b(${HUES})\\b`, 'g'), (c) => { if (!m.set.has('ground')) { ground(m, PALETTE[c]!); say(c); return ' , '; } if (!m.set.has('leaf') && m.set.has('kind')) { m.isle.trees.color = PALETTE[c]!; mark(m, 'leaf'); say(c); return ' , '; } return c; });
-  if (fresh && !early.length) m.set.delete('things');
 
   const gone = /\b(?:no|without|remove|take away|lose|not the)\b/;
-  for (const [piece] of early) {
+  for (const piece of early) {
     if (gone.test(piece) && from) { const w = piece.split(' ').filter((q) => q.length > 2 && !HUSH.has(q) && !gone.test(q)), was = m.isle.things.length; m.isle.things = m.isle.things.filter((t) => !w.some((q) => t.thing.name.toLowerCase().includes(q.replace(/s$/, '')))); if (m.isle.things.length < was) { say(piece); continue; } }
     if (gone.test(piece)) { say(piece); continue; }
     if (m.isle.things.filter((t) => t.id.startsWith('dream')).length >= 8) { missed.push(piece); continue; }
-    const bare = piece.replace(/^(?:please )?(?:put|add|place|stand|hang|leave|build|make|give (?:it|me)|i want|i would like|bring)(?: (?:it|me|us))? /, '').replace(/^(?:the|an?|my) (?:island|isle|place|world) (?:that |where |for )?(?=an? |the )/, '').replace(/ (?:on it|on top|there|here|somewhere|in the middle|by the (?:water|boat|landing|shore)|please|too|as well)$/g, ''), lost = stand(m, bare, 2.1, Math.floor(r() * 1e9));
+    const bare = piece.replace(/^(?:please )?(?:put|add|place|stand|hang|leave|build|make|give (?:it|me)|i want|i would like|bring)(?: (?:it|me|us))? /, '').replace(/^(?:the|an?|my) (?:island|isle|place|world) (?:that |where |for )?(?=an? |the )/, '').replace(/ (?:on it|on top|there|here|somewhere|in the middle|by the (?:water|boat|landing|shore)|please|too|as well)$/g, ''), lost = stand(m, bare, Math.floor(r() * 1e9));
     if (lost === null) missed.push(piece); else { say(piece); missed.push(...lost.filter((q) => !HUSH.has(q))); }
   }
   // Last chance for words nothing above understood.

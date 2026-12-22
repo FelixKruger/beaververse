@@ -75,6 +75,13 @@ try {
     await run(a, 'beaver.me.place(-1.6,0.95,-9.6,0.2); beaver.dismissed.clear()'); await wait(900); await run(a, 'beaver.making.hat("a birthday cake with one candle")'); await wait(1900); await snap(a, 'hat');
     await a.getByText('Keep it', { exact: true }).first().click({ timeout: 5000 }); await wait(1200); console.log('hat', await run(a, 'beaver.making.hatName')); await snap(a, 'hat-on');
   }
+  if (scene === 'newcomer') {
+    // Nothing but the button and one key, the way a stranger would.
+    await a.keyboard.down('Space'); await wait(700); await a.keyboard.up('Space'); await wait(17500);
+    await a.keyboard.down('Space'); await wait(900); await a.keyboard.up('Space'); await wait(9500); await a.keyboard.down('Space'); await wait(900); await a.keyboard.up('Space'); await wait(5500); await snap(a, 'bump');
+    await a.keyboard.press('KeyE'); await wait(1300); await a.mouse.move(600, 380); await a.mouse.down(); for (let i = 0; i < 40; i++) { await a.mouse.move(640 + Math.sin(i * 0.9) * 46, 380 + (i % 2) * 34); await wait(12); } await a.mouse.up(); await snap(a, 'chew-on-stump');
+    console.log('prompt taken, chewing:', await run(a, '!!beaver.chew'), 'flights', await run(a, 'beaver.flights'));
+  }
   if (scene === 'together') {
     await quiet(a); await run(a, 'beaver.invite("Come")'); await wait(900);
     const room = await run<string>(a, 'beaver.room'), b = await join_('b', `meet=${room}`); await built(b); await quiet(b); await wait(600);

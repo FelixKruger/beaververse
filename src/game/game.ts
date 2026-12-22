@@ -5,6 +5,7 @@ import { quality } from '../engine/quality.ts';
 import { Beaver } from '../play/beaver.ts';
 import { Caddis } from '../play/caddis.ts';
 import { Chew } from '../play/chew.ts';
+import { LogMesh } from '../play/log-mesh.ts';
 import { Eye } from '../play/eye.ts';
 import type { Shot } from '../play/eye.ts';
 import { Input } from '../play/input.ts';
@@ -43,6 +44,8 @@ const V = (p: readonly [number, number, number]) => new Vector3(...p);
 /** A golden evening, blue hour, lantern night and dawn, every forty minutes, the same for everyone. */
 const DAY = 40 * 60 * 1000;
 const HAND = new Vector3();
+/** Spare logs, by the south steps. */
+const PILE = new Vector3(-3.1, 0, 11.6);
 
 export class Game {
   readonly stage: Stage;
@@ -188,7 +191,22 @@ export class Game {
 
   // ---- arriving -------------------------------------------------------------------------------------------------
 
+  private readonly gift = new LogMesh(plainLog(2));
+  private readonly pile = [0, 1, 4].map((wood) => new LogMesh(plainLog(wood)));
+  private giftDrift = 0;
+  /** A log on the water with your name on it, or rather without one. */
+  private driftLog(dt: number): void {
+    const m = this.gift.mesh, want = this.town.built && this.phase === 'town' && !this.save.done.includes('log') && this.flights >= 2 && !this.chew && !this.carried && this.gaps().some((g) => g.ok);
+    m.visible = want;
+    if (!want) { this.giftDrift = 0; return; }
+    this.giftDrift = Math.min(1, this.giftDrift + dt * 0.16);
+    const k = 1 - (1 - this.giftDrift) ** 2, z = this.me.at.z < 0 ? -1 : 1, x = 1.6 + (0.62 - 1.6) * k, at = z * (1.5 + (6.15 - 1.5) * k), y = (this.town.pond.surface(x, at) ?? POND.water) + 0.02;
+    m.position.set(x, y, at); m.rotation.set(Math.sin(this.time * 0.9) * 0.25, 0.5 + Math.sin(this.time * 0.4) * 0.3, Math.sin(this.time * 1.3) * 0.06);
+  }
+
   private settleIn(): void {
+    if (!this.pile[0]!.mesh.parent) this.pile.forEach((l, i) => { l.mesh.position.set(PILE.x + (i === 2 ? 0 : (i - 0.5) * 0.06), [0.21, 0.21, 0.57][i]!, PILE.z + [-0.22, 0.22, 0][i]!); l.mesh.rotation.set(i, 0.25 + i * 0.05, 0); this.town.group.add(l.mesh); });
+    if (!this.gift.mesh.parent) this.town.group.add(this.gift.mesh);
     this.plonk.attach(this.town.plonk);
     this.town.pond.hueOf = (by) => this.rim.find((l) => l.by === by)?.mark ?? null;
     this.town.pond.setRim(this.rim);
@@ -316,7 +334,9 @@ export class Game {
       this.ears.hush(true);
       this.cues.at(this.link.beat + 7, () => { this.ears.frog([sx + 2, POND.water, 0]); this.ears.hush(this.save.settings.quietPond); });
     }
-    if (who.includes(this.myId)) this.me.thrown(a.height);
+    // Nobody gets thrown with a log in their teeth. They only get wet.
+    if (this.chew) this.lens = 0.4;
+    else if (who.includes(this.myId)) this.me.thrown(a.height);
     else if (a.result === 'big-wet' && inPond(this.me.at.x, this.me.at.z, 0.6)) this.me.thrown(4);
     if (a.stump === 'B' && !who.length) this.plonk.fly(a.height, a.wave.id);
   }
@@ -486,7 +506,9 @@ export class Game {
       return list;
     }
     const spare = this.gaps().some((g) => g.ok), ready = this.flights >= 2 || this.save.done.includes('log') || this.time - this.landedAt > 40;
-    if (spare && ready) add({ id: 'log', kind: 'log', at: new Vector3(-2.4, 0.4, 10.4), r: 2.6, weight: this.save.done.includes('log') ? 0 : 0.4, text: words.log.text, small: words.log.small, choices: [{ id: 'chew', label: words.log.chew }, { id: 'no', label: words.notNow, quiet: true }], pick: (c) => (c === 'chew' ? this.startChew(Math.floor(Math.random() * 6)) : this.dismiss()) });
+    // The first one finds you: it drifts over and bumps your foot. After that they are stacked by the steps.
+    const first = !this.save.done.includes('log') && !!this.pondSide();
+    if (spare && ready) add({ id: 'log', kind: 'log', at: first ? this.gift.mesh.position : PILE, r: first ? 9 : 2.6, weight: this.save.done.includes('log') ? 0 : 0.9, text: first ? words.log.bump : words.log.text, small: words.log.small, choices: [{ id: 'chew', label: words.log.chew }, { id: 'no', label: words.notNow, quiet: true }], pick: (c) => (c === 'chew' ? this.startChew(Math.floor(Math.random() * 6)) : this.dismiss()) });
     for (const g of this.gaps()) if (g.mine) { const s = slotAt(g.slot); add({ id: `gap${g.slot}`, kind: 'gap', at: new Vector3(s.x, POND.rim, s.z), r: 1.7, text: words.gap.yours, choices: [{ id: 'send', label: words.gap.send }, { id: 'leave', label: words.gap.leave, quiet: true }], pick: (c) => this.sendGap(c) }); }
     for (const l of this.rim) add({ id: `log${l.slot}`, kind: 'rim-log', at: p.logPoint(l.slot), r: 1.15, text: l.by === 'river' ? words.rim.river : l.by === this.myId ? words.rim.mine : words.rim.theirs(l.maker), choices: [{ id: 'how', label: words.how }, { id: 'ring', label: words.rim.ring }], pick: (c) => { if (c === 'how') { this.taste.saw(`how:${l.slot}`); this.ui.line(explainLog(l.log, l.slot), 12); } else { this.taste.saw(`ring-log:${l.slot}`); this.ears.log(noteOf(l.log.cut), this.p3(p.logPoint(l.slot)), 0.8); } } });
     const { perch, wishTree, steward, fire } = PLACES;
@@ -632,7 +654,7 @@ export class Game {
     if (a.do === 'go') { this.lead = { to: V(a.at), until: this.time + 45 }; this.ears.companion(this.p3(this.light.group.position), 'chirp'); }
     if (a.do === 'compose') this.making.start(a.kind, a.words, a.spot);
     if (a.do === 'slap') { this.me.press(); setTimeout(() => this.me.release(), 700); }
-    if (a.do === 'chew') this.lead = { to: new Vector3(-2.4, 0, 10.4), until: this.time + 30 };
+    if (a.do === 'chew') this.lead = { to: PILE, until: this.time + 30 };
     if (a.do === 'invite') this.invite(words.invite);
     if (a.do === 'agent') this.open('agent');
     if (a.do === 'isle') this.open('isle');
@@ -707,6 +729,7 @@ export class Game {
     if (this.town.built) for (const s of ['A', 'B'] as const) { const [x, z] = stumpAt(s); this.town.pond.stand(s, [...this.others.all.values()].filter((o) => Math.hypot(o.at.x - x, o.at.z - z) < 0.75 && o.at.y < 1.6).length); }
     if (this.phase !== 'isle') this.plonk.update(dt, [...this.others.all.values()].some((o) => !o.person.place && this.onFar(o.at)) || me.stump === 'B' || (this.onFar(me.at) && me.inAir));
     this.others.update(dt, this.time, this.sailing.where);
+    this.driftLog(dt);
     this.making.tick(dt, beat);
     this.sailing.tick(dt);
     this.drawMe(dt);

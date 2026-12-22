@@ -8,7 +8,7 @@ import { ledgerOf, pieceById } from '../shared/room.ts';
 import type { Piece } from '../shared/room.ts';
 import { sqliteStore } from './store.ts';
 
-const db = join(resolve(process.env.DATA_DIR ?? './data'), 'town.db'), [what = 'list', id = '', ...rest] = process.argv.slice(2);
+const db = join(resolve(process.env.DATA_DIR ?? join(import.meta.dirname, '../data')), 'town.db'), [what = 'list', id = '', ...rest] = process.argv.slice(2);
 const stop = (why: string): never => { console.error(why); process.exit(1); };
 if (!existsSync(db)) stop(`There is no town at ${db}. Set DATA_DIR to where it is kept.`);
 const store = sqliteStore(db), ledger = ledgerOf(store), { world } = ledger, at = Date.now();

@@ -12,7 +12,7 @@ export const lines = {
   pick: 'This one',
   how: 'How does this work?',
 
-  log: { text: 'A log. It would like to be bitten.', small: 'There is a hole in the song exactly this size.', chew: 'Chew it' },
+  log: { bump: 'Something bumps your foot. A log. It would like to be bitten.', text: 'Spare logs. They would like to be bitten.', small: 'There is a hole in the song exactly this size.', chew: 'Chew it' },
   rub: 'Rub the wood. Thin the middle and it sings lower. Thin the ends and it climbs.',
   thatsIt: "That's it",
   usePlain: 'or leave it plain',
