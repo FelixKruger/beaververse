@@ -3,12 +3,8 @@ import type { Object3D } from 'three';
 import type { Lamp } from './engine/stage.ts';
 import type { P3 } from '../shared/plan.ts';
 
-/** Something you bump into. Give `hw`/`hd` for a turned box, or only `r` for a round one. */
-export interface Solid { x: number; z: number; y0: number; y1: number; r: number; hw?: number; hd?: number; yaw?: number }
-/** Something you can stand on, above the ground: a ribbon along points, or a disc. */
-export type Deck =
-  | { kind: 'ribbon'; points: P3[]; width: number }
-  | { kind: 'disc'; x: number; y: number; z: number; r: number; hole?: number };
+export type { Deck, Solid } from '../shared/walk.ts';
+import type { Deck, Solid } from '../shared/walk.ts';
 
 export interface Part {
   group: Object3D;

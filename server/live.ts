@@ -1,4 +1,6 @@
 // Shared live-town policy; adapters only move bytes and identify callers.
+import { TalkService } from './talk.ts';
+import type { TalkSettings } from './talk.ts';
 import type { ToYou } from '../shared/protocol.ts';
 import { Allowance, RULES, Room, ledgerOf } from '../shared/room.ts';
 import type { Store } from '../shared/room.ts';
@@ -13,8 +15,9 @@ export const addressGroup = (address: string): string => { const a = address.rep
 export function mayCall(origin: string | null | undefined, own: string, allowed: string[] = []): boolean {
   return !origin || origin === own || allowed.includes(origin);
 }
-export function liveTown(store: Store, options: { waitMs?: number; spaceMs?: number; cimd?: boolean } = {}) {
-  const now = Date.now, started = now(), ledger = ledgerOf(store, now());
+export function liveTown(store: Store, options: { waitMs?: number; spaceMs?: number; cimd?: boolean; talk?: TalkSettings; now?: () => number } = {}) {
+  const now = options.now ?? Date.now, started = now(), ledger = ledgerOf(store, now());
+  const talk = new TalkService(store, options.talk, now);
   const lines = new Map<string, Line>(), rooms = new Map<string, Room>(), knocks = new Map<string, Allowance>();
   const oauth = new OAuth(store, ledger, now, fetch, options.cimd);
   const agents = new Agents({ ledger, now, oauth, origin: (client) => lines.get(client)?.origin ?? '', ...options });
@@ -34,7 +37,7 @@ export function liveTown(store: Store, options: { waitMs?: number; spaceMs?: num
 
   function room(id: string, friends: boolean): Room {
     let r = rooms.get(id);
-    if (!r) rooms.set(id, (r = new Room({ id, friends, store, now, send, door: agents })));
+    if (!r) rooms.set(id, (r = new Room({ id, friends, store, now, send, door: agents, brain: (owner,c) => talk.answer(owner,c) })));
     return r;
   }
   room(TOWN, false);
@@ -58,6 +61,8 @@ export function liveTown(store: Store, options: { waitMs?: number; spaceMs?: num
   const depart = (line: Line) => {
     const r = line.room;
     line.room = null;
+    const owner = r?.people.get(line.id)?.me.id;
+    if(owner) talk.forget(owner);
     r?.leave(line.id);
     if (r && r.id !== TOWN && !r.people.size && ![...lines.values()].some((l) => l.room === r)) { r.close(); rooms.delete(r.id); }
   };
@@ -80,7 +85,7 @@ export function liveTown(store: Store, options: { waitMs?: number; spaceMs?: num
     if (!r.join(line.id, message)) depart(line);
   }
 
-  return { ledger, agents, oauth, lines, rooms, hear,
+  return { ledger, agents, oauth, talk, lines, rooms, hear,
     admit(address: string, limit = 24): boolean {
       if (knocks.size > 5000) knocks.clear();
       let knock = knocks.get(address);
@@ -94,6 +99,6 @@ export function liveTown(store: Store, options: { waitMs?: number; spaceMs?: num
     disconnect(line: Line) { depart(line); lines.delete(line.id); },
     tick() { for (const r of rooms.values()) r.tick(); agents.tick(); },
     health() { return { ok: true, people: [...rooms.values()].reduce((n,r) => n + r.people.size, 0), rooms: rooms.size, ring: ledger.world.ring, logs: ledger.world.rim.length, upSeconds: Math.round((now()-started)/1000) }; },
-    close() { agents.close(); for (const line of lines.values()) { depart(line); line.socket.close(1001, 'The town is restarting'); } for (const r of rooms.values()) r.close(); ledger.close(now()); }
+    close() { talk.off(); agents.close(); for (const line of lines.values()) { depart(line); line.socket.close(1001, 'The town is restarting'); } for (const r of rooms.values()) r.close(); ledger.close(now()); }
   };
 }

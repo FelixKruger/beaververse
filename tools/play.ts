@@ -2,6 +2,7 @@
 //   node tools/play.ts first        the opening, desktop, with pictures at every beat
 //   node tools/play.ts first --phone
 //   node tools/play.ts two          two people, one pond
+import { folkScene } from './folk-scene.ts';
 import { flopScene } from './flop-scene.ts';
 import { chromium } from 'playwright-core';
 import type { Page } from 'playwright-core';
@@ -18,7 +19,7 @@ const root = resolve(import.meta.dirname, '..'), [scene = 'first', ...flags] = p
 const out = join(root, 'artifacts/play', `${scene}${phone ? '-phone' : ''}${flags.includes('--low') ? '-low' : flags.includes('--high') ? '-high' : ''}`), data = mkdtempSync(join(tmpdir(), 'beaver-play-'));
 mkdirSync(out, { recursive: true });
 await bundle();
-const server = spawn(process.execPath, ['server/main.ts'], { cwd: root, env: { ...process.env, HOST: '127.0.0.1', PORT: '0', DATA_DIR: data }, stdio: ['ignore', 'pipe', 'pipe'] });
+const server = spawn(process.execPath, [scene === 'folk' ? 'tools/folk-server.ts' : 'server/main.ts'], { cwd: root, env: { ...process.env, HOST: '127.0.0.1', PORT: '0', DATA_DIR: data }, stdio: ['ignore', 'pipe', 'pipe'] });
 server.stderr.on('data', (d) => process.stdout.write(`[server] ${d}`));
 // Wait for this child to bind its own port. Another checkout may be running the same scene.
 const port = await new Promise<number>((ok, fail) => {
@@ -65,6 +66,7 @@ try {
   const quiet = async (p: Page) => { await p.waitForFunction('beaver.arrival.ready', undefined, {timeout:60000}); await p.keyboard.up('Space').catch(() => undefined); await p.evaluate(() => { const g = (window as never as { beaver: { slipIn(): void; phase: string } }).beaver; if (g.phase === 'gate') g.slipIn(); }); await wait(600); };
   const run = <T>(p: Page, js: string) => p.evaluate(js) as Promise<T>;
   if (scene === 'flop') await flopScene(a, out, snap, () => join_('bank', phone ? 'q=low' : ''));
+  if (scene === 'folk') await folkScene(a,`http://127.0.0.1:${port}`,out,()=>join_('b'),snap);
   if(scene==='notebook')await privateScene(a,`http://127.0.0.1:${port}`,scene,snap);
   if (scene === 'controls') {
     await quiet(a); await run(a, 'beaver.me.place(-2.6,0,12.4,Math.PI)'); await wait(800);

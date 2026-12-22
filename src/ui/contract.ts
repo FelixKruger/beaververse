@@ -6,7 +6,7 @@ export interface Choice { id: string; label: string; quiet?: boolean }
 export interface Prompt { key: string; text: string; small?: string; choices: Choice[]; /** Screen position of the thing, or null to sit at the lower middle. */ at: { x: number; y: number } | null }
 export interface Tag { id: string; x: number; y: number; /** 0 far to 1 near */ near: number; name: string; kind: 'person' | 'companion' | 'town'; live?: boolean; says?: string; mine?: boolean }
 
-export type ComposeKind = 'thing' | 'hat' | 'isle' | 'wish' | 'tell' | 'chat';
+export type ComposeKind = 'folk' | 'thing' | 'hat' | 'isle' | 'wish' | 'tell' | 'chat';
 export interface Compose {
   kind: ComposeKind;
   title: string;

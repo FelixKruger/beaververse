@@ -1,5 +1,7 @@
 // Nearly's game loop, from the gate to the pond.
 import { boardShot, FlopJudges, splashSize } from './flop-judges.ts';
+import { FolkDraw } from '../folk/folk.ts';
+import { FOLK_WORDS } from '../../shared/folk-words.ts';
 import { Vector3, WebGLRenderTarget } from 'three';
 import { Stage } from '../engine/stage.ts';
 import { U } from '../engine/uniforms.ts';
@@ -71,6 +73,7 @@ export class Game {
   readonly eye: Eye;
   readonly ears = new Sound();
   readonly others = new Others();
+  readonly folk = new FolkDraw();
   readonly save = loadSave();
   private forgotten = false;
   readonly taste = new Taste(this.save.taste ?? undefined);
@@ -216,6 +219,10 @@ export class Game {
     this.stage.start();
     this.arrival.advance(0.18);
     await this.town.build((p) => this.arrival.advance(0.18 + p * 0.76));
+    const folkAt = performance.now();
+    await this.folk.build();
+    performance.measure('build-folk',{start:folkAt,end:performance.now()});
+    this.town.group.add(this.folk.group);
     this.settleIn();
     await prepareOpeningSound();
     const rideLog = this.beaver.prepareRide();
@@ -450,6 +457,8 @@ export class Game {
 
   private hear(m: ToYou): void {
     switch (m.t) {
+      case 'folk': this.folk.receive(m.folk); break;
+      case 'folk-answer': this.folk.reply(m.who,m.text,m.ai); if(!this.folk.bodies[m.who] || this.folk.bodies[m.who]!.group.position.distanceTo(this.me.at)>6)this.ui.line(m.text,9); break;
       case 'welcome': {
         this.myId = m.you.id; this.name = m.you.name; this.room = m.room; this.friends = m.friends; this.rim = m.rim; this.bands = m.bands; this.things = m.things; this.wishes = m.wishes; this.isles = [...TOWN_ISLES, ...m.isles]; this.news = m.news; this.logs = m.logs;
         this.save.key = m.key; this.keep();
@@ -486,8 +495,9 @@ export class Game {
       case 'isle-earth': this.sailing.shaped(m.id, m.patch, m.at, m.by); break;
       case 'moves': this.others.moves(m.m, this.time); break;
       case 'coat': { const o = this.others.all.get(m.id); if (o) { o.person.name = m.name; o.person.coat = m.coat; o.beaver.dress({ fur: m.coat.fur, scarf: m.coat.scarf }); } if (m.id === this.myId) this.name = m.name; break; }
-      case 'wave': if (this.town.built) this.playWave(m.wave); break;
+      case 'wave': this.folk.flock?.scatter(0,0); if (this.town.built) this.playWave(m.wave); break;
       case 'ripple': {
+        this.folk.flock?.scatter(m.ripple.x,m.ripple.z);
         if (!this.town.built) break;
         this.town.pond.ripple(m.ripple);
         const { by, q, x, z } = m.ripple;
@@ -640,7 +650,7 @@ export class Game {
     if (this.plonk.state === 'home') add({ id: 'plonk', kind: 'plonk', at: this.plonk.at.clone(), r: 3.1, weight: -0.1, text: words.plonk.text(this.making.hatName), small: this.making.hatTag, choices: [{ id: 'hat', label: words.plonk.make }, { id: 'no', label: words.plonk.leave, quiet: true }], pick: (c) => (c === 'hat' ? this.making.hat() : this.dismiss()) });
     for (const o of this.others.all.values()) if (!o.person.place) add(this.personInterest(o));
     for (const p of this.pickups) add({ id: `pick-${p.a.id}`, kind: 'pick', at: p.at, r: 1.1, weight: 0.5, text: p.a.thing.name, choices: [{ id: 'take', label: words.pick }], pick: () => { this.taste.saw(p.a.event); this.wear(); this.ears.ui('yes'); this.putAway(p.a.says); } });
-    list.push(...this.making.interests());
+    list.push(...this.folk.interests(this), ...this.making.interests());
     return list;
   }
 
@@ -804,6 +814,7 @@ export class Game {
   }
 
   submit(kind: ComposeKind, text: string): void {
+    if(kind === 'folk') { this.link.send({t:'folk',what:'talk',text}); this.ui.compose(null); return; }
     if (kind === 'chat') { this.link.send({ t: 'say', text }); this.say(text); return; }
     if (kind === 'tell') { this.tell(text); this.say(text); return; }
     this.taste.saw('compose');
@@ -854,6 +865,7 @@ export class Game {
     if (this.phase !== 'isle') this.plonk.update(dt, [...this.others.all.values()].some((o) => !o.person.place && this.onFar(o.at)) || me.stump === 'B' || (this.onFar(me.at) && me.inAir));
     this.others.update(dt, this.time, this.sailing.where);
     this.flopJudges.tick(dt, this.time, this.town, this.ears, this.myId, !!(moving || dx || dy || zoom || this.panel), this.phase === 'town');
+    this.folk.tick(dt, this.phase === 'town',this.me);
     this.driftLog(dt);
     this.making.tick(dt, beat);
     this.sailing.tick(dt);
@@ -1099,6 +1111,13 @@ export class Game {
     if (speech && this.phase === 'town' && speech.at.distanceTo(cam) < 23) {
       const p = this.screen(speech.at, 0);
       if (p && p.x > 0 && p.x < innerWidth && p.y > 0 && p.y < innerHeight) add('judge', speech.at, 0, speech.name, 'town', speech.text);
+    }
+    if(this.phase === 'town') for(const f of this.folk.views) {
+      const b=this.folk.bodies[f.id]; if(!b)continue; const privateAnswer=this.folk.answer?.who===f.id?this.folk.answer:null;
+      const gap=b.group.position.distanceTo(this.me.at);
+      if(f.job==='hide' && !this.folk.canSee(f,this.me.at))continue;
+      if(!privateAnswer && (gap>4 || !this.folk.canSee(f,this.me.at)))continue;
+      add(`folk-${f.id}`,b.group.position,f.id===0?2.2:1.25,`${FOLK_WORDS.names[f.id]}${privateAnswer?.ai?' - AI':''}`,'town',privateAnswer?.text ?? (this.current?.id===`folk-${f.id}`?f.line:undefined));
     }
     this.ui.tags(tags);
   }

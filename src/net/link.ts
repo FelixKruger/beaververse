@@ -1,5 +1,5 @@
 // The line to the town. If no server answers, the same room runs right here in the tab, alone and honest about it.
-import { KeyValueStore, Room } from '../../shared/room.ts';
+import type { Room } from '../../shared/room.ts';
 import { beatAt } from '../../shared/pond.ts';
 import { PROTOCOL } from '../../shared/protocol.ts';
 import type { Coat, ToRoom, ToYou } from '../../shared/protocol.ts';
@@ -74,6 +74,7 @@ export class Link {
   }
 
   private async alone(): Promise<void> {
+    const {KeyValueStore,Room}=await import('../../shared/room.ts');
     // With no server the page still shows the town as it was last saved to GitHub.
     let seed: unknown;
     try { const r = await fetch('world/town.json'); if (r.ok) seed = await r.json(); } catch { /* start from the tree alone */ }

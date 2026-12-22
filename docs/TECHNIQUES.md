@@ -43,3 +43,9 @@ For timing, close the second browser page, pin the phone to low across reload an
 A dam-only edit can skip decoding the terrain, copying the undo height field and rebuilding the shore. Low-tier frames can still miss a refresh when a simulation step and a mesh upload coincide. Prefer uploading on the intervening frame at 60 Hz. Bound the delay to a single simulation step in case the display is slower.
 
 The town sandbox is deferred: it needs an authoritative shared basin, a dawn-reset fact and arrival snapshots separate from owner-only island edits. It is not represented by a local-only toy.
+# Townsfolk
+
+- Utility selection follows the score-and-inertia approach explained by David “Rez” Graham in [An Introduction to Utility Theory](https://www.gameaipro.com/GameAIPro/GameAIPro_Chapter09_An_Introduction_to_Utility_Theory.pdf). Needs choose a job; small prerequisite plans carry it out. No learned policy is involved.
+- Paths use Hart, Nilsson and Raphael's A* (1968), sampled from the player's actual Walk data, with a binary heap and searches split over room steps. This is a navigation graph, not a picture of a route that ignores stairs.
+- Fish and birds use Craig Reynolds' [Boids](https://www.red3d.com/cwr/boids/): separation, alignment and cohesion, plus a bounded fear force. Low tier reduces population, preserving the behaviour.
+- Tansy uses retrieval before inference and a closed output vocabulary. The optional model chooses approved IDs; code owns facts, words, actions and the durable budget. See [FOLK.md](FOLK.md).

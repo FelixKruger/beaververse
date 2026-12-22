@@ -68,6 +68,7 @@ export const TAGS = {
 
 /* ---------- The line you type into ---------- */
 export const COMPOSE: Record<ComposeKind, { go: string; again: string; label: string }> = {
+  folk: { go: 'Ask', again: 'Ask another', label: 'A question for Tansy' },
   thing: { go: 'Sketch it', again: 'Try these words', label: 'What should go here?' },
   hat: { go: 'Make the hat', again: 'Try these words', label: 'What sort of hat?' },
   isle: { go: 'Build it', again: 'Change it', label: 'What is your island like?' },
@@ -305,6 +306,7 @@ export const ABOUT = {
   keptMore: [
     'In this browser: your key, your name and looks, your settings, your island, and what your light has guessed.',
     'On the town’s server: your name and looks, what you made, wished for or reported, your island, and when you were last here.',
+    'Tansy may use a small AI model. Its tag says AI then; its written answers work without one. Only you see your answers. Talk preferences last for this visit.',
     'What you say out loud is passed on and not kept. No email address, no password, no adverts.',
   ],
 };

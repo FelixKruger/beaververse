@@ -1,5 +1,8 @@
 // One copy of the town, and the memory every copy shares. No Node, no browser: the same Room runs on the server and
 // alone in a tab. Everything that lasts is a Fact; the world is what you get by reading the facts in order.
+import { FOLK_WORDS } from './folk-words.ts';
+import { FolkRoom } from './folk-room.ts';
+import type { TalkBrain } from './folk-talk.ts';
 import { FlopBook } from './flop.ts';
 import type { Flop } from './flop.ts';
 import { ISLE_BYTES, readIsle } from './isle.ts';
@@ -597,7 +600,7 @@ export function readTown(raw: unknown, now: number): Extract<Fact, { k: 'begin' 
 type Kind = ToRoom['t'];
 /** How often each kind of message may come from one person: this many at once, then this many a second. */
 const PACE_OF: Record<Kind, [most: number, perSecond: number]> = {
-  hello: [4, 0.2], move: [50, 30], slap: [4, 1.6], log: [6, 0.5], thing: [4, 0.1], 'plonk-hat': [3, 0.07], undo: [6, 0.5], wish: [3, 0.02], phrase: [4, 0.5], say: [6, 0.8], paw: [4, 0.5], coat: [5, 0.3], report: [4, 0.01],
+  folk: [4, 0.3], hello: [4, 0.2], move: [50, 30], slap: [4, 1.6], log: [6, 0.5], thing: [4, 0.1], 'plonk-hat': [3, 0.07], undo: [6, 0.5], wish: [3, 0.02], phrase: [4, 0.5], say: [6, 0.8], paw: [4, 0.5], coat: [5, 0.3], report: [4, 0.01],
   'agent-remember': [2, 0.02],
   'agent-invite': [4, 0.1], 'agent-mine': [4, 0.5], 'agent-home': [6, 1], 'agent-tell': [6, 0.5], 'agent-allow': [6, 0.5], 'offer-answer': [10, 1], 'isle-save': [6, 0.012], 'isle-earth': [24, 12], 'isle-act': [12, 0.05], 'isle-link': [3, 0.02], place: [8, 0.5], ping: [6, 1],
 };
@@ -644,6 +647,7 @@ export interface RoomOptions {
   send: (to: string, message: ToYou) => void;
   random?: () => number;
   door?: Door;
+  brain?: TalkBrain;
 }
 
 export class Room {
@@ -652,6 +656,7 @@ export class Room {
   /** Milliseconds at beat 0. */
   readonly zero: number;
   readonly sim = new PondSim();
+  readonly folk: FolkRoom;
   readonly flops = new FlopBook();
   private readonly pitches = new Map<string, number>();
   /** Everyone here, by client id. */
@@ -666,12 +671,13 @@ export class Room {
   private lastMoves = 0;
   private nextGrumble = 0;
 
-  constructor({ id, friends, store, now, send, random = Math.random, door }: RoomOptions) {
+  constructor({ id, friends, store, now, send, random = Math.random, door, brain }: RoomOptions) {
     this.id = id; this.friends = friends; this.now = now; this.send = send; this.random = random; this.door = door ?? null;
     this.zero = now();
     this.ledger = ledgerOf(store, now(), random);
     this.ledger.rooms.add(this);
     this.sim.logs = this.ledger.world.rim.length;
+    this.folk = new FolkRoom({ brain, people: () => [...this.people.values()].filter(p => !p.me.place).map(p => ({id:p.me.id,at:p.me.at,mode:p.me.mode})), things: owner => this.thingsFor(owner), logs: () => this.ledger.world.rim.length, maker: by => { const k=this.ledger.world.people[by]; return k?.chosen ? k.name : 'a town builder'; }, send: (owner,m) => this.tell(owner,m), all: m => this.everyone(m) });
   }
   /** This copy is no longer needed. What was made in it stays. */
   close(): void { for (const client of [...this.people.keys()]) this.leave(client); this.ledger.rooms.delete(this); }
@@ -723,6 +729,7 @@ export class Room {
     if (wanted && !wanted.ok) this.no(client, 'coat', wanted.why);
     for (const o of this.people.values()) if (o !== p && o.me.place && o.isle) this.send(client, { t: 'place', id: o.me.id, where: o.me.place, isle: o.isle });
     this.everyone({ t: 'join', person: { ...me } }, client);
+    this.folk.join(me.id);
     this.door?.arrived(this, me.id);
     return true;
   }
@@ -733,6 +740,7 @@ export class Room {
     try { this.ledger.finishEarth(p.me.id); } catch (error) { console.error(error); }
     this.saveLater(p);
     this.people.delete(client);
+    this.folk.leave(p.me.id);
     this.flops.forget(p.me.id); this.pitches.delete(p.me.id);
     this.unplan(p.me.id);
     if (this.ledger.present.get(p.me.id)?.client === client) this.ledger.present.delete(p.me.id);
@@ -773,6 +781,7 @@ export class Room {
     switch (t) {
       // Coming back from somewhere without closing the line: in again by the front door.
       case 'hello': this.leave(p.client); this.join(p.client, m); return null;
+      case 'folk': void this.folk.handle(me, m.what, m.text, now).catch(() => this.no(p.client, 'folk', FOLK_WORDS.lost)); return null;
       case 'move': return this.move(p, m, now);
       case 'slap': return this.slap(p, m);
       case 'log': return this.log(p, m, now);
@@ -915,6 +924,7 @@ export class Room {
     if (p.me.place) this.flops.forget(p.me.id);
     else {
       const flop = this.flops.observe(p.me.id, p.me.name, p.me.at, mode, pitch, now, !this.standingOn('B').some(id => id !== p.me.id), p.me.yaw);
+      if (flop) this.folk.sim.fright(flop.x, flop.z, true);
       if (flop) this.everyone({ t: 'ripple', flat: flop.flat, ripple: this.sim.splash(p.me.id, flop.x, flop.z, this.beat(), Math.min(2.4, flop.height / 12 * (0.3 + flop.flat * 0.7))) });
     }
     return null;
@@ -927,6 +937,7 @@ export class Room {
     if (stump === null) {
       if (!inPond(x, z, 0.8)) return 'That slap needs water under it.';
       if (flat(px - x, pz - z) > 12) return 'You are too far from there to slap it.';
+      this.folk.sim.fright(x, z, true);
       this.everyone({ t: 'ripple', ripple: this.sim.splash(p.me.id, round(x, 100), round(z, 100), then, slapStrength(hold, 0, then - Math.round(then))) });
       return null;
     }
@@ -934,6 +945,7 @@ export class Room {
     if (flat(px - sx, pz - sz) > 4) return 'You are too far from that stump.';
     const first = !p.keeper.slapped, wave = this.sim.slap({ by: p.me.id, stump, beat: then, hold, off }, first);
     if (!wave) return null;
+    this.folk.sim.fright(x, z);
     this.everyone({ t: 'wave', wave });
     if (first) {
       p.keeper.slapped = true;
@@ -956,6 +968,7 @@ export class Room {
   /** Call often: twenty times a second or more keeps arrivals crisp. */
   tick(): void {
     const now = this.now(), beat = beatAt(now, this.zero);
+    this.folk.tick(now);
     try { this.ledger.tick(now); } catch (error) { if (now > this.nextGrumble) { this.nextGrumble = now + 10_000; console.error(error); } }
     for (const flop of this.flops.step(now)) {
       this.everyone({ t: 'flops', flop, best: this.flops.best });

@@ -15,6 +15,7 @@ import { sqliteStore } from './store.ts';
 
 const root = resolve(import.meta.dirname, '..');
 export interface Settings {
+  talk?: import('./talk.ts').TalkSettings;
   port: number; host: string; dataDir: string;
   /** The address people use, for example https://nearly.example. Without it, whatever address the browser used. */
   publicOrigin: string | null;
@@ -38,7 +39,7 @@ export async function open(settings: Settings): Promise<Running> {
   const { port, host, dataDir, publicOrigin, perAddress = 24 } = settings, now = Date.now;
   const seedFile = settings.seed ?? join(root, 'world/town.json');
   const store = sqliteStore(join(dataDir, 'town.db'), existsSync(seedFile) ? JSON.parse(readFileSync(seedFile, 'utf8')) : undefined);
-  const live = liveTown(store, settings), { ledger, agents, lines } = live;
+  const live = liveTown(store, { ...settings, talk: settings.talk ?? { provider: process.env.FOLK_BRAIN === 'openai' ? 'openai' : 'none', url: process.env.FOLK_MODEL_URL, model: process.env.FOLK_MODEL, key: process.env.FOLK_MODEL_KEY, daily: Number(process.env.FOLK_DAILY ?? 100) } }), { ledger, agents, lines } = live;
   const files = fileServer(settings.dist ?? join(root, 'dist'));
   let closing = false, exported = '', exportAt = 0;
   live.oauth.erased=()=>{exported='';exportAt=0;};

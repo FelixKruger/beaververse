@@ -1,3 +1,4 @@
+// One shared town, with an optional owner-enabled small brain.
 import { DurableObject } from 'cloudflare:workers';
 import { timingSafeEqual } from 'node:crypto';
 import { liveTown, SECURITY, HEAVIEST, addressGroup, mayCall } from '../server/live.ts';
@@ -7,7 +8,7 @@ import { cloudStore } from './store.ts';
 import { agentFetch } from './http.ts';
 import { oauthPath } from '../server/oauth.ts';
 import seed from './seed.json';
-interface Env { TOWN: DurableObjectNamespace<Town>; ASSETS: Fetcher; ALLOWED_ORIGINS?: string; OWNER_KEY?: string; LOCAL?: string }
+interface Env { AI?: { run(model: string, request: import('../server/talk.ts').ModelRequest): Promise<unknown> }; FOLK_BRAIN?: string; FOLK_DAILY?: string; TOWN: DurableObjectNamespace<Town>; ASSETS: Fetcher; ALLOWED_ORIGINS?: string; OWNER_KEY?: string; LOCAL?: string }
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...SECURITY, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -24,7 +25,7 @@ export class Town extends DurableObject<Env> {
   private heartbeat = Date.now() + 20_000;
   private exported = ''; private exportAt = 0;
   constructor(ctx: DurableObjectState, env: Env) {
-    super(ctx, env); this.town = liveTown(cloudStore(ctx.storage, seed), { cimd: false });
+    super(ctx, env); this.town = liveTown(cloudStore(ctx.storage, seed), { cimd: false, talk: {provider: env.FOLK_BRAIN === 'cloudflare' ? 'cloudflare' : 'none', binding:env.AI, daily:Number(env.FOLK_DAILY ?? 100)} });
     this.town.oauth.erased=()=>{this.exported='';this.exportAt=0;};
   }
   async fetch(request: Request): Promise<Response> {
