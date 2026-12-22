@@ -3,7 +3,10 @@ import { test } from 'node:test';
 import { Walk } from '../src/engine/walk.ts';
 import { Me } from '../src/play/me.ts';
 import type { Ground, MeEvents } from '../src/play/me.ts';
-import { groundHeight, inTown, RIDE_SPLASH } from '../shared/plan.ts';
+import { BOOM, groundHeight, inTown, RIDE_SPLASH } from '../shared/plan.ts';
+import { MUSHROOMS } from '../shared/flop.ts';
+import { Eye } from '../src/play/eye.ts';
+import { PerspectiveCamera, Vector3 } from 'three';
 import { inPond, POND, stumpAt, throwHeight } from '../shared/pond.ts';
 import type { P3 } from '../shared/plan.ts';
 
@@ -113,4 +116,32 @@ test('tail charge on a stump and in water stays unchanged; Space leaps from wate
 test('a buffered jump expires before a late landing and F in the air flops without a tail wave',()=>{
  const {ground}=world();let slapped=0;
  const me=beaver({slap:()=>slapped++});me.place(-2,0,14,0);me.thrown(3);me.jump();me.press();me.release();run(me,ground,0.05);assert.equal(me.mode,'flop');assert.equal(slapped,0);run(me,ground,3);assert.equal(me.inAir,false);assert.equal(me.vel.y,0);
+});
+
+test('bouncing up the mushrooms is never a dive, and going over the end of the board always is', () => {
+  const { ground, walk } = world();
+  walk.add(MUSHROOMS.map((m) => ({ kind: 'disc' as const, x: m.at[0], y: m.at[1], z: m.at[2], r: m.r })));
+  walk.add([{ kind: 'ribbon', points: [[...MUSHROOMS.at(-1)!.at], [...BOOM.from]], width: 2 }, { kind: 'ribbon', points: [[...BOOM.from], [...BOOM.to]], width: BOOM.width + 0.2 }]);
+  const springs: Ground = { ...ground, springs: true };
+  for (const i of [11, 12, 13, 14]) {
+    const me = beaver(), [x, y, z] = MUSHROOMS[i]!.at;
+    me.place(x, y, z, 0); me.jump();
+    // Drifting out towards the pond while high up used to take the steering away.
+    let dived = false; run(me, springs, 1.6, { x: 0, y: 1 }, 0, () => { dived ||= me.diving; return dived; });
+    assert.ok(!dived, `mushroom ${i}`);
+  }
+  const me = beaver(); me.place(BOOM.to[0], BOOM.to[1], BOOM.to[2] - 2.5, 0);
+  me.jump(); run(me, springs, 0.3); assert.ok(!me.diving, 'a hop on the board is only a hop');
+  run(me, springs, 2); assert.ok(!me.inAir);
+  run(me, springs, 4, { x: 0, y: 1 }, 0, () => me.diving);
+  assert.ok(me.diving, 'over the end');
+});
+
+test('forward is always where the screen looks, also while the game frames the picture', () => {
+  const eye = new Eye(new PerspectiveCamera()), body = new Vector3(0, 0, 0);
+  eye.yaw = 1.2; eye.cut();
+  eye.update(1 / 60, { at: new Vector3(5, 3, 0), to: new Vector3(0, 1, 0), hold: 9 }, 0);
+  assert.ok(Math.abs(eye.heading + Math.PI / 2) < 0.01, String(eye.heading));
+  eye.update(1 / 60, eye.follow(body, new Walk(() => 0)), 0);
+  assert.equal(eye.heading, 1.2, 'and the player’s own view is theirs at once');
 });

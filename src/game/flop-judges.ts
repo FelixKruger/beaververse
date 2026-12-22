@@ -2,7 +2,6 @@
 import { Vector3 } from 'three';
 import type { Object3D } from 'three';
 import type { Flop } from '../../shared/flop.ts';
-import { BOOM } from '../../shared/plan.ts';
 import { POND } from '../../shared/pond.ts';
 import { clamp, smoothstep } from '../engine/noise.ts';
 import type { Town } from './town.ts';
@@ -16,23 +15,15 @@ const CARD_TIME = 5, BEAT = 1.53;
 const ROCK = new Vector3(-1.54, 0.51, -6.23);
 const voices = [new Vector3(-1.25, 2.84, -6), new Vector3(0, 3.04, -7), new Vector3(1.1, 2.58, -6)];
 
-/** Read the sign from the last shelf, then swing out over the end of the plank. */
-export function boardShot(p: Vector3, tall: boolean, diving: boolean, vy: number): Shot {
-  if (diving) {
-    const turn = smoothstep(0, 15, -vy);
-    const at = p.clone().add(new Vector3((tall ? 3.6 : 4.6) * (1 - 0.68 * turn), 4 - turn * 2.41, -5 + turn * 6.08));
-    // Tip over the diver's shoulder as the shadow catches up.
-    const drop = smoothstep(9, 2, p.y);
-    at.y += drop * 1.35;
-    const to = p.clone().add(new Vector3(0, -7 * (1 - turn) ** 2 + 0.29 * turn - drop * 0.38, 5 * (1 - turn) ** 2 + 0.21 * turn));
-    return { at, to, hold: 24, wide: 18 - (tall ? 8 : 19) * turn };
-  }
-  const out = smoothstep(BOOM.from[2] - 0.2, BOOM.from[2] + 4.5, p.z);
-  const at = tall ? new Vector3(5.72, 20.4, -10.72) : new Vector3(4.6, 20.05, -12.21);
-  at.lerp(p.clone().add(new Vector3(tall ? 3 : 5, 4, -5)), out);
-  at.x += 2.9 * Math.sin(Math.PI * out);
-  const to = new Vector3(1.1, 18.94, -16.54).lerp(new Vector3(p.x * 0.3, Math.max(0.7, p.y * 0.48), Math.max(-1, p.z + 7)), out);
-  return { at, to, hold: 8, wide: 18 * out };
+/** The way down. On the way up, and out on the plank, the camera belongs to the player. */
+export function diveShot(p: Vector3, tall: boolean, vy: number): Shot {
+  const turn = smoothstep(0, 15, -vy);
+  const at = p.clone().add(new Vector3((tall ? 3.6 : 4.6) * (1 - 0.68 * turn), 4 - turn * 2.41, -5 + turn * 6.08));
+  // Tip over the diver's shoulder as the shadow catches up.
+  const drop = smoothstep(9, 2, p.y);
+  at.y += drop * 1.35;
+  const to = p.clone().add(new Vector3(0, -7 * (1 - turn) ** 2 + 0.29 * turn - drop * 0.38, 5 * (1 - turn) ** 2 + 0.21 * turn));
+  return { at, to, hold: 9, wide: 18 - (tall ? 8 : 19) * turn };
 }
 
 export class FlopJudges {

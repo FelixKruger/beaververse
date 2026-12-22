@@ -1,5 +1,5 @@
 // Nearly's game loop, from the gate to the pond.
-import { boardShot, FlopJudges, splashSize } from './flop-judges.ts';
+import { diveShot, FlopJudges, splashSize } from './flop-judges.ts';
 import { FolkDraw } from '../folk/folk.ts';
 import { FOLK_WORDS } from '../../shared/folk-words.ts';
 import { Vector3, WebGLRenderTarget } from 'three';
@@ -7,6 +7,7 @@ import { Stage } from '../engine/stage.ts';
 import { U } from '../engine/uniforms.ts';
 import { quality } from '../engine/quality.ts';
 import { Beaver } from '../play/beaver.ts';
+import { tickHats, wear } from '../play/hats.ts';
 import { Caddis } from '../play/caddis.ts';
 import { Chew } from '../play/chew.ts';
 import { LogMesh } from '../play/log-mesh.ts';
@@ -157,7 +158,7 @@ export class Game {
     this.eye = new Eye(this.stage.camera);
     this.eye.steady = this.save.settings.steady;
     this.save.visits++;
-    this.beaver = new Beaver({ fur: this.save.coat.fur, scarf: this.save.coat.scarf });
+    this.beaver = new Beaver({ fur: this.save.coat.fur, scarf: this.save.coat.scarf }); wear(this.beaver, this.save.coat.hat);
     this.light = new Caddis({ wings: 4, hue: 42, beat: 4, live: false });
     this.light.group.visible = false;
     this.stage.scene.add(this.beaver.group, this.light.group, this.others.group);
@@ -200,7 +201,7 @@ export class Game {
         if (key === 'quality') { const u = new URL(location.href); u.searchParams.set('q', String(value)); location.href = u.href; }
         this.refresh();
       },
-      dress: (coat, name) => { this.save.coat = coat; if (name) this.save.name = name; this.beaver.dress({ fur: coat.fur, scarf: coat.scarf }); this.link.send({ t: 'coat', coat, name }); this.keep(); this.refresh(); },
+      dress: (coat, name) => { this.save.coat = coat; if (name) this.save.name = name; this.beaver.dress({ fur: coat.fur, scarf: coat.scarf }); wear(this.beaver, coat.hat); this.done('looks'); this.link.send({ t: 'coat', coat, name }); this.keep(); this.refresh(); },
       agent: (what, text) => this.agentAsk(what, text),
       isle: (what, text) => this.sailing.ask(what, text),
       sail: (isle) => this.sailing.sail(isle),
@@ -300,7 +301,7 @@ export class Game {
   }
 
   private settleIn(): void {
-    if (!this.pile[0]!.mesh.parent) this.pile.forEach((l, i) => { l.mesh.position.set(PILE.x + (i === 2 ? 0 : (i - 0.5) * 0.06), [0.21, 0.21, 0.57][i]!, PILE.z + [-0.22, 0.22, 0][i]!); l.mesh.rotation.set(i, 0.25 + i * 0.05, 0); this.town.group.add(l.mesh); });
+    if (!this.pile[0]!.mesh.parent) this.pile.forEach((l, i) => { l.mesh.position.set(PILE.x + (i === 2 ? 0 : (i - 0.5) * 0.06), [0.21, 0.21, 0.575][i]!, PILE.z + [-0.225, 0.225, 0][i]!); l.mesh.rotation.set(i, 0.25 + i * 0.05, 0, 'YXZ'); this.town.group.add(l.mesh); });
     if (!this.gift.mesh.parent) this.town.group.add(this.gift.mesh);
     this.plonk.attach(this.town.plonk);
     this.town.pond.hueOf = (by) => this.rim.find((l) => l.by === by)?.mark ?? null;
@@ -424,7 +425,9 @@ export class Game {
     } else if (fall < 15 && fall > 1.2 && inPond(at.x, at.z, 0.1)) this.link.send({ t: 'slap', stump: null, x: at.x, z: at.z, beat: this.link.beat, hold: Math.min(1.2, fall / 6), off: 0 });
   }
 
+  private greetAt = Infinity;
   private arrived(): void {
+    this.greetAt = this.time + 2.5;
     this.light.group.visible = true;
     this.light.group.position.copy(this.me.at).add(new Vector3(-0.62, 1.52, 0));
     this.meeting.arrived();
@@ -528,7 +531,7 @@ export class Game {
         this.myId = m.you.id; this.name = m.you.name; this.room = m.room; this.friends = m.friends; this.rim = m.rim; this.bands = m.bands; this.things = m.things; this.wishes = m.wishes; this.isles = [...TOWN_ISLES, ...m.isles]; this.news = this.freshNews(m.news); this.logs = m.logs;
         this.save.key = m.key;
         // They arrive looking the way the town remembers them, not the way this browser was dressed.
-        if (this.save.borrowed) { this.save.coat = m.you.coat; this.save.name = m.you.name; delete this.save.borrowed; this.beaver.dress({ fur: m.you.coat.fur, scarf: m.you.coat.scarf }); }
+        if (this.save.borrowed) { this.save.coat = m.you.coat; this.save.name = m.you.name; delete this.save.borrowed; this.beaver.dress({ fur: m.you.coat.fur, scarf: m.you.coat.scarf }); wear(this.beaver, m.you.coat.hat); }
         this.sailing.belongTo(m.you.id); this.morning.welcome(); this.keep();
         this.agent.friends = m.friends;
         this.others.clear();
@@ -564,7 +567,7 @@ export class Game {
       case 'flops': this.flopJudges.receive(m.flop, m.best, m.dusk); break;
       case 'isle-earth': this.sailing.shaped(m.id, m.patch, m.at, m.by); break;
       case 'moves': this.others.moves(m.m, this.time); break;
-      case 'coat': { const o = this.others.all.get(m.id); if (o) { o.person.name = m.name; o.person.coat = m.coat; o.beaver.dress({ fur: m.coat.fur, scarf: m.coat.scarf }); } if (m.id === this.myId) this.name = m.name; break; }
+      case 'coat': { const o = this.others.all.get(m.id); if (o) { o.person.name = m.name; o.person.coat = m.coat; o.beaver.dress({ fur: m.coat.fur, scarf: m.coat.scarf }); wear(o.beaver, m.coat.hat); } if (m.id === this.myId) this.name = m.name; break; }
       case 'wave': this.folk.flock?.scatter(0,0); if (this.town.built) this.playWave(m.wave); break;
       case 'ripple': {
         this.folk.flock?.scatter(m.ripple.x,m.ripple.z);
@@ -707,6 +710,9 @@ export class Game {
   private interests(): Interest[] {
     const list: Interest[] = [], p = this.town.pond, add = (i: Interest) => list.push(i);
     if (this.phase === 'isle') return this.sailing.interests();
+    // Once, just after landing: a name and looks of their own. Walking away is an answer too.
+    if (!this.save.done.includes('looks') && this.time > this.greetAt && this.time < this.greetAt + 60 && this.still > 1 && !this.me.inWater && !this.carried)
+      add({ id: 'looks', kind: 'me', at: this.me.at.clone(), r: 9, weight: 3, text: words.looks.text(this.name), small: words.looks.small, choices: [{ id: 'yes', label: words.looks.yes }, { id: 'no', label: words.looks.no, quiet: true }], pick: (c) => { this.done('looks'); this.dismiss(); if (c === 'yes') this.open('me'); } });
     if (this.carried) {
       for (const g of this.gaps()) {
         const s = slotAt(g.slot), at = new Vector3(s.x, POND.rim, s.z);
@@ -725,7 +731,7 @@ export class Game {
     add(this.contributions.board());
     const { perch, wishTree, steward, fire } = PLACES;
     if (this.agent.state === 'none' || this.agent.state === 'invited') add({ id: 'perch', kind: 'perch', at: new Vector3(perch.x, 0, perch.z), r: 2, text: words.perch.text, small: words.perch.small, choices: [{ id: 'mine', label: words.perch.connect }, { id: 'fine', label: words.perch.fine, quiet: true }], pick: (c) => { this.meetLight(); if (c === 'mine') this.open('agent'); else this.dismiss(); } });
-    add({ id: 'wish-tree', kind: 'wish-tree', at: new Vector3(wishTree.x, 0, wishTree.z), r: 2.6, text: words.wish.text, choices: [{ id: 'wish', label: words.wish.make }, { id: 'read', label: words.wish.read, quiet: true }], pick: (c) => (c === 'wish' ? this.making.wish(null) : this.open('wishes')) });
+    add({ id: 'wish-tree', kind: 'wish-tree', at: new Vector3(wishTree.x, 0, wishTree.z), r: 4.6, text: words.wish.text, small: words.wish.small, choices: [{ id: 'wish', label: words.wish.make }, { id: 'read', label: words.wish.read, quiet: true }], pick: (c) => (c === 'wish' ? this.making.wish(null) : this.open('wishes')) });
     if (!this.flopJudges.visiting) add({ id: 'bramble', kind: 'steward', at: new Vector3(steward.x, 0, steward.z), r: 2.6, text: words.bramble.hello, choices: words.bramble.asks.map((a, i) => ({ id: String(i), label: a.ask })), pick: (c) => this.ui.line(words.bramble.asks[Number(c)]?.answer ?? '', 11) });
     add({ id: 'fire', kind: 'seat', at: new Vector3(fire.x, 0, fire.z), r: 2.8, text: words.fire.text, choices: [{ id: 'sit', label: words.sit }], pick: () => this.sit() });
     const nook = damPoint(PLACES.nook.angle, 39.4, PLACES.nook.y);
@@ -983,8 +989,10 @@ export class Game {
     const [dx, dy, zoom] = this.input.drag(), axis = this.chew ? { x: 0, y: 0 } : this.input.axis;
     if (!this.chew && this.phase !== 'gate' && (dx || dy || zoom)) eye.turn(dx, dy, zoom);
     const ground = this.phase === 'isle' ? this.sailing : this.town;
+    // Whoever starts walking gets their own view back at once.
+    if (this.stare && (dx || dy || Math.hypot(axis.x, axis.y) > 0.05)) this.stare = null;
     this.followPaw();
-    me.step(dt, axis, eye.yaw, ground);
+    me.step(dt, axis, eye.heading, ground);
     this.pulse.observe(me.at, this.phase === 'town', stage.frameMs);
     const moving = Math.hypot(axis.x, axis.y) > 0.05 || me.inAir || this.pressing;
     this.still = moving || this.input.sinceLook < 0.4 ? 0 : this.still + dt;
@@ -998,7 +1006,7 @@ export class Game {
     this.flopJudges.tick(dt, this.time, this.town, this.ears, this.myId, !!(moving || dx || dy || zoom || this.panel), this.phase === 'town');
     this.folk.tick(dt, this.phase === 'town',this.me);
     this.driftLog(dt);
-    this.making.tick(dt, beat);
+    this.making.tick(dt, beat); tickHats(dt, beat);
     this.sailing.tick(dt);
     this.morning.tick(dt, !this.chew && !this.carried && !this.making.active && !this.panel && !this.ui.busy && !this.flopJudges.watching && !this.asking && !this.paw, this.name);
     this.drawMe(dt);
@@ -1018,7 +1026,7 @@ export class Game {
     this.lens = Math.max(0, this.lens - dt * 0.95);
     this.ui.lens(this.lens);
     this.hours(dt);
-    if (this.morning.revealing || this.flopJudges.watching || this.meeting.judging(this.time) || this.readingBoard()) this.show(null); else this.ask();
+    if (this.morning.revealing || this.flopJudges.watching || this.meeting.judging(this.time)) this.show(null); else this.ask();
     if (this.morning.greeting || this.morning.revealing) this.dropNudge();
     else { this.thinkNudge(); this.question(); }
     if (this.pickups.length) { for (const p of this.pickups) p.view.update(dt, beat); if (this.time > this.askAt) this.putAway(this.pickups[0]!.q.left); }
@@ -1055,11 +1063,6 @@ export class Game {
     }
   }
 
-  private readingBoard(): boolean {
-    return this.phase === 'town' && this.me.stump === 'A' && this.input.sinceLook < 3.5 &&
-      Math.abs(this.eye.yaw - 1.77) < 0.25 && Math.abs(this.eye.pitch) < 0.34;
-  }
-
   private shot(dt: number): Shot {
     const { me, eye, stage } = this, tall = stage.camera.aspect < 0.8;
     if (this.phase === 'gate') {
@@ -1075,7 +1078,7 @@ export class Game {
       }
       return { at: back.add(new Vector3(0, open ? 1.95 : 1.3, 0)), to: front.add(new Vector3(0, open ? 0.25 : 0.65, 0)), hold: 13, wide: open ? 22 : 8 };
     }
-    if (this.phase === 'town' && (me.diving || (me.at.y > 17 && me.at.z > -19 && me.at.z < -4))) return boardShot(me.at, tall, me.diving, me.vel.y);
+    if (this.phase === 'town' && me.diving) return diveShot(me.at, tall, me.vel.y);
     if (this.flopJudges.watching) return this.flopJudges.shot(this.time, me.at, stage.camera.aspect);
     if (this.firstFall) return { at: me.at.clone().add(new Vector3(1.5, 1.3, -3.3)), to: me.at.clone().add(new Vector3(-0.15, 0.2, 1.6)), hold: 14, wide: 18 };
     if (this.chew) return this.chew.shot(me.at, me.yaw, tall);
@@ -1087,9 +1090,6 @@ export class Game {
     if (me.sitting) { const s = eye.follow(me.at, this.town.walk, 0.8); return { ...s, hold: 2.5 }; }
     // On a stump the pond frames itself: ring, victim, bell and tree in one line.
     const near = this.phase === 'town' && this.pondSide();
-    if (this.readingBoard()) {
-      return { at: new Vector3(tall ? -2.26 : -1.36, 3.42, 7.66), to: new Vector3(3.72, 2.59, 6.25), hold: 8, wide: tall ? 12 : 0 };
-    }
     if (near && this.input.sinceLook > 3.5) {
       const south = near === 'A', z = south ? 1 : -1, lift = Math.max(0, me.at.y - 1.4) * 0.4;
       eye.settle(south ? Math.PI : 0, dt, 1.6, 0.18);

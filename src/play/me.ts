@@ -5,7 +5,7 @@ import type { Walk } from '../engine/walk.ts';
 import type { Mode } from '../../shared/protocol.ts';
 import { GRAVITY, launchSpeed, POND, stumpAt } from '../../shared/pond.ts';
 import type { Stump } from '../../shared/pond.ts';
-import { RIDE_AIR, RIDE_LENGTH, RIDE_LIP, RIDE_SPLASH, rideAt } from '../../shared/plan.ts';
+import { BOOM, RIDE_AIR, RIDE_LENGTH, RIDE_LIP, RIDE_SPLASH, rideAt } from '../../shared/plan.ts';
 
 /** What the body needs to know about where it is. */
 export interface Ground {
@@ -140,7 +140,9 @@ export class Me {
     this.flail = true;
     this.on.launch();
   }
-  private leave(): void { this.grounded = false; this.swimming = false; this.top = this.at.y; }
+  private leave(): void { this.fromTop = this.at.y > BOOM.to[1] - 0.7 && this.at.z > BOOM.from[2] - 2.5; this.grounded = false; this.swimming = false; this.top = this.at.y; }
+  /** The last thing underfoot was the top of the climb, so going over the edge is a dive. A bounce on the way up never is. */
+  private fromTop = false;
 
   startRide(): void { this.state = 'ride'; this.ride = 0; this.speedAlong = 2; }
   /** Put the beaver somewhere, standing. */
@@ -159,7 +161,8 @@ export class Me {
     if (this.state !== 'free') { this.speedAlong = 0; this.turn = 0; return; }
 
     this.springs = ground.springs ?? false;
-    if (ground.springs && this.inAir && this.at.y > 15.5 && this.at.z > -13 && this.at.z < 2) this.diving = true;
+    // Hopping on the plank is still walking. Past its end, or below it, there is only the pond.
+    if (ground.springs && this.inAir && this.fromTop && this.at.y > 12 && this.at.z > -13 && this.at.z < 2 && (this.at.z > BOOM.to[2] - 0.15 || this.at.y < BOOM.to[1] - 0.6)) this.diving = true;
     if (this.diving && this.inAir) { this.yaw += axis.x * dt * 3; if (this.flopping <= 0) this.pitch += axis.y * dt * 5; }
     this.edgeGrace = this.grounded ? 0.1 : Math.max(0, this.edgeGrace - dt);
     this.tryJump();

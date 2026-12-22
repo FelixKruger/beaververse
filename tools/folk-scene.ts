@@ -7,7 +7,7 @@ import { join } from 'node:path';
 export async function folkScene(a: Page, base: string, out: string, joinSecond: () => Promise<Page>, snap: (p: Page,name: string)=>Promise<void>): Promise<void> {
   const run=<T>(p:Page,s:string)=>p.evaluate(s) as Promise<T>,wait=(ms:number)=>new Promise(r=>setTimeout(r,ms));
   const b=await joinSecond();await b.waitForFunction('window.beaver?.arrival.ready',undefined,{timeout:90000});
-  for(const p of [a,b])await run(p,'beaver.slipIn();beaver.dismissed.clear();beaver.taught=true;beaver.me.place(-2.6,0,12.4,Math.PI)');
+  for(const p of [a,b])await run(p,'beaver.save.done.push("looks");beaver.slipIn();beaver.dismissed.clear();beaver.taught=true;beaver.me.place(-2.6,0,12.4,Math.PI)');
   await wait(500);
   const report:any={round:process.env.FOLK_ROUND??'1',pictures:[],sameRoom:await run(a,'beaver.room')===await run(b,'beaver.room')};
   const pose=async(id:number,name:string)=>{

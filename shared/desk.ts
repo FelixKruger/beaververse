@@ -10,7 +10,8 @@ export interface DeskDecision { ruling: Ruling; title: string; reversible: boole
 export interface DeskState {
   here: number; day: PulseDay; switches: TownSwitches; waiting: DeskCard[]; waitingCount: number;
   reports: { id: string; newest: number; line: string }[];
-  decisions: DeskDecision[]; historyBefore: string | null; wishes: { text: string; paws: number; small: boolean; priority: boolean }[];
+  decisions: DeskDecision[]; historyBefore: string | null; /** Every wish still waiting in the open town. `own` ones were not offered to other visitors. */
+  wishes: { text: string; paws: number; small: boolean; priority: boolean; own?: boolean }[];
   words: [string, number][]; standing: number;
   /** What the whole town is making now, why, and what it has finished. */
   together: { theme: string; have: number; makers: number; because: string; owner: boolean; finished: { theme: string; makers: number; at: number }[]; wanted: Record<string, number> } | null;

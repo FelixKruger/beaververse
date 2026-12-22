@@ -1,6 +1,7 @@
 import { Group, Vector3 } from 'three';
 import { Beaver } from './beaver.ts';
 import { Caddis } from './caddis.ts';
+import { wear } from './hats.ts';
 import { MODES } from '../../shared/protocol.ts';
 import type { Mode, Person, ToYou } from '../../shared/protocol.ts';
 
@@ -17,7 +18,7 @@ export class Others {
   join(person: Person): void {
     this.leave(person.id);
     const beaver = new Beaver({ fur: person.coat.fur, scarf: person.coat.scarf });
-    this.group.add(beaver.group);
+    this.group.add(beaver.group); wear(beaver, person.coat.hat);
     const o: Other = { person, beaver, at: new Vector3(...person.at), yaw: person.yaw, mode: person.mode, vy: 0, seen: [], light: null, speed: 0, says: null, rang: 0, waving: 0, card: 0, posed: 0 };
     this.all.set(person.id, o);
     this.companion(person.id, person.companion);
@@ -34,7 +35,7 @@ export class Others {
     if (!o) return;
     this.group.remove(o.beaver.group);
     if (o.light) this.group.remove(o.light.group);
-    o.beaver.dispose();
+    wear(o.beaver, null); o.beaver.dispose();
     this.all.delete(id);
   }
   clear(): void { for (const id of [...this.all.keys()]) this.leave(id); }

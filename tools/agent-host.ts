@@ -7,7 +7,7 @@ mkdirSync(out, { recursive: true });
 const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] }), p = await (await b.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
 const run = (js: string) => p.evaluate(js) as Promise<never>, wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 await p.goto(base); await p.waitForFunction('window.beaver?.town.built', undefined, { timeout: 40000 });
-await run('beaver.slipIn(); beaver.me.place(-2.6,0,12.4,Math.PI)'); await wait(1200);
+await run('beaver.save.done.push("looks");beaver.slipIn(); beaver.me.place(-2.6,0,12.4,Math.PI)'); await wait(1200);
 await run('beaver.agentAsk("invite")'); await wait(800);
 writeFileSync(`${out}/invitation.txt`, await run('beaver.agent.invitation'));
 let was = '', said = '', offers = 0, asked = false;

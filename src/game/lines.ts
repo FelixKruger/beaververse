@@ -1,5 +1,5 @@
 // Lines the game itself says. The rest of the words on screen live in src/ui/words.ts. Both are meant to be rewritten.
-// Rules: short, warm, dry. True, always. No exclamation marks unless a beaver would shout.
+// Rules: plain first. Say what a thing is, what you can do with it and what happens then, in words a ten-year-old knows. Short and warm. No riddles, and no joke that has to be understood before you know what to do. True, always.
 export const lines = {
   /** The gate: while the town loads, once it is ready, and if they pressed too early. */
   hold: 'Loading',
@@ -9,67 +9,69 @@ export const lines = {
   slap: 'Slap',
   slapDry: 'Slap',
   flop: {
-    dusk: 'Dusk Bell flops',
-    action: 'Land flat',
-    start: 'Bounce up.\nMind your hat.',
-    jump: 'Jump. Spin.\nLand flat.',
-    tonight: 'Flops tonight',
-    empty: 'Still dry.\nEven the frog.',
+    dusk: 'Best flops at the Dusk Bell',
+    action: 'Belly flop',
+    start: 'This way up to\nthe diving board',
+    jump: 'Jump into the pond.\nLand on your belly.',
+    tonight: 'Best belly flops today',
+    empty: 'No jumps yet today.\nClimb the mushrooms on the tree\nand jump off the diving board.',
     judges: ['Bramble', 'Old Plonk', 'Frog'],
   },
   notNow: 'Not now',
-  madeIt: 'That stays here now. Pockets, then Build something, shows all you made.',
+  madeIt: 'Your log stays here now. You find everything you made under Pockets, then Build something.',
+  /** The first thing somebody is asked, once. */
+  looks: { text: (n: string) => `You are ${n}.`, small: 'You can change your name, your colours and your hat. Later too: Pockets, then My name and looks.', yes: 'Change my looks', no: 'Fine like this' },
   sit: 'Sit down',
   pick: 'Pick it up',
   how: 'How does this work?',
 
-  log: { bump: 'A log bumps your foot. It would like to be bitten.', text: 'Spare logs. They would like to be bitten.', small: 'Chew one into a note to plug a leak in the pond.', chew: 'Chew it' },
-  rub: 'Drag the log to chew. Thin the middle for a low note, the ends for a high one.',
+  log: { bump: 'A log for the pond.', text: 'Logs for the pond.', small: 'The pond has gaps where water leaks out. Chew a log into shape and put it in a gap. It stops the leak, and it plays a note whenever a wave goes by.', chew: 'Chew a log' },
+  rub: 'Drag across the log to chew it. The shape makes the note: thin in the middle is low, thin at the ends is high.',
   thatsIt: 'Done chewing',
-  usePlain: 'or leave it plain',
-  carry: 'Carry it to a leak at the pond’s edge.',
-  logKept: (n: number) => `Log ${n}. Yours. Every wave across the pond will play it.`,
-  raised: 'Fourteen logs, a full ring. Up they go to hold the tree.',
+  usePlain: 'or use it as it is',
+  carry: 'Now carry it to a gap at the edge of the pond.',
+  logKept: (n: number) => `That is log number ${n}, and it is yours. It plays whenever a wave crosses the pond.`,
+  raised: 'All 14 gaps are filled. The logs go up to help hold the tree, and the pond starts again.',
 
   gap: {
-    offer: (n: string, slot: number) => `${n} made a log for gap ${slot}. Set it in the ring?`, offerKeep: 'Set it',
-    open: 'Water is getting out.',
-    shove: 'Shove it in',
-    yours: 'This gap pairs with your log across the pond. Someone else must plug it.',
+    offer: (n: string, slot: number) => `${n} made a log for gap ${slot}. Put it in?`, offerKeep: 'Put it in',
+    open: 'A gap in the edge of the pond. Water is leaking out.',
+    shove: 'Put my log here',
+    yours: 'This gap belongs to your log across the pond. Somebody else has to fill it. Then the two logs sound together.',
     send: 'Invite a friend',
     leave: 'Leave it for someone',
-    message: "I plugged a log in Nearly, and only someone else can fill the gap across from it. Come help?",
+    message: "I put a log in the pond in Nearly, and only somebody else can fill the gap across from it. Come and help?",
   },
-  rim: { river: 'A pond log placed by the river. Every wave plays it.', mine: 'Your log. Those are your tooth marks.', theirs: (who?: string) => (who ? `${who} chewed this log.` : 'Somebody chewed this log.'), ring: 'Hear its note' },
+  rim: { river: 'This log was here from the start. It plays a note when a wave goes by.', mine: 'Your log. It plays a note when a wave goes by.', theirs: (who?: string) => `${who ?? 'Somebody'} made this log. It plays a note when a wave goes by.`, ring: 'Hear its note' },
 
-  perch: { text: 'Your own AI agent can fly here as this light.', small: 'Works with Claude Code, Codex, or other AI tools. Runs on your account, not ours.', connect: 'Invite my AI agent', fine: 'Keep the town light' },
+  perch: { text: 'The small light next to you can be your own AI agent.', small: 'Works with Claude Code, Codex, or other AI tools. Runs on your account, not ours.', connect: 'Invite my AI agent', fine: 'Keep the town light' },
   /** Your own small light. Without an agent it is a guide with a list, and never pretends to be more. */
   light: {
-    hello: 'I am the town light. I can show you round, or keep quiet.',
-    text: 'I know my way round here. What would you like?', small: 'I am a small script with a good memory for places. Your own AI agent could fly here instead.',
-    show: 'Show me somewhere', invite: 'Invite my AI agent', guesses: 'What have you noticed?', hush: 'Never mind',
-    again: 'You have seen all I know. Pick any light and walk towards it.',
+    hello: 'I am your guide light. I can show you around.',
+    text: 'Shall I show you a place?', small: 'I am a small script, not an AI. If you have your own AI agent, it can take my place.',
+    show: 'Show me a place', invite: 'Invite my AI agent', guesses: 'What have you noticed?', hush: 'Never mind',
+    again: 'You have seen all the places I know. I will start again from the first.',
   },
   /** Where it leads, nearest things first. The names are places in src/play/nudges.ts. */
   sights: [
-    ['far stump', 'This way. Slap from the far stump and the wave runs backwards.'], ['wish-tree', 'This way. People hang wishes on this tree.'], ['nook', 'This way. One of the waterfalls is hiding a bench.'],
-    ['workshop', 'This way. Old Plonk has some unfinished cousins in here.'], ['bite', 'Up we go. This is where they stopped chewing.'], ['dock', 'Up we go. The boats for the islands tie up here.'],
-    ['high board', 'Up we go. Walk to the end of the plank. Belly first is traditional.'], ['willow', 'This way. A quiet place to look at the water.'], ['steward', 'This way. Bramble will measure you. It does not hurt.'],
+    ['far stump', 'This way. Slap your tail on this stump and the wave crosses back to the other one.'], ['wish-tree', 'This way. At the wish tree you can write down what you would like to see here.'], ['nook', 'This way. There is a bench behind one of the waterfalls.'],
+    ['workshop', 'This way. This is the town workshop.'], ['bite', 'Up we go. This is where the beavers stopped chewing the tree.'], ['dock', 'Up we go. The boats to the islands leave from here.'],
+    ['high board', 'Up we go. This is the diving board. Jump into the pond and land on your belly.'], ['willow', 'This way. A quiet place by the water.'], ['steward', 'This way. This is Bramble. She can tell you how the town works.'],
   ] as const,
   agent: { talk: (n: string) => `Talk to ${n}`, only: (n: string) => `Only ${n} sees what you write here.`, here: (n: string) => `${n} is now the light at your shoulder.`, home: 'Sent home. It can no longer see or do anything here.', of: (n: string, who: string) => `${n}, ${who}’s agent` },
 
-  wish: { text: 'Hang a wish here. The night shift reads them and builds some.', make: 'Hang a wish', read: 'See my wishes', hung: 'Wish hung. Only you, whoever looks after the town and the night shift can read it.', shared: 'Wish hung. Once it has been looked at, others can read it and add a paw.', title: 'What do you wish were here?' },
-  fire: { text: 'Room by the fire.' },
-  nook: { text: 'A dry seat behind the waterfall. Nothing to do here.' },
-  dock: { text: 'Boats leave here for your islands and other people’s.', start: 'Start an island', mine: 'Sail to my island', look: 'Visit other islands' },
+  wish: { sign: 'Wish tree\nMake a wish here', text: 'This is the wish tree. Write down something you would like to see in this world.', small: 'Every wish gets read. Some of them may be in the next update.', make: 'Make a wish', read: 'See my wishes', hung: 'Your wish is on the tree. Whoever looks after the town can read it. Other visitors cannot.', shared: 'Your wish is on the tree. After a quick check others can read it too, and say that they want it as well.', title: 'What would you like to see in this world?' },
+  fire: { text: 'You can sit by the fire.' },
+  nook: { text: 'A bench behind the waterfall. You can sit here.' },
+  dock: { text: 'Boats leave from here. You can make your own island, or visit somebody else’s.', start: 'Start an island', mine: 'Sail to my island', look: 'Visit other islands' },
   /** Real people, so real words: who they are, that they are friends, and that this is not theirs. */
   friends: {
     arms: [['Hamburg', 'AI Beavers, friends'], ['The islands', 'yours included'], ['The sea', 'eventually']] as const,
     text: 'Hamburg. The AI Beavers meet there and build things together.', small: 'Real people, and friends of this town. Nearly is not their official project.',
     go: 'Visit their page', url: 'https://ai-beavers.com/',
   },
-  gate: { text: 'Top of the flume. The lake pushes behind this log.', ride: 'Ride the flume again' },
-  plonk: { text: (hat: string | null) => (hat ? `Old Plonk is wearing: ${hat.toLowerCase()}.` : 'Old Plonk would like a hat.'), make: 'Make him a hat', leave: 'Leave him be' },
+  gate: { text: 'The top of the water slide into town.', ride: 'Slide down again' },
+  plonk: { text: (hat: string | null) => (hat ? `This is Old Plonk, a wooden beaver. He is wearing: ${hat.toLowerCase()}.` : 'This is Old Plonk, a wooden beaver. He has no hat.'), make: 'Make him a hat', leave: 'Not now' },
 
   person: { near: (n: string) => n, paw: 'Hold out a paw', say: 'Say something', offered: 'You held out a paw. If they take it, you walk together.', paws: (n: string) => `${n} holds out a paw. Take it?`, go: 'Take their paw', after: 'Sail after them', sailed: (n: string, isle?: string) => `${n} has sailed to ${isle ? isle : 'an island'}.`, together: (n: string) => `${n} is following you. Lead the way.` },
   invite: 'Come visit Nearly and slap the pond with me.',
@@ -77,15 +79,15 @@ export const lines = {
   company: { alone: 'Playing alone. What you make stays in this browser.', lost: 'Lost connection to the town. Trying again.', justYou: 'Only you right now.', others: (n: number) => (n === 1 ? 'One other beaver is here.' : `${n} other beavers are here.`) },
 
   bramble: {
-    hello: 'Bramble measures things. She has already measured you.',
+    hello: 'This is Bramble. She looks after the town. You can ask her how things work.',
     asks: [
-      { ask: 'What is this place?', answer: 'Beavers chewed that tree nearly through, then stopped. We have been holding it up since. Nobody will say whose idea it was.' },
-      { ask: 'What may I change?', answer: 'Plug any leak in the pond, or build in an empty spot. You may reshape what is here, never flatten it.' },
-      { ask: 'Who decides?', answer: 'I check if it fits. A second eye judges it. A person can overrule us both, and has.' },
+      { ask: 'What is this place?', answer: 'A town under a giant tree. Beavers almost chewed the tree down, then stopped. The town is what holds it up. Everybody who comes here can add something.' },
+      { ask: 'What can I do here?', answer: 'Make something for an empty spot. Put a log in the pond. Make a wish at the wish tree. Or start your own island from the dock.' },
+      { ask: 'Who decides what stays?', answer: 'Small things go up right away if they pass a few checks. If something is unusual, a person looks at it first.' },
     ],
   },
 
-  spot: { empty: (asks: string) => `Nothing here yet. It wants ${asks}.`, make: 'Make something', leave: 'Leave it wild' },
+  spot: { empty: (asks: string) => `An empty spot. You can make something for it. One idea: ${asks}.`, make: 'Make something', leave: 'Not now' },
   thing: {
     by: (name: string, mine: boolean, who?: string) => (mine ? `${name}. You made this.` : `${name}${who ? `, by ${who}` : ''}.`),
     change: 'Change it', copy: 'Copy to my island', poke: 'Poke it', report: 'Hide and report',
@@ -93,14 +95,14 @@ export const lines = {
     kept: 'Placed. It stays here after you leave.', waits: 'Placed. You can see it now. Others can once it is checked.', copied: 'Copied for your island. Sail there and stand still to place it.', reported: 'Hidden from you. Sent for a second look.', noIsle: 'Start an island first, at the dock or in Pockets.',
   },
   make: {
-    title: (asks: string) => `What goes here? Try ${asks}.`,
+    title: (asks: string) => `What do you want to make? One idea: ${asks}.`,
     change: 'What should be different?',
     hat: 'What should he wear?',
     sketch: 'Built from simple shapes by matching your words. No AI used.',
     missed: (w: string[]) => `Built from simple shapes, no AI. It did not know: ${w.slice(0, 4).join(', ')}.`,
-    lost: 'I did not recognise those words. Try simpler ones, or hang it as a wish.',
+    lost: 'I do not know those words yet. Try simpler ones, or put it on the wish tree.',
     agent: (n: string) => `${n} made this for you.`,
-    keep: 'Keep it', another: 'Try another shape', bigger: 'Bigger', wonkier: 'Wonkier', glow: 'Make it glow', ask: 'Ask my agent', night: 'Hang as a wish', drop: 'Never mind',
+    keep: 'Keep it', another: 'Try another shape', bigger: 'Bigger', wonkier: 'More crooked', glow: 'Make it glow', ask: 'Ask my agent', night: 'Put it on the wish tree', drop: 'Never mind',
     asked: 'Sent to your agent. Waiting for a reply.',
   },
   isle: {
@@ -132,7 +134,7 @@ export const GIFT = {
   held: 'In your paws. Your light can find it again.',
   pocket: 'My gifts', egg: 'It would like a lift somewhere new.', take: 'Take it along',
   newShore: 'Try an island you have not visited yet.',
-  hatch: 'It grew feet. It lives here now.',
+  hatch: 'It hatched. It lives here now.',
   kept: 'Your gift is standing in town.',
   crowded: 'No room here. Still in your paws.',
   full: 'That spot filled up. Still in your paws.',

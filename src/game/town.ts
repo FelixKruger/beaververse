@@ -15,6 +15,7 @@ import { tier } from '../engine/quality.ts';
 import { buildDamSteps, buildDam } from '../town/dam.ts';
 import { buildFriends } from '../town/friends.ts';
 import { buildFloats } from '../town/floats.ts';
+import { buildWishSign } from '../town/wish-sign.ts';
 import { buildVillageSteps, buildVillage, ELDER_CELL, HERON_CELL } from '../town/village.ts';
 import { buildWildSteps, buildWild } from '../town/wild.ts';
 import { buildPondSteps, buildPond } from '../town/pond.ts';
@@ -82,7 +83,7 @@ export class Town implements Ground {
       async () => { await cut('plonk'); this.plonk = makePlonk(); await this.stage.prepare(this.plonk.group); },
       async () => { await cut('elder-west', 'elder-east', 'heron'); this.village = await this.place(await sliced(buildVillageSteps())); },
       async () => { await cut('trunk'); this.tree = await this.place(await sliced(buildTreeSteps())); },
-      async () => { this.far = await this.place(makeFarIsles([])); await this.place(buildFriends()); this.floats = this.add(buildFloats((x, z) => this.pond.surface(x, z))); },
+      async () => { this.far = await this.place(makeFarIsles([])); await this.place(buildFriends()); await this.place(buildWishSign()); this.floats = this.add(buildFloats((x, z) => this.pond.surface(x, z))); },
     ];
     // Weights are measured desktop build costs (tools/loading.ts), rather than equal-sized pretend steps.
     const weights = [375, 580, 40, 460, 40, 580, 900, 1], total = weights.reduce((a,b)=>a+b,0);

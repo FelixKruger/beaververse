@@ -70,7 +70,7 @@ try {
     await a.keyboard.down('Space'); await wait(1100); await snap(a, 'strain'); await a.keyboard.up('Space');
     for (const [ms, name] of [[250, 'open'], [1300, 'tunnel'], [1100, 'burst'], [1500, 'coil-1'], [2500, 'coil-2'], [3500, 'coil-3'], [3300, 'lip'], [900, 'air'], [900, 'splash'], [1300, 'surface'], [1400, 'ring'], [1700, 'plonk'], [1500, 'back'], [2400, 'thrown'], [2600, 'after']] as const) { await wait(ms); await snap(a, name); console.log(JSON.stringify(await state(a))); }
   }
-  const quiet = async (p: Page) => { await p.waitForFunction('beaver.arrival.ready', undefined, {timeout:60000}); await p.keyboard.up('Space').catch(() => undefined); await p.evaluate(() => { const g = (window as never as { beaver: { slipIn(): void; phase: string } }).beaver; if (g.phase === 'gate') g.slipIn(); }); await wait(600); };
+  const quiet = async (p: Page) => { await p.waitForFunction('beaver.arrival.ready', undefined, {timeout:60000}); await p.keyboard.up('Space').catch(() => undefined); await p.evaluate(() => { const g = (window as never as { beaver: { slipIn(): void; phase: string } }).beaver; (g as unknown as { save: { done: string[] } }).save.done.push('looks'); if (g.phase === 'gate') g.slipIn(); }); await wait(600); };
   const run = <T>(p: Page, js: string) => p.evaluate(js) as Promise<T>;
   if (scene === 'meet') await meetScene(a, `http://127.0.0.1:${port}`, phone, () => quiet(a), snap);
   if (scene === 'gift') await giftScene(a,phone,snap);
@@ -94,7 +94,7 @@ try {
       tag.setAttribute('data-side', original);
       return new Set(sizes).size === 1;
     }), 'the note stays the same size on every side');
-    await choose('Show me somewhere'); await wait(400); assert(await run(a,'!!beaver.lead && beaver.save.done.some(d=>d.startsWith("sight-"))'),'it leads the way'); await wait(1500); await snap(a,'light-leads');
+    await choose('Show me a place'); await wait(400); assert(await run(a,'!!beaver.lead && beaver.save.done.some(d=>d.startsWith("sight-"))'),'it leads the way'); await wait(1500); await snap(a,'light-leads');
     await a.keyboard.press('KeyQ'); await wait(300); await choose('Invite my AI agent'); await wait(300); assert(await run(a,'beaver.panel==="agent"'),'Q, then an invitation');
     await a.keyboard.press('Escape');
     await run(a,'beaver.lead=null'); await wait(1200); await target.waitFor({state:'visible'});

@@ -56,7 +56,7 @@ async function crowd(total: number): Promise<void> {
     });
     await p.goto(town.url + '/?meet=' + ROOM);
     await p.waitForFunction('window.beaver?.arrival.ready', undefined, { timeout: 100000 });
-    await p.evaluate('beaver.done("jump-key"); beaver.done("tail-key"); beaver.slipIn(); beaver.look([0,8.5,16.5],[0,1,-0.5],120)');
+    await p.evaluate('beaver.done("jump-key"); beaver.done("tail-key"); beaver.save.done.push("looks");beaver.slipIn(); beaver.look([0,8.5,16.5],[0,1,-0.5],120)');
     for (let i = 0; i < total - 1; i++) players.push(await actor(town.url, 'Test ' + String.fromCharCode(65 + i)));
     players[0]?.move(0, 18, -6.25, 0, 'stand');
     const epoch = Date.now();

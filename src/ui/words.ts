@@ -99,7 +99,7 @@ export const PANEL: Record<PanelKind, string> = {
   isle: 'My islands',
   lake: 'The lake',
   beads: 'My light’s guesses',
-  me: 'My beaver',
+  me: 'My name and looks',
   settings: 'Settings',
   news: 'While you were out',
   say: 'Say something',
@@ -108,13 +108,13 @@ export const PANEL: Record<PanelKind, string> = {
   notebook: 'Notebook',
 };
 export const BUILD = {
-  leave: 'Leave something here that stays.', what: 'What I made', empty: 'Empty spots', go: 'Take me there',
+  leave: 'Make something here. It stays after you leave.', what: 'What I made', empty: 'Empty spots', go: 'Take me there',
   none: 'Nothing kept yet. What you build in town shows up here.',
-  signs: { thing: 'Make a thing', isle: 'Start an island', log: 'Set a log in the ring', agent: 'Invite my AI agent', wish: 'Hang a wish' },
+  signs: { thing: 'Make a thing', isle: 'Start an island', log: 'Put a log in the pond', agent: 'Invite my AI agent', wish: 'Make a wish' },
   github: 'Change code on GitHub',
-  state: { standing: 'Standing in town', waiting: 'Waiting for a look', building: 'Being built', built: 'Built', 'not-this-time': 'Not this time', replaced: 'A newer version stands there', removed: 'Taken down', rim: 'In the ring', raised: 'Raised into the tree', island: 'Kept on the lake' },
+  state: { standing: 'Standing in town', waiting: 'Waiting for a look', building: 'Being built', built: 'Built', 'not-this-time': 'Not this time', replaced: 'A newer version stands there', removed: 'Taken down', rim: 'In the pond', raised: 'Raised into the tree', island: 'Kept on the lake' },
   undo: 'Take it back', undone: 'Taken back.',
-  landing: 'Back to the landing', log: 'A log for the ring', logFull: 'The ring is full for now.', openSpot: 'Choose an empty spot.',
+  landing: 'Back to the landing', log: 'A log for the pond', logFull: 'The pond has no gap for you right now.', openSpot: 'Choose an empty spot.',
 };
 /** The one thing everybody is making. `name` fits after "making": places to sit. */
 export const TOGETHER = {
@@ -295,7 +295,8 @@ export const ME = {
   fur: 'Fur',
   /* The names of the furs are in src/play/beaver.ts, beside their colours. */
   scarf: 'Scarf',
-  scarves: ['Indigo', 'Red', 'Amber', 'Green', 'Plum', 'Teal'],
+  scarves: ['Indigo', 'Red', 'Amber', 'Green', 'Plum', 'Teal', 'Pink', 'Cream', 'Black'],
+  hat: 'Hat', noHat: 'No hat',
   friend: 'Invite a friend',
   friendMore: 'Send this link and they land in the same pond with you. Only people with the link are in this room, though logs and things you build still stand in town.',
   friendGo: 'Copy invite link',
@@ -323,22 +324,22 @@ export const SAY = {
 
 /* ---------- Wishes ---------- */
 export const WISHES = {
-  intro: 'Describe something you wish were here. People or the night shift may build it later.',
+  intro: 'Write down something you would like to see in this world. Every wish gets read, and some may be in the next update.',
   empty: 'You have not wished for anything yet.',
-  field: 'What do you wish were here?',
+  field: 'What would you like to see here?',
   ghosts: ['a bench that tips when you both sit down', 'a door in a rock that goes nowhere useful', 'something that whistles when the wind is right', 'a very small post office', 'steps down to the water, for frogs'],
-  go: 'Hang the wish',
-  share: 'Let others read and back it',
-  backing: (n: number) => `${n} ${n === 1 ? 'paw' : 'paws'}`,
-  back: 'Add my paw',
-  backed: 'You added a paw',
+  go: 'Put it on the wish tree',
+  share: 'Other visitors may read it too',
+  backing: (n: number) => n === 1 ? 'One beaver wants this too' : `${n} beavers want this too`,
+  back: 'I want this too',
+  backed: 'You want this too',
   /** Other people's wishes hang there too, but only their makers may read them. */
-  others: (n: number) => (n === 1 ? 'One more hangs here. Only whoever hung it can read it.' : `${n} more hang here. Only the beavers who hung them can read them.`),
+  others: (n: number) => (n === 1 ? 'There is one more wish here. Only the beaver who made it can read it.' : `There are ${n} more wishes here. Only the beavers who made them can read them.`),
   states: { waiting: 'Waiting. Nobody has built it yet.', building: 'Being built now.', built: 'Built.', 'not-this-time': 'Not built this round.' },
 };
 
 /* ---------- News ---------- */
-export const NEWS = { empty: 'Nothing happened while you were out. The dam held.' };
+export const NEWS = { empty: 'Nothing new since you were last here.' };
 
 /* ---------- Settings ---------- */
 export const SETTINGS = {

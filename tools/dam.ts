@@ -16,7 +16,7 @@ export async function damScene(a: Page, out: string, phone: boolean, joinFriend:
   const field = new EarthField(isle), cells: [number, number][] = [];
   for (let i = 0; i < EARTH_COUNT; i++) { const [x, z] = field.point(i); if (x >= -13 && x <= -3 && z >= -11 && z <= 13) cells.push([i, Math.round((2.8 - (z + 10) * 0.04 - field.base[i]!) * 100)]); }
   for (let i = 0; i < cells.length; i += 256) field.apply({ cells: cells.slice(i, i + 256) }); isle.earth = field.earth;
-  await run(a, 'beaver.slipIn();beaver.invite("Come")'); await wait(600);
+  await run(a, 'beaver.save.done.push("looks");beaver.slipIn();beaver.invite("Come")'); await wait(600);
   const id = await run<string>(a, `beaver.sailing.add(${JSON.stringify(isle)})`); await run(a, `beaver.sailing.sail(${JSON.stringify(id)})`); await wait(2000);
   const setup = async (p: Page) => { await run(p, 'beaver.me.place(-4.5,beaver.sailing.view.floor(-4.5,0),0,-1.5);beaver.look([-4,22,19],[-8,1.5,0],120)'); await wait(700); };
   await setup(a); await a.keyboard.press('KeyR');
@@ -79,7 +79,7 @@ export async function damScene(a: Page, out: string, phone: boolean, joinFriend:
   await hour(0.72); await snap(a, 'pond-night'); await hour(0.43);
   await setup(a); await a.keyboard.press('KeyR');
   const room = await run<string>(a, 'beaver.room'), b = await joinFriend(`meet=${room}`);
-  await b.waitForFunction('window.beaver?.arrival?.ready', undefined, { timeout: 60000 }); await run(b, 'beaver.slipIn()'); await wait(900);
+  await b.waitForFunction('window.beaver?.arrival?.ready', undefined, { timeout: 60000 }); await run(b, 'beaver.save.done.push("looks");beaver.slipIn()'); await wait(900);
   await run(b, `beaver.sailing.sail(${JSON.stringify(id)})`); await b.waitForFunction('window.beaver?.phase==="isle"', undefined, { timeout: 20000 }); await setup(b);
   await run(b, 'beaver.me.place(-5.2,beaver.sailing.view.floor(-5.2,4),4,-1.5)'); await wait(500);
   const same = () => Promise.all([a, b].map(p => run<string>(p, 'JSON.stringify(beaver.sailing.view.stream.earth.earth)'))).then(([x, y]) => x === y);
@@ -94,7 +94,7 @@ export async function damScene(a: Page, out: string, phone: boolean, joinFriend:
   await a.getByRole('button', { name: 'Undo', exact: true }).click(); await wait(400);
   await a.getByRole('button', { name: 'Done', exact: true }).click();
   const before = await run<string>(a, 'JSON.stringify(beaver.sailing.view.stream.earth.earth)');
-  await a.reload(); await a.waitForFunction('window.beaver?.town.built', undefined, { timeout: 60000 }); await run(a, 'beaver.slipIn()'); await wait(700); await run(a, `beaver.sailing.sail(${JSON.stringify(id)})`); await wait(1500); await setup(a);
+  await a.reload(); await a.waitForFunction('window.beaver?.town.built', undefined, { timeout: 60000 }); await run(a, 'beaver.save.done.push("looks");beaver.slipIn()'); await wait(700); await run(a, `beaver.sailing.sail(${JSON.stringify(id)})`); await wait(1500); await setup(a);
   if (await run<string>(a, 'JSON.stringify(beaver.sailing.view.stream.earth.earth)') !== before) throw new Error('Reload changed the earth'); await snap(a, 'reloaded-land');
   await b.close();
   const cdp = await a.context().newCDPSession(a), perf: unknown[] = [];

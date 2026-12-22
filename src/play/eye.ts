@@ -8,6 +8,8 @@ export interface Shot {
   hold: number;
   /** Added to the lens. */
   wide?: number;
+  /** The player's own view. Everything else is a picture the game has framed. */
+  own?: true;
 }
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -28,6 +30,8 @@ export class Eye {
   constructor(camera: PerspectiveCamera) { this.camera = camera; }
 
   cut(): void { this.fresh = true; }
+  /** Where forward is on the screen right now. While the game frames the picture, the keys go by this, so that forward is always where you look. */
+  heading = Math.PI;
 
   /** Turn by hand. */
   turn(dx: number, dy: number, zoom: number): void {
@@ -57,7 +61,7 @@ export class Eye {
       const t = i / 6, need = walk.hill(to.x + (at.x - to.x) * t, to.z + (at.z - to.z) * t) + 0.4;
       if (to.y + (at.y - to.y) * t < need) at.y = Math.min(to.y + 9, to.y + (need - to.y) / t);
     }
-    return { at, to, hold: 9 };
+    return { at, to, hold: 9, own: true };
   }
 
   update(dt: number, shot: Shot, time: number): void {
@@ -69,6 +73,7 @@ export class Eye {
     const c = this.camera, shake = this.steady ? 0 : this.jolt;
     c.position.set(this.at.x + Math.sin(time * 47) * 0.045 * shake, this.at.y + Math.sin(time * 39 + 1) * 0.055 * shake, this.at.z + Math.sin(time * 43 + 2) * 0.045 * shake);
     c.lookAt(this.to);
+    this.heading = shot.own ? this.yaw : Math.atan2(this.to.x - this.at.x, this.to.z - this.at.z);
     this.jolt *= Math.exp(-3.4 * dt);
     const fov = (c.aspect < 1 ? 66 : 52) + this.wide * (this.steady ? 0.3 : 1);
     if (Math.abs(fov - c.fov) > 0.02) { c.fov = fov; c.updateProjectionMatrix(); }

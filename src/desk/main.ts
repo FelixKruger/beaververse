@@ -179,8 +179,8 @@ function together(): HTMLElement | null {
     now.finished.length ? h('div', { class: 'words' }, ...now.finished.map(f => h('span', { class: 'chip' }, `${themeCalled(f.theme)?.name ?? f.theme} · ${f.makers}`))) : null);
 }
 function wants(): HTMLElement {
-  const wishes = state.wishes.filter(w => w.paws > 0);
-  return group(titles.wants, ...(wishes.length ? rows(wishes, w => h('li', { class: 'wish' }, h('h3', {}, w.text), h('small', {}, words.paws(w.paws, w.priority)))) : [paragraph(words.noWishes, 'quiet')]),
+  const { wishes } = state;
+  return group(titles.wants, ...(wishes.length ? rows(wishes, w => h('li', { class: 'wish' }, h('h3', {}, w.text), h('small', {}, w.own ? words.onlyYou : words.paws(w.paws, w.priority)))) : [paragraph(words.noWishes, 'quiet')]),
     state.words.length ? h('div', { class: 'words', 'aria-label': 'Words the sketch missed' }, ...state.words.map(([w, n]) => h('span', { class: 'chip' }, `${w} · ${n}`))) : paragraph(words.noWords, 'quiet'));
 }
 function learned(loss: ReturnType<typeof biggestGap>): HTMLElement {

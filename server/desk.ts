@@ -170,9 +170,9 @@ export class Desk {
       here: [...rooms.values()].filter(r => !r.friends).reduce((n, r) => n + r.people.size, 0),
       day: pulse.totals.days[utcDay(now)] ?? quietDay(), switches: { ...architect.switches }, waiting, waitingCount, standing: up.length, reports: this.town.beaverReviews.waiting(),
       ...this.history(null),
-      wishes: w.wishes.filter(q => q.state === 'waiting' && openWish(q) && q.votes?.length).map(q => ({
-        text: q.text, paws: q.votes!.length, small: q.sharing === 'small', priority: q.sharing === 'small' && q.votes!.length >= PAWS_TO_BUILD,
-      })).sort((a, b) => b.paws - a.paws).slice(0, 30),
+      wishes: w.wishes.filter(q => q.state === 'waiting' && q.room === null).reverse().map(q => ({
+        text: q.text, paws: q.votes?.length ?? 0, small: q.sharing === 'small', priority: q.sharing === 'small' && (q.votes?.length ?? 0) >= PAWS_TO_BUILD, ...(openWish(q) ? {} : { own: true }),
+      })).sort((a, b) => b.paws - a.paws).slice(0, 100),
       words: Object.entries(pulse.totals.words).sort((a, b) => b[1] - a[1]),
     };
   }

@@ -11,7 +11,7 @@ export async function hiveScene(browser: Browser, url: string, phone: boolean, s
     const ctx = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true } : { viewport: { width: 1280, height: 720 } }), p = await ctx.newPage();
     p.on('pageerror', (e) => errors.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     await p.goto(url); await p.waitForFunction('window.beaver?.arrival.ready && beaver.contributions.data.together', undefined, { timeout: 90000 });
-    await p.evaluate('beaver.slipIn(); beaver.save.done.push("light")'); await p.waitForTimeout(900);
+    await p.evaluate('beaver.save.done.push("looks");beaver.slipIn(); beaver.save.done.push("light")'); await p.waitForTimeout(900);
     return p;
   };
   const a = await come(), now = () => a.evaluate('beaver.contributions.data.together') as Promise<{ theme: string; have: number; makers: number; finished: number }>;

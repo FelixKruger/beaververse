@@ -9,6 +9,7 @@ import { CONNECTION } from './words.ts';
 import type { Isle } from '../../shared/isle.ts';
 import { isleWords } from '../../shared/room.ts';
 import { friendlyName, readName } from '../../shared/words.ts';
+import { HATS } from '../play/hats.ts';
 import { FURS } from '../play/beaver.ts';
 import { Field } from './compose.ts';
 import { cut } from './cut.ts';
@@ -19,7 +20,7 @@ import type { IconName } from './icons.ts';
 import { ABOUT, AGENT, BEADS, BUILD, COMMON, CONTROLS, ISLE, LAKE, ME, MENU, NEWS, PANEL, SAY, SETTINGS, SOURCE, SUPPORT, WISHES, time } from './words.ts';
 
 /** The dyes the save file deals out to newcomers, in the order ME.scarves names them. */
-const SCARVES = ['#3c4a86', '#c4473a', '#d08a2e', '#4d7f57', '#8a4f7d', '#2f7f8c'];
+const SCARVES = ['#3c4a86', '#c4473a', '#d08a2e', '#4d7f57', '#8a4f7d', '#2f7f8c', '#d9899f', '#e8dfca', '#2c2b35'];
 
 type Press = () => void;
 const words = (text: string, cls = '') => h('p', { class: cls }, text);
@@ -274,10 +275,11 @@ export class Panels {
     input.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); if (e.key === 'Enter') input.blur(); });
     const swatches = (label: string, names: readonly string[], colours: readonly string[], now: number, pick: (n: number) => void, art: 'fur' | 'scarf') => section(label, h('div', { class: `swatches ${art}`, role: 'radiogroup', 'aria-label': label }, ...colours.map((c, i) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(i === now), 'aria-label': names[i], title: names[i], 'data-k': `${art}${i}`, style: `--c:${c}`, onclick: () => pick(i) }, swatch(art)))));
     return [
-      cut(h('div', { class: 'invite' }, icon('friend', 44), h('div', {}, h('b', {}, ME.friend), words(ME.friendMore)), press(ME.friend, () => this.on.meet('invite'), 'card')), 'card', { bite: 14 }),
       section(ME.name, h('div', { class: 'naming' }, input, quiet(ME.another, () => { const n = friendlyName(); input.value = n; save(n); })), why),
       swatches(ME.fur, FURS.map((f) => f.name), FURS.map((f) => f.coat), me.coat.fur, (fur) => on.dress({ ...this.data!.me.coat, fur }, null), 'fur'),
       swatches(ME.scarf, ME.scarves, SCARVES, SCARVES.indexOf(me.coat.scarf.toLowerCase()), (i) => on.dress({ ...this.data!.me.coat, scarf: SCARVES[i]! }, null), 'scarf'),
+      section(ME.hat, h('div', { class: 'choices hats', role: 'radiogroup', 'aria-label': ME.hat }, ...[{ id: null, name: ME.noHat }, ...HATS].map((hat) => { const b = press(hat.name, () => on.dress({ ...this.data!.me.coat, hat: hat.id }, null), 'card', { key: `hat-${hat.id ?? 'none'}` }); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String((me.coat.hat ?? null) === hat.id)); return b; }))),
+      cut(h('div', { class: 'invite' }, icon('friend', 44), h('div', {}, h('b', {}, ME.friend), words(ME.friendMore)), press(ME.friend, () => this.on.meet('invite'), 'card')), 'card', { bite: 14 }),
       cut(h('div', { class: 'secret' }, icon('key', 34), h('div', {}, h('b', {}, ME.key), words(ME.keyMore), this.copier(ME.keyGo, 'key', () => me.keyLink, 'cloth'))), 'cloth', { stitch: true, bite: 12 }),
       me.others?.length ? section(ME.others, words(ME.othersMore), h('div', { class: 'choices' }, ...me.others.map((name, i) => press(ME.be(name), () => on.swap(i), 'card', { key: `be-${i}` })))) : null!,
     ].filter(Boolean);

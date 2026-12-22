@@ -11,7 +11,7 @@ export const words = {
   quiet: 'The town is quiet.',
   noDone: 'The Architect has not changed anything yet.',
   noVisits: 'The way in is quiet today.',
-  noWishes: 'No backed wishes yet.',
+  noWishes: 'No wishes on the tree yet.', onlyYou: 'Only you can read this',
   noWords: 'No new words have stuck yet.',
   noChanges: 'Nothing has changed yet.',
   short: 'Too few visits to say',
@@ -34,7 +34,7 @@ export const words = {
   wished: (name: string) => `Wished by ${name}`,
   today: (here: number, visits: number, returning: number) =>
     !here && !visits ? 'The town is quiet.' : `${here ? `${here} ${here === 1 ? 'beaver is' : 'beavers are'} here` : 'Nobody is here'}, and ${visits} came today${returning ? `, including ${returning} returning` : ''}.`,
-  paws: (n: number, priority: boolean) => `${n} ${n === 1 ? 'paw' : 'paws'}${priority ? ' · First in line' : ''}`,
+  paws: (n: number, priority: boolean) => `${n ? `${n} more ${n === 1 ? 'wants' : 'want'} it` : 'New'}${priority ? ' · First in line' : ''}`,
 };
 /** The reason was written to whoever made it. On the desk somebody else is reading. */
 export const toOwner = (because: string): string => because.replace(/^Because you /, 'Because they ').replace(/\byour\b/g, 'their');

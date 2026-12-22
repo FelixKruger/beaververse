@@ -35,7 +35,7 @@ Start with [how the pieces fit](docs/HOW-IT-FITS.md). Then open an issue before 
 
 - `npm run check` and `npm test` pass.
 - You looked at it on a phone, or at least on a phone-sized screen, and you say which.
-- New words are short, dry, kind and true.
+- New words are plain, short, kind and true. A ten-year-old should know what to do after reading them once.
 - No new dependencies and no downloaded or generated art. If you think we need one, say why first.
 - One change per pull request.
 

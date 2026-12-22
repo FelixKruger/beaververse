@@ -8,7 +8,7 @@ import { BOOM } from '../shared/plan.ts';
 export async function flopScene(page: Page, out: string, snap: (p: Page, name: string) => Promise<void>, joinBank: () => Promise<Page>): Promise<void> {
   const run = <T>(js: string) => page.evaluate(js) as Promise<T>;
   const wait = (ms: number) => new Promise(r=>setTimeout(r,ms));
-  await run('beaver.save.done.push("jump-key","tail-key");beaver.slipIn()'); await page.waitForFunction("beaver.phase==='town'");
+  await run('beaver.save.done.push("jump-key","tail-key");beaver.save.done.push("looks");beaver.slipIn()'); await page.waitForFunction("beaver.phase==='town'");
   await run(`beaver.me.place(${MUSHROOMS[0]!.at[0]},0,${MUSHROOMS[0]!.at[2]+2.1},Math.PI); beaver.open(null); beaver.flopBounces=[];`);
   await wait(500);
   await run('beaver.look([0.25,3.7,6.15],[6.4,9.3,-20],3)');
@@ -50,6 +50,17 @@ export async function flopScene(page: Page, out: string, snap: (p: Page, name: s
   }
   await page.keyboard.up('Space'); await page.keyboard.up('KeyW');
   if(!reached)throw new Error('climb did not reach the board');
+  // Like a person: look somewhere, press forward, and go there. Nothing may turn the picture on its own up here.
+  for (const [x, y, z] of [MUSHROOMS.at(-1)!.at, [BOOM.from[0] - 0.8, BOOM.from[1], BOOM.from[2] + 3.5]] as [number, number, number][]) for (const yaw of [0.2, 1.1, -1.1]) {
+    await run(`beaver.me.place(${x},${y},${z},${yaw});beaver.eye.yaw=${yaw};beaver.input.sinceLook=0`); await wait(900);
+    const seen = await run<number>(`(()=>{const e=beaver.stage.camera.matrixWorld.elements;return Math.atan2(-e[8],-e[10])})()`), from = await run<number[]>('beaver.me.at.toArray()');
+    await page.keyboard.down('KeyW'); await wait(110); await page.keyboard.up('KeyW'); await wait(60);
+    const to = await run<number[]>('beaver.me.at.toArray()'), went = Math.atan2(to[0]! - from[0]!, to[2]! - from[2]!), off = (v: number) => Math.abs(Math.atan2(Math.sin(v), Math.cos(v)));
+    console.log('look', yaw, 'screen', seen.toFixed(2), 'went', went.toFixed(2));
+    if (off(seen - yaw) > 0.12) throw new Error('something turned the picture at the top');
+    if (Math.hypot(to[0]! - from[0]!, to[2]! - from[2]!) > 0.05 && off(went - seen) > 0.45) throw new Error('forward is not where the screen looks');
+  }
+  await run(`beaver.me.place(${MUSHROOMS.at(-1)!.at.join(',')},0)`); await wait(400);
   const climbMs=Date.now()-start; console.log('climb by keys',climbMs,'ms');
   // Walk the connecting shelf and the plank, using the same camera-relative forward key.
   const walkTo=async (x:number,z:number)=>{
@@ -94,7 +105,7 @@ export async function flopScene(page: Page, out: string, snap: (p: Page, name: s
 
   const bank = await joinBank();
   await bank.waitForFunction('window.beaver?.arrival.ready', undefined, { timeout:60000 });
-  await bank.evaluate('beaver.save.done.push("jump-key","tail-key");beaver.slipIn();beaver.me.place(4.85,0,1.2,-2.2);beaver.open(null)');
+  await bank.evaluate('beaver.save.done.push("jump-key","tail-key");beaver.save.done.push("looks");beaver.slipIn();beaver.me.place(4.85,0,1.2,-2.2);beaver.open(null)');
   await onBoard();
   // The spectator turns to follow the dive, then stays put for the marks.
   await bank.evaluate('beaver.look([4.5,2.75,1],[0,15,-1.4],15)');

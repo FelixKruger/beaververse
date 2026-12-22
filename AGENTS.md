@@ -98,7 +98,7 @@ Read [docs/HOW-IT-FITS.md](docs/HOW-IT-FITS.md). Then:
 - `npm run check` and `npm test` must pass. Look at what you changed on a phone-sized screen too.
 - TypeScript that Node runs as it is: no enums, no parameter properties, imports end in `.ts`. Files in `shared/` use no DOM, no Node and no three.js.
 - No new dependencies and no downloaded or generated art. Everything here is made by code you can read.
-- Words a player sees are short, dry, kind and true. Never invent visitors, numbers or activity. Never call a word-matching sketch AI.
+- Words a player sees are plain first: what is this, what can I do with it, what happens then. Short, kind and true. No riddles, and no joke that somebody has to understand before they know what to do. Never invent visitors, numbers or activity. Never call a word-matching sketch AI.
 - Code always waits for a person, however good it is.
 
 ## Rules that don't bend

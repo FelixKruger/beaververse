@@ -15,7 +15,7 @@ p.on('pageerror', (e) => console.log('[pageerror]', e.message));
 const run = (js: string) => p.evaluate(js) as Promise<never>;
 try {
   await p.goto(base); await p.waitForFunction('window.beaver?.town.built', undefined, { timeout: 40000 });
-  await run('beaver.slipIn(); beaver.me.place(-6.4,0,11,Math.PI)'); await wait(1200);
+  await run('beaver.save.done.push("looks");beaver.slipIn(); beaver.me.place(-6.4,0,11,Math.PI)'); await wait(1200);
   await run('beaver.agentAsk("invite")'); await wait(700);
   const card = await run('JSON.stringify(beaver.agent)'), { code, invitation } = JSON.parse(card) as { code: string; invitation: string };
   console.log('INVITATION\n' + invitation + '\n');

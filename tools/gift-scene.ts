@@ -26,7 +26,7 @@ export async function giftScene(p: Page, phone: boolean, snap: (p: Page,name:str
     }`);
     await p.reload();
     await wait('window.beaver?.arrival.ready && beaver.myId');
-    await run(`beaver.slipIn(); beaver.hourAt=1000; beaver.stage.setHour(${sky==='night'?.72:.28}); beaver.sky=beaver.stage.hemi.intensity`);
+    await run(`beaver.save.done.push("looks");beaver.slipIn(); beaver.hourAt=1000; beaver.stage.setHour(${sky==='night'?.72:.28}); beaver.sky=beaver.stage.hemi.intensity`);
     if(!i) {
       await run("beaver.me.jump()");
       await wait('beaver.me.inAir && !beaver.morning.bag');
@@ -82,7 +82,7 @@ export async function giftScene(p: Page, phone: boolean, snap: (p: Page,name:str
   await wait("!beaver.taste.on && !beaver.morning.resident");
   await p.reload();
   await wait("window.beaver?.arrival.ready && beaver.myId");
-  await run("beaver.slipIn(); beaver.open('beads')");
+  await run("beaver.save.done.push(`looks`);beaver.slipIn(); beaver.open('beads')");
   await p.getByText('Start guessing again',{exact:true}).waitFor();
   await p.getByText('Clear all guesses',{exact:true}).click();
   await wait("!beaver.save.morning.opened && !beaver.save.morning.nest && !beaver.save.morning.pocket.length && !beaver.taste.on");
@@ -104,7 +104,7 @@ export async function giftScene(p: Page, phone: boolean, snap: (p: Page,name:str
   })()`);
   await p.reload();
   await wait('window.beaver?.arrival.ready && beaver.myId');
-  await run('beaver.slipIn(); beaver.hourAt=500; beaver.stage.setHour(.43); beaver.sky=beaver.stage.hemi.intensity');
+  await run('beaver.save.done.push("looks");beaver.slipIn(); beaver.hourAt=500; beaver.stage.setHour(.43); beaver.sky=beaver.stage.hemi.intensity');
   await wait('beaver.morning.age>2');
   await tap('.gift-tag');
   await wait('beaver.morning.t>4.2');

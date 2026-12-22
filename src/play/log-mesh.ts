@@ -17,8 +17,9 @@ export class LogMesh {
   constructor(shape: LogShape) {
     const rows = RINGS + 2, count = rows * (SIDES + 1) + 2 * (SIDES + 2), idx: number[] = [];
     for (const [name, size] of [['position', 3], ['normal', 3], ['color', 3], ['aSurf', 4], ['uv', 2]] as const) this.geo.setAttribute(name, new BufferAttribute(new Float32Array(count * size), size));
-    for (let i = 0; i < rows - 1; i++) for (let j = 0; j < SIDES; j++) { const o = i * (SIDES + 1) + j; idx.push(o, o + SIDES + 1, o + 1, o + 1, o + SIDES + 1, o + SIDES + 2); }
-    for (const end of [0, 1]) { const base = rows * (SIDES + 1) + end * (SIDES + 2); for (let j = 1; j <= SIDES; j++) idx.push(base, end ? base + j + 1 : base + j, end ? base + j : base + j + 1); }
+    // Every triangle turns its face outwards. The other way round you look through the near side at the inside of the far one.
+    for (let i = 0; i < rows - 1; i++) for (let j = 0; j < SIDES; j++) { const o = i * (SIDES + 1) + j; idx.push(o, o + 1, o + SIDES + 1, o + 1, o + SIDES + 2, o + SIDES + 1); }
+    for (const end of [0, 1]) { const base = rows * (SIDES + 1) + end * (SIDES + 2); for (let j = 1; j <= SIDES; j++) idx.push(base, end ? base + j : base + j + 1, end ? base + j + 1 : base + j); }
     this.geo.setIndex(idx);
     this.mesh = new Mesh(this.geo, makePaint({ local: true, gobo: 0.25 }));
     this.mesh.castShadow = true;
@@ -47,7 +48,9 @@ export class LogMesh {
       const base = rows * (SIDES + 1) + end * (SIDES + 2), x = (end ? 1 : -1) * (LOG.long / 2), r = radius(end ? rows - 1 : 0), n = end ? 1 : -1;
       for (let j = 0; j <= SIDES + 1; j++) {
         const o = base + j, a = ((j - 1) / SIDES) * Math.PI * 2, k = j === 0 ? 0 : r;
-        P.setXYZ(o, x + n * (j === 0 ? 0.045 : 0), Math.cos(a) * k, Math.sin(a) * k); N.setXYZ(o, n, 0, 0); C.setXYZ(o, fresh[0], fresh[1], fresh[2]); S.setXYZW(o, Kind.wood, 0, 0, 0); T.setXY(o, Math.cos(a) * k * 3, Math.sin(a) * k * 3);
+        // The end meets the bark exactly, bumps and all, or you would see into the log.
+        const edge = (end ? rows - 1 : 0) * (SIDES + 1) + Math.max(0, j - 1);
+        P.setXYZ(o, x + n * (j === 0 ? 0.045 : 0), j ? P.getY(edge) : 0, j ? P.getZ(edge) : 0); N.setXYZ(o, n, 0, 0); C.setXYZ(o, fresh[0], fresh[1], fresh[2]); S.setXYZW(o, Kind.wood, 0, 0, 0); T.setXY(o, Math.cos(a) * k * 3, Math.sin(a) * k * 3);
       }
     }
     for (const n of ['position', 'normal', 'color', 'aSurf', 'uv']) at(n).needsUpdate = true;

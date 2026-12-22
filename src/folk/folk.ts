@@ -47,7 +47,7 @@ export class FolkDraw {
   interests(game: Game): Interest[] {
     return this.views.filter(f=>(f.id===2 || f.id===5) && (f.job!=='hide' || this.canSee(f,game.me.at))).map(f=>({id:`folk-${f.id}`,at:this.bodies[f.id]?.group.position??new Vector3(...f.at),r:2.3,kind:'townsfolk',weight:-0.4,
       text:`${W.names[f.id]}, ${W.kinds[f.id]}`,small:f.line,
-      choices:f.id===5?[{id:'talk',label:W.talk}]:f.id===2?[{id:'hide',label:W.hide},{id:'tag',label:W.tag},{id:'stop',label:W.stop,quiet:true}]:[],
+      choices:f.id===5?[{id:'talk',label:W.talk}]:f.id===2?[{id:'hide',label:W.hide},{id:'tag',label:W.tag},...(f.job==='hide'||f.job==='seek'||f.job==='tag'?[{id:'stop',label:W.stop,quiet:true}]:[])]:[],
       pick:choice=>{if(choice==='talk')game.ui.compose({kind:'folk',title:W.ask,note:W.talkNote,ghosts:[...W.ghosts]});else game.link.send({t:'folk',what:choice as 'hide'|'tag'|'stop'});},
     }));
   }
