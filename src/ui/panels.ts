@@ -1,5 +1,7 @@
 // Folded paper, kept in your pockets. One sheet is out at a time.
 import type { PanelData, PanelKind, Settings, UiEvents } from './contract.ts';
+import type { Isle } from '../../shared/isle.ts';
+import { isleWords } from '../../shared/room.ts';
 import { friendlyName, readName } from '../../shared/words.ts';
 import { FURS } from '../play/beaver.ts';
 import { Field } from './compose.ts';
@@ -41,6 +43,7 @@ export class Panels {
   private sig = '';
   private guessing = true;
   private pasting = false;
+  private deleting: string | null = null;
 
   constructor(on: UiEvents) {
     this.on = on;
@@ -100,7 +103,7 @@ export class Panels {
   refresh(): void {
     const { kind, data } = this;
     if (!kind || !data) return;
-    const { left, ...agent } = data.agent, sig = JSON.stringify([kind, kind === 'menu' || kind === 'agent' ? [agent, leftWords(left)] : kind === 'say' ? [agent.state, agent.name] : 0, this.pasting, this.guessing, kind === 'menu' ? { ...data, agent: 0 } : kind === 'agent' ? 0 : { ...data, agent: 0 }]);
+    const { left, ...agent } = data.agent, sig = JSON.stringify([kind, kind === 'menu' || kind === 'agent' ? [agent, leftWords(left)] : kind === 'say' ? [agent.state, agent.name] : 0, this.pasting, this.guessing, this.deleting, kind === 'menu' ? { ...data, agent: 0 } : kind === 'agent' ? 0 : { ...data, agent: 0 }]);
     if (sig === this.sig) return;
     const again = this.sig !== '', active = this.body.contains(document.activeElement) ? document.activeElement : null, k = active?.getAttribute('data-k') ?? null, top = this.body.scrollTop;
     const typed = again ? [...this.body.querySelectorAll('textarea')].map((b) => b.value) : [], typing = active instanceof HTMLTextAreaElement ? [...this.body.querySelectorAll('textarea')].indexOf(active) : -1;
@@ -145,7 +148,7 @@ export class Panels {
     const row = (kind: PanelKind, art: IconName, sub = '') => h('button', { type: 'button', class: 'row', 'data-k': kind, onclick: () => this.ask(kind) }, icon(art, 22), h('span', {}, h('b', {}, PANEL[kind]), sub ? h('small', {}, sub) : null));
     return [
       words(company, 'company'),
-      h('div', { class: 'rows' }, big('agent', 'light', mood, 'indigo'), big('isle', 'isle', isle.exists ? isle.name : MENU.isleNone), big('lake', 'boat', MENU.lake(isles.length))),
+      h('div', { class: 'rows' }, big('agent', 'light', mood, 'indigo'), big('isle', 'isle', isle.islands.length ? ISLE.all : MENU.isleNone), big('lake', 'boat', MENU.lake(isles.length))),
       h('div', { class: 'rows two' }, row('say', 'speech'), row('wishes', 'leaf'), row('news', 'bell', news.length ? MENU.news(news.length) : ''), row('beads', 'thread'), row('me', 'paw'), row('settings', 'cog'), row('about', 'bite')),
       h('div', { class: 'friend' }, h('b', {}, ME.friend), this.copier(ME.friendGo, 'friend', () => me.friendLink)),
     ];
@@ -190,18 +193,35 @@ export class Panels {
       if (!repo || repo === ISLE.gitGhost) return ISLE.gitBad;
       on.isle('link', repo);
     }, 120));
-    if (!isle.exists) return [
-      words(ISLE.none, 'lead'), this.field(ISLE.field, ISLE.ghosts, ISLE.start, (text) => on.isle('start', text)), words(ISLE.honest, 'dim'),
-      section(ISLE.or, h('div', { class: 'seeds' }, ...ISLE.seeds.map((s) => cut(h('button', { type: 'button', class: 'seed', onclick: () => on.isle('start', s.words) }, islet(s.shape), h('b', {}, s.name)), 'card', { bite: 9 })))),
-      h('div', { class: 'choices' }, open, opener), git,
+    const gone = isle.removed ? h('div', { class: 'gone' }, h('b', {}, ISLE.removed(isle.removed.isle.name)), press(ISLE.restore, () => on.isle('restore'), 'card', { key: 'restore' })) : null;
+    const back = isle.islands.length ? quiet(`‹ ${ISLE.all}`, () => { this.deleting = null; on.isle('list'); }) : null;
+    // The list. Every island is drawn from its own file, so you know it before you read its name.
+    if (!isle.selected && !isle.fresh && isle.islands.length) return [
+      words(ISLE.worlds, 'lead'), press(ISLE.new, () => on.isle('start'), 'board', { icon: 'isle', key: 'new', cls: 'big' }),
+      h('ul', { class: 'mine' }, ...isle.islands.map((i) => cut(h('li', {}, drawIsle(i.isle), h('div', {}, h('b', {}, i.isle.name), h('p', {}, i.id === isle.here ? ISLE.here : isleWords(i.isle)), h('small', {}, i.pending ? ISLE.waiting : ISLE.doors[i.isle.door])),
+        h('div', { class: 'choices' }, i.id === isle.here ? null : press(ISLE.go, () => on.sail(i.id), 'board', { key: `go-${i.id}` }), press(ISLE.tools, () => on.isle('select', i.id), 'card', { key: `open-${i.id}` }))), 'card', { bite: 9 }))),
+      gone, h('div', { class: 'choices' }, open, opener),
     ];
+    // A new one, first or eighth.
+    if (!isle.exists) return [
+      back, words(ISLE.none, 'lead'), this.field(ISLE.field, ISLE.ghosts, ISLE.start, (text) => on.isle('start', text)), isle.islands.length ? words(ISLE.newMore, 'dim') : null, words(ISLE.honest, 'dim'),
+      section(ISLE.or, h('div', { class: 'seeds' }, ...ISLE.seeds.map((s) => cut(h('button', { type: 'button', class: 'seed', onclick: () => on.isle('start', s.words) }, islet(s.shape), h('b', {}, s.name)), 'card', { bite: 9 })))),
+      gone, h('div', { class: 'choices' }, open, opener), isle.islands.length ? null : git,
+    ];
+    // One of them, and everything you can do to it.
     const doors = (['me', 'link', 'open'] as const).map((d) => ({ on: isle.door === d, label: ISLE.doors[d], fn: () => on.isle(`door-${d}`) }));
+    const id = isle.selected!, here = isle.here === id, own = isle.islands.find((i) => i.id === id)!;
     return [
-      h('div', { class: 'named' }, icon('isle', 42), h('b', {}, isle.name)),
-      h('div', { class: 'choices' }, press(ISLE.go, () => on.isle('go'), 'board', { icon: 'boat' }), press(ISLE.leave, () => on.isle('leave'), 'card')),
+      back, h('div', { class: 'named' }, drawIsle(own.isle), h('b', {}, isle.name)),
+      h('div', { class: 'choices' }, here ? press(ISLE.change, () => on.isle('change'), 'board', { key: 'change' }) : press(ISLE.go, () => on.isle('go'), 'board', { icon: 'boat', key: 'go' }), here ? press(ISLE.leave, () => on.isle('leave'), 'card') : null, press(ISLE.copy, () => on.isle('copy'), 'card')),
+      here ? null : words(ISLE.changeHere, 'dim'),
+      section(ISLE.name, this.field(ISLE.name, [isle.name], ISLE.rename, (name) => on.isle('rename', name), 40)),
       section(ISLE.door, this.oneOf(ISLE.door, doors)),
-      section(ISLE.file, words(ISLE.fileMore), h('div', { class: 'choices' }, press(ISLE.save, () => on.isle('save-file'), 'card'), open, opener)),
+      section(ISLE.file, words(ISLE.fileMore), h('div', { class: 'choices' }, press(ISLE.save, () => on.isle('save-file'), 'card'))),
       git, section(ISLE.agent, words(ISLE.agentMore)),
+      this.deleting === id
+        ? section(ISLE.confirm(isle.name), words(ISLE.confirmMore), isle.repo ? words(ISLE.gitUntouched) : null, h('div', { class: 'choices' }, press(ISLE.cancel, () => { this.deleting = null; this.refresh(); }, 'board', { key: 'keep' }), press(ISLE.confirmGo, () => { this.deleting = null; on.isle('delete'); }, 'card', { key: 'delete' })))
+        : section('', quiet(ISLE.remove, () => { this.deleting = id; this.refresh(); this.body.scrollTop = this.body.scrollHeight; })),
     ];
   }
 
@@ -312,6 +332,18 @@ const swatch = (kind: 'fur' | 'scarf') => kind === 'fur'
   ? art('0 0 44 44', '<path fill="#2a1710" d="M10 9L16 12L22 10.4L28 12L34 9L38.4 13.4L37 20L38.6 28L33.4 36.4L22 40.4L10.6 36.4L5.4 28L7 20L5.6 13.4Z"/><path class="c" d="M11 11.6L16.4 14.4L22 13L27.6 14.4L33 11.6L35.8 14.4L34.6 20.4L36 27.6L31.8 34.4L22 38L12.2 34.4L8 27.6L9.4 20.4L8.2 14.4Z"/><path fill="#1a0f0a" d="M14.6 21.4L17 20.6L18 23L15.6 24ZM29.4 21.4L27 20.6L26 23L28.4 24ZM19 26.6L25 26.6L22.6 29.8L21.4 29.8Z"/><path fill="#fff3d6" d="M19.8 31L24.2 31L24 35L22.2 35L22 32L21.8 35L20 35Z"/>')
   : art('0 0 44 44', '<path fill="#2a1710" d="M4.6 11.6L22 16.6L39.4 11.4L41 20.2L29.4 25L31.8 39.6L19.4 40.4L18.6 25.6L3 20.4Z"/><path class="c" d="M6.8 14.2L22 18.8L37.2 14L38.4 18.6L22 23.6L5.6 18.8ZM21 25.4L26.8 24L29.2 37.4L21.8 38Z"/><path stroke="#fff3d6" stroke-width="1.4" stroke-dasharray="2.6 2.4" fill="none" d="M9 16.8L22 20.8L35 16.8M23.6 27L25.8 35.6"/>');
 /** Three little silhouettes for people who would rather point than type. */
+/** An island seen from the lake, drawn from its own recipe: its shape, its colours, its trees and whatever falls there. */
+function drawIsle(i: Isle): SVGSVGElement {
+  const land: Record<Isle['land']['shape'], string> = {
+    round: 'M10 42L20 31L36 24L54 22L72 28L86 41L70 46L48 47L24 46Z', ring: 'M8 40L20 32L38 29L60 29L78 32L88 40L74 45L58 41L38 41L22 45Z', spire: 'M20 44L34 34L41 18L47 6L53 17L60 33L76 44L56 47L36 47Z',
+    scatter: 'M6 43L14 34L26 32L33 43ZM36 45L46 26L58 25L64 45ZM68 43L76 36L86 37L91 43Z', crescent: 'M8 41L14 31L28 27L46 28L38 34L41 39L57 41L87 38L72 45L46 47L22 46Z', terrace: 'M8 45L14 38L28 38L30 31L42 31L44 23L58 23L60 31L70 31L72 38L84 38L90 45Z', cloud: 'M20 26L34 18L56 17L74 24L66 29L58 38L48 44L40 36L30 31Z',
+  };
+  const leaf = i.trees.kind === 'none' ? '' : [[34, 27], [50, 22], [63, 28]].slice(0, Math.min(3, Math.ceil(i.trees.count / 8))).map(([x, y]) => (i.trees.kind === 'pine' || i.trees.kind === 'crystal' ? `M${x! - 5} ${y! + 4}L${x} ${y! - 11}L${x! + 5} ${y! + 4}Z` : `M${x! - 6} ${y! - 3}L${x! - 3} ${y! - 10}L${x! + 3} ${y! - 10}L${x! + 6} ${y! - 3}L${x} ${y! + 2}Z`)).join('');
+  const drops = i.falls.what === 'nothing' ? '' : [16, 32, 66, 80].map((x, k) => `M${x} ${6 + (k % 2) * 6}l${i.falls.way === 'sideways' ? '6 1' : '0 6'}`).join('');
+  // This is written as markup, and a page can be pointed at a town somebody else runs. So only a plain colour gets in.
+  const paint = (c: string) => (/^#[0-9a-f]{6}$/i.test(c) ? c : '#6f9a37');
+  return art('0 0 96 58', `<path fill="${paint(i.land.color)}" d="${land[i.land.shape] ?? land.round}"/>${leaf ? `<path fill="${paint(i.trees.color)}" stroke="#2a1710" stroke-opacity=".35" d="${leaf}"/>` : ''}${drops ? `<path stroke="#3c4a86" stroke-width="2" fill="none" d="${drops}"/>` : ''}<path stroke="${paint(i.water.color)}" stroke-width="2.6" fill="none" d="M6 49L18 47.4L30 49M40 50L52 48.4L64 50M72 49L82 47.6L91 49M22 55L36 53.6L50 55M58 55L70 53.6L82 55"/>`, 'islet');
+}
 function islet(shape: string): SVGSVGElement {
   const water = '<path stroke="#2f7f8c" stroke-width="2.4" fill="none" d="M6 47L16 45.4L26 47M38 47.4L50 45.6L62 47.4M70 46.4L80 45L90 46.4M20 53L34 51.6L48 53M58 53L72 51.6L84 53"/>';
   const land: Record<string, string> = {

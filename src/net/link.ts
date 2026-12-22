@@ -39,7 +39,7 @@ export class Link {
 
   send(m: ToRoom): void {
     if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(m));
-    else if (this.room) this.room.handle('me', m);
+    else if (this.room) { if (navigator.locks) void navigator.locks.request('beaver.town.write', () => { this.room?.handle('me', m); }); else this.room.handle('me', m); }
   }
   remember(hello: Partial<Hello>): void { this.hello = { ...this.hello, ...hello }; }
 

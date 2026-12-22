@@ -11,7 +11,7 @@ import type { P3 } from '../shared/plan.ts';
 import { BPM, CROSS, POND, PondSim, SLOTS, facing, inPond, msOf, other, rippleBeat, slotAt, slotBeat, stumpAt } from '../shared/pond.ts';
 import type { Stump, Wave } from '../shared/pond.ts';
 import type { Companion, Offer, ToRoom } from '../shared/protocol.ts';
-import { Allowance, NIGHT, PLONK, RIVER, newId, newKey, thingSize, tooBig } from '../shared/room.ts';
+import { Allowance, NIGHT, PLONK, RIVER, newId, newKey, ownIsles, thingSize, tooBig } from '../shared/room.ts';
 import type { Door, Ledger, OwnerTalk, Piece, Room } from '../shared/room.ts';
 import { DOES, HEARS, LIMITS, SHAPES, STUFF, readThing } from '../shared/thing.ts';
 import type { Thing } from '../shared/thing.ts';
@@ -144,7 +144,9 @@ export class Agents implements Door {
     if (offer.what === 'log') return { t: 'log', slot: offer.slot!, log: offer.log! };
     if (offer.what === 'hat') return { t: 'plonk-hat', thing: offer.thing! };
     if (offer.what === 'thing') return { t: 'thing', spot: offer.spot!, thing: offer.thing!, ...(from ? { from } : {}) };
-    return { t: 'isle-save', isle: blend(this.ledger.world.isles[person]?.isle ?? plainIsle(1), offer.isle as Fields)! };
+    const here = this.rooms.get(person)?.person(person)?.me.place;
+    const mine = ownIsles(this.ledger.world, person).find((i) => i.id === offer.island && i.id === here);
+    return { t: 'isle-save', id: mine?.id ?? 'gone', isle: blend(mine?.isle ?? plainIsle(1), offer.isle as Fields)! };
   }
 
   arrived(room: Room, person: string): void {
@@ -294,7 +296,10 @@ export class Agents implements Door {
       if (body.wish !== undefined) { if (this.claims.get(String(body.wish))?.by !== g.owner) refuse(409, 'Take that wish first, so nobody else is building it too.'); offered.wish = String(body.wish); }
       Object.assign(offer, { what, thing: read.thing, ...(what === 'thing' ? { spot } : {}) });
     } else if (what === 'isle') {
-      const part = fields(body.isle), mine = this.ledger.world.isles[g.owner]?.isle ?? plainIsle(1), next = blend(mine, part), keys = Object.keys(part).filter((k) => k in mine && k !== 'v');
+      const here = room.person(g.owner)?.me.place, island = ownIsles(this.ledger.world, g.owner).find((i) => i.id === here);
+      if (!island) return refuse(409, 'Your person must stand on their island before you suggest a change.');
+      offer.island = island.id;
+      const part = fields(body.isle), mine = island.isle, next = blend(mine, part), keys = Object.keys(part).filter((k) => k in mine && k !== 'v');
       if (!next || !keys.length) return refuse(400, `"isle" holds only the parts to change: ${Object.keys(mine).filter((k) => k !== 'v').join(', ')}.`);
       Object.assign(offer, { what, isle: Object.fromEntries(keys.map((k) => [k, next[k as keyof Isle]])) });
     } else return refuse(400, '"what" is "log", "thing", "hat" or "isle".');

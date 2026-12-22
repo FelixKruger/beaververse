@@ -4,7 +4,7 @@ import type { LogShape } from './log.ts';
 import type { Arrival, Ripple, Stump, Wave } from './pond.ts';
 import type { Thing } from './thing.ts';
 
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 
 export const MODES = ['stand', 'walk', 'run', 'swim', 'air', 'flail', 'flop', 'ride', 'hold', 'rear', 'slap', 'sit', 'chew', 'carry', 'shove', 'wave', 'shake', 'dizzy'] as const;
 export type Mode = (typeof MODES)[number];
@@ -24,7 +24,7 @@ export interface Band { n: number; logs: RimLog[]; at: number }
 export interface TownThing { id: string; spot: string; thing: Thing; by: string; mark: number; at: number; from?: string; rings: { by: string; mark: number; maker?: string }[]; state: 'shown' | 'waiting'; maker?: string }
 export interface Wish { id: string; spot: string | null; text: string; by: string; at: number; state: 'waiting' | 'building' | 'built' | 'not-this-time'; note?: string }
 /** What an agent suggests to its own person. Nothing exists until they say yes. */
-export interface Offer { id: string; what: 'log' | 'thing' | 'hat' | 'isle'; slot?: number; spot?: string; log?: LogShape; thing?: Thing; isle?: Partial<Isle>; why: string }
+export interface Offer { id: string; what: 'log' | 'thing' | 'hat' | 'isle'; slot?: number; spot?: string; log?: LogShape; thing?: Thing; isle?: Partial<Isle>; island?: string; why: string }
 /** What happened to things you made, since you were last here. Only ever true events. */
 export interface News { kind: 'answered' | 'raised' | 'changed' | 'hung' | 'thrown' | 'built' | 'visited'; at: number; text: string; go?: [number, number, number] }
 
@@ -48,14 +48,15 @@ export type ToRoom =
   | { t: 'agent-tell'; text: string; pointing: string | null }
   | { t: 'agent-allow'; meet: boolean }
   | { t: 'offer-answer'; id: string; yes: boolean }
-  | { t: 'isle-save'; isle: Isle }
+  | { t: 'isle-save'; isle: Isle; id?: string; base?: number }
+  | { t: 'isle-act'; action: 'new' | 'copy' | 'rename' | 'delete' | 'restore' | 'door'; id?: string; isle?: Isle; name?: string; door?: Isle['door'] }
   /** Gone to an island, or back in town. Friends in the same room are sent the island itself, so they can follow. */
   | { t: 'place'; where: string | null; isle?: Isle }
-  | { t: 'isle-link'; repo: string }
+  | { t: 'isle-link'; repo: string; id?: string }
   | { t: 'ping'; at: number };
 
 export type ToYou =
-  | { t: 'welcome'; you: Person; key: string; room: string; friends: boolean; zero: number; now: number; people: Person[]; rim: RimLog[]; bands: Band[]; things: TownThing[]; hat: TownThing | null; waves: Wave[]; wishes: Wish[]; isles: IsleCard[]; isle: Isle | null; news: News[]; logs: number }
+  | { t: 'welcome'; you: Person; key: string; room: string; friends: boolean; zero: number; now: number; people: Person[]; rim: RimLog[]; bands: Band[]; things: TownThing[]; hat: TownThing | null; waves: Wave[]; wishes: Wish[]; isles: IsleCard[]; isle: Isle | null; own: OwnIsle[]; removed: RemovedIsle | null; news: News[]; logs: number }
   | { t: 'join'; person: Person }
   | { t: 'leave'; id: string }
   | { t: 'moves'; m: [id: string, x: number, y: number, z: number, yaw: number, mode: number, vy: number][] }
@@ -77,10 +78,14 @@ export type ToYou =
   | { t: 'agent-said'; text: string }
   | { t: 'offer'; offer: Offer }
   | { t: 'wish'; wish: Wish }
-  | { t: 'isles'; isles: IsleCard[] }
+  | { t: 'isles'; isles: IsleCard[]; own: OwnIsle[]; removed: RemovedIsle | null }
+  | { t: 'isle-home'; why: string }
   | { t: 'news'; news: News[] }
   | { t: 'pong'; at: number; now: number };
 
 /** One light on the lake. */
 export interface IsleCard { id: string; name: string; by: string; hue: number; seed: number; what: string; repo?: string; door: 'link' | 'open'; maker?: string }
 export type { Placed };
+
+export interface OwnIsle { id: string; isle: Isle; at: number; repo?: string }
+export interface RemovedIsle extends OwnIsle { deleted: number }

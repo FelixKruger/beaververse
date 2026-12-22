@@ -178,6 +178,9 @@ test('things, hats and islands: reasons for the agent, choice for the person', a
   await agent.ask('POST', '/a/offer', { what: 'thing', spot: 'meadow', thing: stool('A bell'), why: 'You can hear it from far away.' });
   const thing = (await ana.hear('offer')).offer;
   ana.say({ t: 'offer-answer', id: thing.id, yes: false });
+  ana.say({ t: 'isle-save', isle: plainIsle(1) });
+  const island = await ana.hear('kept');
+  ana.say({ t: 'place', where: island.id });
   await agent.ask('POST', '/a/offer', { what: 'isle', isle: { falls: { what: 'rain', way: 'up' }, nonsense: 1 }, why: 'Rain the wrong way.' });
   const isle = (await ana.hear('offer')).offer;
   assert.deepEqual([isle.isle!.falls, Object.keys(isle.isle!)], [{ ...plainIsle(1).falls, what: 'rain', way: 'up' }, ['falls']]);

@@ -41,7 +41,7 @@ let ui: Ui;
 const plain: PanelData = {
   agent: { state: 'none', meet: false, friends: false }, beads: [], settings: { sound: true, quietPond: false, steady: false, tapToHold: false, quality: 'high', bigText: false },
   me: { name: 'Soggy Kettle', coat: { fur: 0, scarf: '#3c4a86', hat: null }, keyLink: 'https://example.test/#key=not-a-real-key', friendLink: 'https://example.test/?room=moss-kettle', friends: false },
-  isle: { exists: false, name: '', door: 'me', repo: null, json: null }, isles: [], news: [], wishes: [], phrases: PHRASES, company: 'Just you right now',
+  isle: { islands: [], removed: null, selected: null, here: null, fresh: false, exists: false, name: '', door: 'me', repo: null, json: null }, isles: [], news: [], wishes: [], phrases: PHRASES, company: 'Just you right now',
 };
 const full: PanelData = {
   ...plain,
@@ -51,7 +51,7 @@ const full: PanelData = {
     { id: 'high', label: 'Heights', why: 'You climbed the dam twice and jumped both times.', strength: 0.6 },
     { id: 'frog', label: 'Frogs', why: 'You typed frog. Once, but with feeling.', strength: 0.2 },
   ],
-  me: { ...plain.me, friends: true }, isle: { exists: true, name: 'Upside-down rain', door: 'link', repo: null, json: '{}' },
+  me: { ...plain.me, friends: true }, isle: { islands: [], removed: null, selected: null, here: null, fresh: false, exists: true, name: 'Upside-down rain', door: 'link', repo: null, json: '{}' },
   isles: [
     { id: 'a', name: 'Slow lanterns', by: 'p1', maker: 'Drowsy Heron', hue: 38, seed: 1, what: 'A crescent of willows with lanterns drifting sideways.', door: 'open' },
     { id: 'b', name: 'The quiet spire', by: 'p2', maker: 'Mossy Trout', hue: 200, seed: 2, what: 'One tall hill, pines, very little gravity.', repo: 'mossy-trout/spire', door: 'open' },

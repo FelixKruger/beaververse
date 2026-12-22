@@ -237,7 +237,25 @@ test('an open island can be fetched, a closed one cannot', async () => {
   a.say({ t: 'isle-save', isle });
   const [card] = (await a.hear('isles')).isles, got = await raw(url, `/world/isles/${card!.id}.json`);
   assert.equal((JSON.parse(got.body.toString()) as { name: string }).name, 'Tidepool');
+  a.say({ t: 'place', where: card!.id });
   a.say({ t: 'isle-save', isle: { ...isle, door: 'me' } });
   await a.hear('kept'); await a.hear('kept');
   assert.equal((await raw(url, `/world/isles/${card!.id}.json`)).status, 404);
+});
+
+
+test('a database with the previous version snapshot and island fact opens with the same island, id and door', () => {
+  const file = join(folder(), 'town.db'), store = sqliteStore(file), ledger = ledgerOf(store);
+  const isle = JSON.parse(readFileSync(new URL('./fixtures/old-browser-save.json', import.meta.url), 'utf8')).isle;
+  ledger.record({ k: 'isle', at: 1000, by: 'bprevious', id: 'iprevious', isle });
+  // The old World had no removed field and kept one island under its owner's id.
+  const old = JSON.parse(JSON.stringify(ledger.world)); delete old.removed;
+  store.snapshot(old); store.close();
+  const reopened = sqliteStore(file);
+  try {
+    const world = ledgerOf(reopened).world;
+    assert.equal(world.isles.bprevious!.id, 'iprevious');
+    assert.deepEqual(world.isles.bprevious!.isle, isle);
+    assert.deepEqual(world.removed, {});
+  } finally { reopened.close(); }
 });

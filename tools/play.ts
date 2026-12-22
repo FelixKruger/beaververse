@@ -94,6 +94,32 @@ try {
     console.log('b is on', await run(b, 'beaver.sailing.title'), 'and sees', await run(b, '[...beaver.others.all.values()].filter(o=>o.beaver.group.visible).length'), 'beaver'); await snap(b, 'b-followed');
     await run(a, 'beaver.sailing.home()'); await wait(3200); console.log('home together', await run(a, 'beaver.phase'), await run(b, 'beaver.phase'));
   }
+  if (scene === 'worlds') {
+    await quiet(a);
+    await run(a, 'beaver.sailing.ask("start", "a pond, a chair, nothing else")');
+    await a.waitForFunction('beaver.save.islands.length===1 && beaver.phase==="isle"'); await wait(2200);
+    const first = await run<string>(a, 'beaver.save.islands[0].id');
+    await run(a, 'beaver.sailing.ask("start")'); await wait(400); await snap(a, 'new-from-island');
+    await a.getByText('Willow bay', { exact: true }).click();
+    await a.waitForFunction('beaver.save.islands.length===2'); await wait(2400);
+    const second = await run<string>(a, 'beaver.sailing.where');
+    if (first === second) throw new Error('New replaced the first island');
+    await run(a, 'beaver.sailing.ask("list")'); await wait(400); await snap(a, 'two-islands');
+    await run(a, `beaver.sailing.sail("${first}")`); await wait(2000);
+    await run(a, `beaver.sailing.ask("select", "${first}");beaver.open("isle")`); await wait(400);
+    await a.getByLabel('Its name', { exact: true }).fill('Quiet Harbour');
+    await a.getByText('Rename it', { exact: true }).click();
+    await a.waitForFunction('beaver.save.islands.some(i=>i.isle.name==="Quiet Harbour")'); await wait(400); await snap(a, 'renamed-tools');
+    await a.getByText('Delete this island', { exact: true }).click(); await wait(400); await snap(a, 'delete-question');
+    await a.getByText('Delete it', { exact: true }).click();
+    await a.waitForFunction('beaver.phase==="town" && beaver.save.islands.length===1'); await wait(1000); await snap(a, 'removed-home');
+    await a.reload(); await built(a); await quiet(a); await run(a, 'beaver.sailing.ask("list")'); await wait(500); await snap(a, 'restore-after-reload');
+    await a.getByText('Bring it back', { exact: true }).click();
+    await a.waitForFunction('beaver.save.islands.length===2 && beaver.save.removed===null');
+    await a.reload(); await built(a); await quiet(a); await run(a, 'beaver.sailing.ask("list")'); await wait(600); await snap(a, 'restored-after-reload');
+    const kept = await run<boolean>(a, `beaver.save.islands.some(i=>i.id==="${first}"&&i.isle.name==="Quiet Harbour")&&beaver.save.islands.some(i=>i.id==="${second}")`);
+    if (!kept) throw new Error('Islands changed across reload');
+  }
   if (scene === 'isle') {
     await quiet(a);
     await run(a, 'beaver.sailing.dream("an island where rain falls upwards and you sail between the trees")');

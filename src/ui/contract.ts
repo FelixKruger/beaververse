@@ -21,7 +21,8 @@ export interface Compose {
 export interface AgentCard { state: 'none' | 'invited' | 'knocking' | 'here' | 'quiet'; name?: string; code?: string; invitation?: string; match?: string; left?: number; hue?: number; meet: boolean; friends: boolean }
 export interface Bead { id: string; label: string; why: string; strength: number }
 export interface Settings { sound: boolean; quietPond: boolean; steady: boolean; tapToHold: boolean; quality: 'low' | 'mid' | 'high'; bigText: boolean }
-export interface MyIsle { exists: boolean; name: string; door: 'me' | 'link' | 'open'; repo: string | null; json: string | null }
+export type IsleAction = 'start' | 'select' | 'list' | 'change' | 'rename' | 'copy' | 'delete' | 'restore' | 'go' | 'door-me' | 'door-link' | 'door-open' | 'save-file' | 'open-file' | 'link' | 'leave';
+export interface MyIsle { islands: (import('../../shared/protocol.ts').OwnIsle & { pending?: boolean })[]; removed: import('../../shared/protocol.ts').RemovedIsle | null; selected: string | null; here: string | null; fresh: boolean; exists: boolean; name: string; door: 'me' | 'link' | 'open'; repo: string | null; json: string | null }
 
 export type PanelKind = 'menu' | 'agent' | 'isle' | 'lake' | 'beads' | 'me' | 'settings' | 'news' | 'say' | 'about' | 'wishes';
 export interface PanelData {
@@ -54,7 +55,7 @@ export interface UiEvents {
   setting<K extends keyof Settings>(key: K, value: Settings[K]): void;
   dress(coat: Coat, name: string | null): void;
   agent(what: 'invite' | 'mine' | 'not-mine' | 'talk' | 'home' | 'meet-on' | 'meet-off' | 'paste', text?: string): void;
-  isle(what: 'start' | 'go' | 'door-me' | 'door-link' | 'door-open' | 'save-file' | 'open-file' | 'link' | 'leave', text?: string): void;
+  isle(what: IsleAction, text?: string): void;
   sail(isle: string): void;
   bead(id: string, what: 'not-me' | 'forget-all' | 'stop' | 'start'): void;
   copied(what: 'friend' | 'key' | 'invitation' | 'gap'): void;

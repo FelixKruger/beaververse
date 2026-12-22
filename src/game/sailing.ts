@@ -6,10 +6,13 @@ import type { Place } from './making.ts';
 import { lines } from './lines.ts';
 import type { Ground } from '../play/me.ts';
 import { Walk } from '../engine/walk.ts';
-import type { MyIsle } from '../ui/contract.ts';
+import type { IsleAction, MyIsle } from '../ui/contract.ts';
 import { buildIsle } from '../isle/build.ts';
 import { fetchIsle, isleFile } from '../isle/github.ts';
 import { dream, ISLE_STARTERS } from '../../shared/isle-words.ts';
+import { newId } from '../../shared/room.ts';
+import { ISLE } from '../ui/words.ts';
+import type { OwnIsle, RemovedIsle } from '../../shared/protocol.ts';
 import { plainIsle, readIsle, WAYS } from '../../shared/isle.ts';
 import type { Isle } from '../../shared/isle.ts';
 import type { Offer } from '../../shared/protocol.ts';
@@ -42,27 +45,86 @@ export class Sailing implements Ground {
   get gravity(): number { return this.view?.gravity ?? 1; }
 
   // ---- the panel ------------------------------------------------------------------------------------------------
-  card(): MyIsle { const i = this.game.save.isle; return { exists: !!i, name: i?.name ?? '', door: i?.door ?? 'me', repo: this.repo, json: i ? isleFile(i) : null }; }
-
-  ask(what: 'start' | 'go' | 'door-me' | 'door-link' | 'door-open' | 'save-file' | 'open-file' | 'link' | 'leave', text?: string): void {
-    const { game } = this, mine = game.save.isle;
-    if (what === 'start') { if (text) this.dream(text); else { game.open(null); game.ui.compose({ kind: 'isle', title: lines.isle.start, ghosts: ISLE_STARTERS.map((s) => (typeof s === 'string' ? s : (s as { words: string }).words)), more: (t) => game.finish('isle', t) }); game.making.active = true; } }
-    if (what === 'go' && mine) void this.go(mine, true, mine.name);
+  private selected: string | null = null;
+  private fresh = false;
+  private creating = false;
+  private get chosen(): OwnIsle | undefined { return this.game.save.islands.find((i) => i.id === this.selected); }
+  card(): MyIsle { const i = this.chosen; return { islands: this.game.save.islands.map((i) => ({ ...i, pending: this.game.save.pendingIslands.some((q) => q.id === i.id) })), removed: this.game.save.removed, selected: i?.id ?? null, here: this.where, fresh: this.fresh, exists: !!i, name: i?.isle.name ?? '', door: i?.isle.door ?? 'me', repo: i?.repo ?? null, json: i ? isleFile(i.isle) : null }; }
+  sync(own: OwnIsle[], removed: RemovedIsle | null, reconnect = false): void {
+    const { game } = this;
+    const local = game.save.islands;
+    game.save.pendingIslands = game.save.pendingIslands.filter((i) => !own.some((q) => JSON.stringify(q.isle) === JSON.stringify(i.isle)));
+    game.save.islands = own.map((i) => game.save.pendingIslands.find((q) => q.id === i.id) ?? i);
+    for (const i of game.save.pendingIslands) if (!game.save.islands.some((q) => q.id === i.id)) game.save.islands.push(i);
+    game.save.removed = removed;
+    if (reconnect) for (const i of local) {
+      const same = own.find((q) => q.id === i.id);
+      if ((!same && i.id !== removed?.id) || (same && JSON.stringify(same.isle) !== JSON.stringify(i.isle))) {
+        if (!own.some((q) => JSON.stringify(q.isle) === JSON.stringify(i.isle))) {
+          if (!same && /^i[a-z0-9]{10}$/.test(i.id)) game.link.send({ t: 'isle-act', action: 'new', id: i.id, isle: i.isle });
+          else {
+            game.save.pendingIslands = game.save.pendingIslands.filter((q) => q.id !== i.id);
+            game.save.islands = [...game.save.islands.filter((q) => q.id !== i.id), ...(same ? [same] : [])];
+            if (!this.add(i.isle)) game.save.pendingIslands.push(i);
+          }
+        }
+      }
+    }
+    const current = this.mine ? game.save.islands.find((i) => i.id === this.where) : undefined;
+    if (current) { this.title = current.isle.name; if (JSON.stringify(current.isle) !== JSON.stringify(this.isle)) { this.isle = current.isle; this.view?.patch(current.isle); } }
+    game.save.isle = this.chosen?.isle ?? own[0]?.isle ?? null;
+    game.keep(); game.refresh();
+  }
+  ask(what: IsleAction, text?: string): void {
+    const { game } = this, mine = this.chosen;
+    if (what === 'list' || what === 'select' || what === 'start') game.ui.line('');
+    if (what === 'list') { this.selected = null; this.fresh = false; game.open('isle'); }
+    if (what === 'select') { this.selected = text ?? null; this.fresh = false; game.refresh(); }
+    if (what === 'start') {
+      this.creating = true;
+      if (text) this.dream(text); else { this.fresh = true; this.selected = null; game.open('isle'); game.refresh(); }
+    }
+    if (what === 'change' && mine) { if (this.where !== mine.id) { game.ui.line(ISLE.changeHere, 7); return; } this.creating = false; game.open(null); game.making.active = true; game.ui.compose({ kind: 'isle', title: lines.isle.change, ghosts: ISLE.ghosts, more: (t) => game.finish('isle', t) }); }
+    if (what === 'go') { const i = mine ?? game.save.islands[0]; if (i) void this.sail(i.id); }
     if (what === 'leave') void this.home();
-    if (mine && what.startsWith('door-')) { mine.door = what.slice(5) as Isle['door']; this.keepMine(mine); }
-    if (what === 'save-file' && mine) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([isleFile(mine)], { type: 'application/json' })); a.download = 'beaververse.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
-    if (what === 'open-file' && text) { let raw: unknown = null; try { raw = JSON.parse(text); } catch { /* said below */ } const isle = readIsle(raw); if (isle) { this.keepMine(isle); void this.go(isle, true, isle.name); } else game.ui.line(lines.isle.lost, 7); }
+    if (mine && what.startsWith('door-')) game.link.send({ t: 'isle-act', action: 'door', id: mine.id, door: what.slice(5) as Isle['door'] });
+    if (mine && (what === 'rename' || what === 'copy')) game.link.send({ t: 'isle-act', action: what, id: mine.id, ...(text ? { name: text } : {}) });
+    if (what === 'delete' && mine) void this.remove(mine.id);
+    if (what === 'restore' && game.save.removed) game.link.send({ t: 'isle-act', action: 'restore', id: game.save.removed.id });
+    if (what === 'save-file' && mine) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([isleFile(mine.isle)], { type: 'application/json' })); a.download = 'beaververse.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+    if (what === 'open-file' && text) { let raw: unknown = null; try { raw = JSON.parse(text); } catch { /* said below */ } const isle = readIsle(raw); if (isle) this.add(isle); else game.ui.line(lines.isle.lost, 7); }
     if (what === 'link' && text) void this.link(text);
+  }
+  private async remove(id: string): Promise<void> {
+    if (this.where === id) await this.home();
+    this.game.link.send({ t: 'isle-act', action: 'delete', id });
+  }
+  private add(isle: Isle): string | null {
+    if (this.game.save.islands.length >= 8) { this.game.ui.line(ISLE.limit, 8); return null; }
+    const id = newId('i'); this.selected = id; this.fresh = false;
+    this.game.save.pendingIslands.push({ id, isle, at: 0 });
+    this.game.save.islands.push({ id, isle, at: 0 }); this.game.save.isle = isle; this.game.keep();
+    this.game.link.send({ t: 'isle-act', action: 'new', id, isle });
+    return id;
   }
   private async link(repo: string): Promise<void> {
     const r = await fetchIsle(repo);
     if (!r.ok) { this.game.ui.line(r.why, 9); return; }
     this.repo = r.from;
-    this.game.link.send({ t: 'isle-link', repo: r.from });
+    this.game.link.send({ t: 'isle-link', repo: r.from, ...(this.selected ? { id: this.selected } : {}) });
     this.game.ui.line(`${r.isle.name}.`, 5);
     this.game.refresh();
   }
-  private keepMine(isle: Isle): void { this.game.save.isle = isle; this.game.keep(); this.game.link.send({ t: 'isle-save', isle }); if (this.mine && this.where) this.game.link.send({ t: 'place', where: this.where, isle }); this.game.refresh(); }
+  private keepMine(isle: Isle, id = this.where): void {
+    const old = this.game.save.islands.find((i) => i.id === id);
+    if (!old) return;
+    this.game.save.pendingIslands = [...this.game.save.pendingIslands.filter((i) => i.id !== old.id), { ...old, isle }];
+    this.game.save.islands = this.game.save.islands.map((i) => i.id === old.id ? { ...i, isle } : i);
+    this.game.save.isle = isle; this.game.keep();
+    this.game.link.send({ t: 'isle-save', id: old.id, base: old.at, isle });
+    if (this.mine && this.where === id) this.game.link.send({ t: 'place', where: id, isle });
+    this.game.refresh();
+  }
   /** A friend sailed somewhere and you are holding their paw, or they changed the island you are both on. */
   follow(where: string | null, isle?: Isle): void {
     if (where === null) { void this.home(); return; }
@@ -72,18 +134,23 @@ export class Sailing implements Ground {
 
   /** Words become a place, or change the one you are standing in. */
   dream(text: string): void {
-    const { game } = this, from = this.mine && this.isle ? this.isle : undefined, d = dream(text, Math.floor(Math.random() * 1e9), from);
+    const { game } = this, from = !this.creating && this.mine && this.isle ? this.isle : undefined, d = dream(text, Math.floor(Math.random() * 1e9), from);
     game.ui.compose(null); game.making.active = false;
     if (!d.got.length) { game.ui.line(lines.isle.lost, 7); return; }
     const isle: Isle = from ? d.isle : { ...d.isle, things: [...d.isle.things], door: 'me' };
-    this.keepMine(isle);
+    const id = from ? this.where : this.add(isle);
+    this.creating = false;
+    if (!id) return;
+    if (from) this.keepMine(isle);
     game.taste.saw('compose', 2);
-    if (from && this.view) { this.isle = isle; this.view.patch(isle); game.ui.line(d.surprise, 8); game.ears.chord(0.4); } else void this.go(isle, true, isle.name, d.surprise);
+    if (from && this.view) { this.isle = isle; this.view.patch(isle); game.ui.line(d.surprise, 8); game.ears.chord(0.4); } else void this.go(isle, true, isle.name, d.surprise, id);
   }
 
   async sail(where: string): Promise<void> {
+    const own = this.game.save.islands.find((i) => i.id === where);
+    if (own) { this.selected = own.id; const found = own.repo ? await fetchIsle(own.repo) : null; const isle = found?.ok ? found.isle : own.isle; await this.go(isle, true, isle.name, '', own.id); return; }
     const known = this.game.islesOut.find((c) => c.id === where), repo = known?.repo ?? (where.includes('/') ? where.replace(/^gh:/, '') : null);
-    if (repo) { const r = await fetchIsle(repo); if (r.ok) await this.go(r.isle, false, r.isle.name, '', `gh:${r.from}`); else this.game.ui.line(r.why, 9); return; }
+    if (repo) { const r = await fetchIsle(repo); if (r.ok) await this.go(r.isle, false, r.isle.name, '', known?.id ?? `gh:${r.from}`); else this.game.ui.line(r.why, 9); return; }
     try { const r = await fetch(`world/isles/${encodeURIComponent(where)}.json`), isle = r.ok ? readIsle(await r.json()) : null; if (isle) { await this.go(isle, false, isle.name, '', where); return; } } catch { /* said below */ }
     this.game.ui.line(lines.isle.lost, 6);
   }
@@ -151,7 +218,7 @@ export class Sailing implements Ground {
     this.isle = next; this.keepMine(next); this.view?.patch(next);
     this.game.ui.line(lines.thing.kept, 5);
   }
-  offered(o: Offer): void { if (o.isle && this.mine && this.isle) { const next = readIsle({ ...this.isle, ...o.isle, v: 1 }); if (next) { this.isle = next; this.view?.patch(next); this.keepMine(next); this.game.lightTalk(o.why); } this.game.answerOffer(true); } }
+  offered(o: Offer): void { if (o.isle && this.mine && this.isle && (!o.island || o.island === this.where)) { const next = readIsle({ ...this.isle, ...o.isle, v: 1 }); if (next) { this.isle = next; this.view?.patch(next); this.keepMine(next); this.game.lightTalk(o.why); } this.game.answerOffer(true); } }
 
   /** Slaps and splashes are heard here too. */
   hear(on: 'slap' | 'touch', at: Vector3): void { this.view?.hear(on, [at.x, at.y, at.z]); }
@@ -163,7 +230,7 @@ export class Sailing implements Ground {
     const boat = new Vector3();
     view.boat.getWorldPosition(boat);
     for (const o of game.others.all.values()) if ((o.person.place ?? null) === this.where) out.push(game.personInterest(o));
-    out.push({ id: 'boat', kind: 'boat', at: boat, r: 3.4, text: lines.isle.boat, choices: [{ id: 'home', label: lines.isle.home }], pick: () => void this.home() });
+    out.push({ id: 'boat', kind: 'boat', at: boat, r: 3.4, text: lines.isle.boat, choices: [{ id: 'home', label: lines.isle.home }, { id: 'new', label: ISLE.new }, { id: 'list', label: ISLE.all }], pick: (c) => c === 'new' ? this.ask('start') : c === 'list' ? this.ask('list') : void this.home() });
     if (!this.mine) return out;
     const me = game.me.at, ahead = new Vector3(me.x + Math.sin(game.me.yaw) * 2.6, 0, me.z + Math.cos(game.me.yaw) * 2.6);
     ahead.y = view.floor(ahead.x, ahead.z);
@@ -175,7 +242,7 @@ export class Sailing implements Ground {
       pick: (c) => {
         const place: Place = { at: ahead, yaw: game.me.yaw + Math.PI, size: 2, spot: null, asks: 'whatever you like' };
         if (c === 'put') { const p = this.packed.shift(); if (p) this.keepThing(p, place); else game.making.beginAt(place); }
-        if (c === 'change') { game.making.active = true; game.ui.compose({ kind: 'isle', title: lines.isle.change, ghosts: ['keep that tree, change everything else', 'more wind', 'make it night, but kinder', 'let the rain fall up'], more: (t) => game.finish('isle', t) }); }
+        if (c === 'change') { this.creating = false; game.making.active = true; game.ui.compose({ kind: 'isle', title: lines.isle.change, ghosts: ['keep that tree, change everything else', 'more wind', 'make it night, but kinder', 'let the rain fall up'], more: (t) => game.finish('isle', t) }); }
         if (c === 'weather') { const next: Isle = { ...isle, falls: { ...isle.falls, way: WAYS[(WAYS.indexOf(isle.falls.way) + 1) % WAYS.length]! } }; this.isle = next; this.keepMine(next); view.patch(next); game.ears.chord(0.3); }
       },
     });

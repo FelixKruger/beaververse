@@ -21,6 +21,7 @@ import { LEANINGS, Taste } from '../play/taste.ts';
 import { Link } from '../net/link.ts';
 import { createUi } from '../ui/ui.ts';
 import type { AgentCard, ComposeKind, PanelData, PanelKind, Prompt, Tag, Ui } from '../ui/contract.ts';
+import { ISLE } from '../ui/words.ts';
 import { lines as words } from './lines.ts';
 import { Cues } from './cues.ts';
 import { nearest } from './interest.ts';
@@ -149,7 +150,7 @@ export class Game {
       submit: (kind, text) => this.submit(kind, text),
       composeChoice: (kind, choice) => this.making.choose(kind, choice),
       composeClose: () => this.making.close(),
-      open: (panel) => this.open(panel), close: () => this.open(null),
+      open: (panel) => panel === 'isle' ? this.sailing.ask('list') : this.open(panel), close: () => this.open(null),
       phrase: (n) => { this.link.send({ t: 'phrase', n }); this.say(PHRASES[n] ?? ''); this.open(null); },
       setting: (key, value) => { this.save.settings = { ...this.save.settings, [key]: value }; this.applySettings(); if (key === 'quality') { const u = new URL(location.href); u.searchParams.set('q', String(value)); location.href = u.href; } this.refresh(); },
       dress: (coat, name) => { this.save.coat = coat; if (name) this.save.name = name; this.beaver.dress({ fur: coat.fur, scarf: coat.scarf }); this.link.send({ t: 'coat', coat, name }); this.keep(); this.refresh(); },
@@ -365,7 +366,7 @@ export class Game {
         this.others.clear();
         for (const p of m.people) if (p.id !== this.myId) this.others.join(p);
         this.making.setHat(m.hat);
-        if (m.isle) this.save.isle ??= m.isle;
+        this.sailing.sync(m.own, m.removed, true);
         if (this.town.built) this.settleIn();
         for (const w of m.waves) if (this.town.built) this.playWave(w);
         this.refresh();
@@ -430,7 +431,8 @@ export class Game {
       case 'agent-said': this.lightTalk(m.text); this.ears.companion(this.p3(this.light.group.position), 'chirp'); break;
       case 'offer': this.offered(m.offer); break;
       case 'wish': this.wishes = [...this.wishes.filter((w) => w.id !== m.wish.id), m.wish]; this.town.village.wishTags(this.wishes.length); this.refresh(); break;
-      case 'isles': this.isles = [...TOWN_ISLES, ...m.isles]; if (this.town.built) this.town.far.set(this.isles); this.refresh(); break;
+      case 'isle-home': void this.sailing.home().then(() => this.ui.line(m.why, 8)); break;
+      case 'isles': this.sailing.sync(m.own, m.removed); this.isles = [...TOWN_ISLES, ...m.isles]; if (this.town.built) this.town.far.set(this.isles); this.refresh(); break;
       case 'news': this.news = m.news; this.refresh(); break;
     }
   }
@@ -526,7 +528,7 @@ export class Game {
     const nook = damPoint(PLACES.nook.angle, 39.4, PLACES.nook.y);
     add({ id: 'nook', kind: 'nook', at: V(nook), r: 1.8, text: words.nook.text, choices: [{ id: 'sit', label: words.sit }], pick: () => this.sit() });
     const dock = dockPoint();
-    add({ id: 'dock', kind: 'dock', at: V(dock), r: 3, text: words.dock.text, choices: [{ id: 'mine', label: this.save.isle ? words.dock.mine : words.dock.start }, { id: 'lake', label: words.dock.look }], pick: (c) => (c === 'mine' ? this.sailing.ask(this.save.isle ? 'go' : 'start') : this.open('lake')) });
+    add({ id: 'dock', kind: 'dock', at: V(dock), r: 3, text: words.dock.text, choices: [{ id: 'mine', label: this.save.islands.length > 1 ? ISLE.all : this.save.isle ? words.dock.mine : words.dock.start }, { id: 'new', label: ISLE.new }, { id: 'lake', label: words.dock.look }], pick: (c) => (c === 'new' ? this.sailing.ask('start') : c === 'mine' ? this.sailing.ask(this.save.islands.length > 1 ? 'list' : this.save.islands.length ? 'go' : 'start') : this.open('lake')) });
     add({ id: 'gate', kind: 'gate', at: new Vector3(GATE.x, DAM.crest, GATE.z - 1.6), r: 2.4, text: words.gate.text, choices: [{ id: 'ride', label: words.gate.ride }], pick: () => this.rideAgain() });
     if (this.plonk.state === 'home') add({ id: 'plonk', kind: 'plonk', at: this.plonk.at.clone(), r: 3.1, weight: -0.1, text: words.plonk.text(this.making.hatName), small: this.making.hatTag, choices: [{ id: 'hat', label: words.plonk.make }, { id: 'no', label: words.plonk.leave, quiet: true }], pick: (c) => (c === 'hat' ? this.making.hat() : this.dismiss()) });
     for (const o of this.others.all.values()) if (!o.person.place) add(this.personInterest(o));

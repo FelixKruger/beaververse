@@ -55,7 +55,7 @@ export const FIELD = {
 export const PANEL: Record<PanelKind, string> = {
   menu: 'Pockets',
   agent: 'My light and AI agent',
-  isle: 'My island',
+  isle: 'My islands',
   lake: 'The lake',
   beads: 'My light’s guesses',
   me: 'My beaver',
@@ -129,6 +129,30 @@ export const time = {
 
 /* ---------- My island ---------- */
 export const ISLE = {
+  /* Your islands. Some people look for "my worlds", so the first line says both. */
+  worlds: 'Your own small worlds, out on the lake.',
+  new: 'Start a new island',
+  newMore: 'Your other islands stay as they are.',
+  all: 'All my islands',
+  waiting: 'Not kept by the town yet. It is safe in this browser.',
+  here: 'You are here',
+  tools: 'Open',
+  name: 'Its name',
+  rename: 'Rename it',
+  change: 'Change it with words',
+  changeHere: 'Sail there first. Then say what should change.',
+  copy: 'Make a copy',
+  remove: 'Delete this island',
+  /* Deleting. No jokes here. */
+  confirm: (name: string) => `Delete “${name}”?`,
+  confirmMore: 'It leaves the lake for everyone, and anyone on it sails home. You can bring it back for 30 days, or until you delete another one.',
+  confirmGo: 'Delete it',
+  cancel: 'Keep it',
+  gitUntouched: 'Only the link goes. The file in your GitHub repository is not touched.',
+  removed: (name: string) => `“${name}” is deleted.`,
+  restore: 'Bring it back',
+  limit: 'Eight islands is as many as the town can keep for you. Save one as a file, or delete one, to make room.',
+
   none: 'Keep a small world of your own out on the lake. Describe it in a sentence, and change it whenever you like.',
   field: 'What is your island like?',
   /** Grey words that rotate while the line is empty. */

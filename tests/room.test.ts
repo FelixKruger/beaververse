@@ -7,7 +7,7 @@ import { SPOTS } from '../shared/plan.ts';
 import { CROSS, POND, SLOTS, facing, msOf, stumpAt } from '../shared/pond.ts';
 import { MODES, PHRASES, PROTOCOL } from '../shared/protocol.ts';
 import type { ToYou } from '../shared/protocol.ts';
-import { KeyValueStore, MemoryStore, NIGHT, Room, ledgerOf, looksFine, newId, readTown, sha256, thingSize, tooBig, writeTown } from '../shared/room.ts';
+import { KeyValueStore, MemoryStore, NIGHT, Room, ledgerOf, looksFine, newId, ownIsles, readTown, sha256, thingSize, tooBig, writeTown } from '../shared/room.ts';
 import type { KeyValue, Store } from '../shared/room.ts';
 import type { Thing } from '../shared/thing.ts';
 import { friendlyName, hasBadWords, isFriendlyName, readName, withoutLinks } from '../shared/words.ts';
@@ -374,7 +374,10 @@ test('strangers have phrases; friends can type', () => {
 test('islands: your own comes back, open ones are lights on the lake, and quick saves are gathered up', () => {
   const t = new Town(), r = t.room(), w = t.come(r, 'a');
   t.come(r, 'b');
-  for (let i = 0; i < 12; i++) assert.equal(r.handle('a', { t: 'isle-save', isle: { ...plainIsle(3), name: `Isle ${i}`, door: 'open' } }), null);
+  for (let i = 0; i < 12; i++) {
+    assert.equal(r.handle('a', { t: 'isle-save', isle: { ...plainIsle(3), name: `Isle ${i}`, door: 'open' } }), null);
+    if (i === 0) r.handle('a', { t: 'place', where: t.last('a', 'isles').own[0]!.id });
+  }
   assert.equal(t.last('b', 'isles').isles[0]!.name, 'Isle 5');
   t.pass(100_000);
   const [card] = t.last('b', 'isles').isles;
@@ -498,4 +501,139 @@ test('ids are short, plain and never repeat', () => {
   const seen = new Set(Array.from({ length: 20_000 }, () => newId('t')));
   assert.equal(seen.size, 20_000);
   assert.match([...seen][0]!, /^t[a-z2-9]{10}$/);
+});
+
+
+test('several islands: new never touches old, rename, copy, delete, restore and eight-island limit', () => {
+  const t = new Town(), r = t.room('friends', true), a = t.come(r, 'a');
+  const own = () => ownIsles(ledgerOf(t.store).world, a.you.id);
+  const act = (action: string, more: object = {}) => { t.ms += 25000; return r.handle('a', { t: 'isle-act', action, ...more }); };
+  assert.equal(act('new', { isle: plainIsle(1) }), null);
+  const first = structuredClone(own()[0]!);
+  assert.equal(act('new', { isle: plainIsle(2) }), null);
+  assert.deepEqual(own()[0], first);
+  assert.equal(act('rename', { id: first.id, name: 'Quiet Harbour' }), null);
+  assert.equal(own()[0]!.isle.name, 'Quiet Harbour');
+  assert.notEqual(act('rename', { id: first.id, name: 'x'.repeat(41) }), null);
+  assert.equal(act('copy', { id: first.id }), null);
+  assert.equal(own().length, 3);
+  assert.notEqual(own()[2]!.id, first.id);
+  assert.deepEqual(own()[2]!.isle, own()[0]!.isle);
+  assert.equal(r.handle('a', { t: 'place', where: first.id, isle: own()[0]!.isle }), null);
+  assert.equal(act('delete', { id: first.id }), null);
+  assert.equal(r.person(a.you.id)!.me.place, null);
+  assert.equal(own().length, 2);
+  assert.equal(t.last('a', 'isles').removed!.id, first.id);
+  assert.equal(act('restore', { id: first.id }), null);
+  assert.equal(own().find((i) => i.id === first.id)!.isle.name, 'Quiet Harbour');
+  while (own().length < 8) assert.equal(act('new', { isle: plainIsle(own().length + 1) }), null);
+  assert.match(act('new', { isle: plainIsle(99) })!, /eight islands/);
+  assert.match(act('copy', { id: first.id })!, /eight islands/);
+  assert.equal(own().length, 8);
+});
+
+test('only the owner can save, rename, copy, delete, restore or link an island', () => {
+  const t = new Town(), r = t.room(), a = t.come(r, 'a'); t.come(r, 'b');
+  r.handle('a', { t: 'isle-act', action: 'new', isle: plainIsle(1) });
+  const i = ownIsles(ledgerOf(t.store).world, a.you.id)[0]!;
+  for (const action of ['rename', 'copy', 'delete', 'restore', 'door']) {
+    assert.notEqual(r.handle('b', { t: 'isle-act', action, id: i.id, name: 'Stolen', door: 'open' }), null);
+  }
+  assert.notEqual(r.handle('b', { t: 'isle-save', id: i.id, isle: plainIsle(2) }), null);
+  assert.notEqual(r.handle('b', { t: 'isle-link', id: i.id, repo: 'someone/else' }), null);
+  assert.notEqual(r.handle('b', { t: 'isle-act', action: 'new', id: i.id, isle: plainIsle(2) }), null);
+  assert.equal(ownIsles(ledgerOf(t.store).world, a.you.id)[0]!.isle.seed, 1);
+});
+
+test('friends on a deleted island go home; latest deletion survives reload and expires after thirty days', () => {
+  const t = new Town(), r = t.room('friends', true), a = t.come(r, 'a'); t.come(r, 'b');
+  r.handle('a', { t: 'isle-act', action: 'new', isle: { ...plainIsle(1), door: 'link' } });
+  const id = ownIsles(ledgerOf(t.store).world, a.you.id)[0]!.id;
+  for (const c of ['a', 'b']) r.handle(c, { t: 'place', where: id, isle: plainIsle(1) });
+  r.handle('a', { t: 'isle-act', action: 'delete', id });
+  for (const c of ['a', 'b']) assert.match(t.last(c, 'isle-home').why, /owner removed/);
+  assert.equal(ledgerOf(t.store).isle(id), null);
+  assert.notEqual(r.handle('b', { t: 'place', where: id }), null);
+  r.leave('a');
+  assert.equal(t.come(r, 'c', { key: a.key }).removed!.id, id);
+  t.ms += 30 * 86400000;
+  assert.notEqual(r.handle('c', { t: 'isle-act', action: 'restore', id }), null);
+});
+
+test('stale tabs and offline edits keep both versions instead of overwriting another island', () => {
+  const t = new Town(), r = t.room(), a = t.come(r, 'a');
+  r.handle('a', { t: 'isle-act', action: 'new', isle: plainIsle(1) });
+  const first = ownIsles(ledgerOf(t.store).world, a.you.id)[0]!;
+  t.ms += 100;
+  r.handle('a', { t: 'isle-act', action: 'rename', id: first.id, name: 'From the other tab' });
+  // This window has been away since before the rename, so what it holds is an older island with a newer change on it.
+  t.come(r, 'late', { key: a.key });
+  r.handle('late', { t: 'place', where: first.id });
+  assert.equal(r.handle('late', { t: 'isle-save', id: first.id, base: first.at, isle: { ...first.isle, seed: 99 } }), null);
+  const islands = ownIsles(ledgerOf(t.store).world, a.you.id);
+  assert.equal(islands.length, 2);
+  assert.equal(islands[0]!.isle.name, 'From the other tab');
+  assert.equal(islands[1]!.isle.seed, 99);
+  t.come(r, 'tab', { key: a.key });
+  assert.equal(t.last('tab', 'welcome').own.length, 2);
+  assert.notEqual(r.handle('tab', { t: 'isle-save', id: first.id, isle: plainIsle(88) }), null);
+});
+
+test('quick changes from one window are one island, however slow the line is', () => {
+  const t = new Town(), r = t.room(), a = t.come(r, 'a'), own = () => ownIsles(ledgerOf(t.store).world, a.you.id);
+  r.handle('a', { t: 'isle-act', action: 'new', isle: plainIsle(1) });
+  const first = own()[0]!;
+  r.handle('a', { t: 'place', where: first.id });
+  // Four changes sent before the answer to the first one has come back, so they all name the same old version.
+  for (const seed of [2, 3, 4, 5]) { assert.equal(r.handle('a', { t: 'isle-save', id: first.id, base: first.at, isle: { ...first.isle, seed } }), null); t.ms += 30; }
+  assert.deepEqual(own().map((i) => [i.id, i.isle.seed]), [[first.id, 5]]);
+});
+
+test('deleting one island leaves the GitHub link of another alone', () => {
+  const t = new Town(), r = t.room(), a = t.come(r, 'a'), own = () => ownIsles(ledgerOf(t.store).world, a.you.id);
+  ledgerOf(t.store).record({ k: 'isle', by: a.you.id, id: 'ifirstisland', isle: plainIsle(1), at: t.ms });
+  assert.equal(r.handle('a', { t: 'isle-link', repo: 'somebody/harbour' }), null);
+  assert.equal(r.handle('a', { t: 'isle-act', action: 'new', isle: plainIsle(2) }), null);
+  const second = own().find((i) => i.isle.seed === 2)!;
+  assert.equal(r.handle('a', { t: 'isle-act', action: 'delete', id: second.id }), null);
+  assert.equal(own().find((i) => i.isle.seed === 1)!.repo, 'somebody/harbour');
+});
+
+test('old island facts replay the same id and door; open islands travel in the town file', () => {
+  const t = new Town(), r = t.room(), a = t.come(r, 'a'), isle = { ...plainIsle(17), name: 'Old Harbour', door: 'link' as const };
+  ledgerOf(t.store).record({ k: 'isle', by: a.you.id, id: 'ioldharbour', isle, at: t.ms });
+  assert.deepEqual(ownIsles(ledgerOf(t.store).world, a.you.id)[0], { id: 'ioldharbour', isle, at: t.ms });
+  ledgerOf(t.store).record({ k: 'isle', by: a.you.id, id: 'ioldharbour', isle: { ...isle, door: 'open' }, at: t.ms });
+  const file = writeTown(ledgerOf(t.store).world, t.ms), store = new MemoryStore(file), restored = ledgerOf(store).world;
+  assert.equal(restored.isles.ioldharbour!.id, 'ioldharbour');
+  assert.equal(restored.isles.ioldharbour!.isle.door, 'open');
+  assert.equal(restored.isles.ioldharbour!.isle.seed, 17);
+});
+
+test('island weight folds heavy facts into snapshots and bounds the whole collection', () => {
+  class Counted extends MemoryStore {
+    snapshots = 0;
+    override snapshot(world: Parameters<MemoryStore['snapshot']>[0]): void { this.snapshots++; super.snapshot(world); }
+  }
+  const store = new Counted(), t = new Town(store), r = t.room(), a = t.come(r, 'a');
+  const thing = stool(); thing.parts = Array.from({ length: 40 }, () => structuredClone(thing.parts[0]!));
+  const isle = { ...plainIsle(1), things: Array.from({ length: 70 }, (_, n) => ({ id: `t${n}`, thing, at: [0, 0, 0] as [number, number, number], yaw: 0, size: 1 })) };
+  let refused: string | null = null;
+  for (let n = 0; n < 8; n++) { t.ms += 25000; refused = r.handle('a', { t: 'isle-act', action: 'new', isle }); if (refused) break; }
+  assert.match(refused!, /heavy/);
+  assert.ok(ownIsles(ledgerOf(store).world, a.you.id).length < 8);
+  const id = ownIsles(ledgerOf(store).world, a.you.id)[0]!.id;
+  for (let n = 0; n < 10; n++) ledgerOf(store).record({ k: 'isle-put', by: a.you.id, id, isle, at: t.ms + n });
+  assert.ok(store.snapshots > 0, 'large isle-put facts count their real weight rather than 500 bytes');
+});
+
+test('two solo tabs keep the same person islands through independent shelves and compaction', () => {
+  const shelf = new Shelf(), a = new Town(new KeyValueStore(shelf)), ra = a.room('alone', true), person = a.come(ra, 'a');
+  ra.handle('a', { t: 'isle-act', action: 'new', isle: plainIsle(1) });
+  const b = new Town(new KeyValueStore(shelf)), rb = b.room('alone', true); b.come(rb, 'b', { key: person.key });
+  rb.handle('b', { t: 'isle-act', action: 'new', isle: plainIsle(2) });
+  ra.handle('a', { t: 'isle-act', action: 'new', isle: plainIsle(3) });
+  a.pass(2500); b.pass(2500);
+  const reloaded = ledgerOf(new KeyValueStore(shelf)).world;
+  assert.deepEqual(ownIsles(reloaded, person.you.id).map((i) => i.isle.seed).sort(), [1, 2, 3]);
 });
