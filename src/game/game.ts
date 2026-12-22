@@ -30,7 +30,8 @@ import { Link } from '../net/link.ts';
 import { beaverLink, currentTown, linkedKey, usualTown } from '../net/town.ts';
 import { createUi } from '../ui/ui.ts';
 import type { AgentCard, ComposeKind, PanelData, PanelKind, Prompt, Tag, Ui } from '../ui/contract.ts';
-import { BUILD, CONTROLS, ISLE, PEOPLE, ME } from '../ui/words.ts';
+import { BUILD, CONTROLS, ISLE, PEOPLE, ME, TOGETHER } from '../ui/words.ts';
+import { themeCalled } from '../../shared/together.ts';
 import { lines as words } from './lines.ts';
 import { Arrival as GateArrival } from './arrival.ts';
 import { Cues } from './cues.ts';
@@ -308,7 +309,8 @@ export class Game {
     this.town.far.set(this.isles);
     this.town.village.wishTags(this.wishes.length);
     this.sign.attach(this.town.village.group);
-    this.sign.write(this.logs);
+    this.sign.write(this.logs, this.contributions.data.together ?? null);
+    this.town.floats.set(this.contributions.data.together?.finished ?? 0);
     this.making.setThings(this.things);
 
   }
@@ -498,6 +500,15 @@ export class Game {
     this.pulse.hear(m, this.link.state === 'live');
     switch (m.t) {
       case 'made': this.contributions.receive(m); this.refresh(); break;
+      case 'together': {
+        const { t: _, done, ...now } = m, name = themeCalled(done?.theme)?.name;
+        this.contributions.data = { ...this.contributions.data, together: now };
+        if (this.town.built) { this.sign.write(this.logs, now); this.town.floats.set(now.finished); }
+        // Everybody hears it, wherever they are. The bell is the town's own yes.
+        if (done && name) { if (this.phase === 'town') this.ring(1); this.cues.at(this.link.beat + 3, () => this.ui.line(TOGETHER.done(name, done.makers), 10)); }
+        this.refresh();
+        break;
+      }
       case 'meet-pair': this.meeting.paired = m.with; if (!m.with) this.paw = null; this.refresh(); break;
       case 'meet-wave': case 'meet-high': case 'meet-judge': case 'meet-card': this.meeting.gesture(m, this.time); break;
       case 'meet-coming': this.meeting.coming(m.by); break;

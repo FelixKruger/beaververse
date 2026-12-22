@@ -6,6 +6,7 @@ import { DOORS, FALLS, LANDS, TREES, WAYS, plainIsle, readIsle } from '../shared
 import type { Isle } from '../shared/isle.ts';
 import { RINGS, WOODS, noteOf, readLog } from '../shared/log.ts';
 import type { LogShape } from '../shared/log.ts';
+import { brought, EACH, ideasLeft, NEED, themeCalled } from '../shared/together.ts';
 import { BELL, DAM, GATE, PLACES, SPOTS, TREE, damPoint, dockPoint } from '../shared/plan.ts';
 import type { P3 } from '../shared/plan.ts';
 import { BPM, CROSS, POND, PondSim, SLOTS, facing, inPond, msOf, other, rippleBeat, slotAt, slotBeat, stumpAt } from '../shared/pond.ts';
@@ -448,6 +449,8 @@ export class Agents implements Door {
     if (!room || !p) return { you, said, answers, person: null, note: g.persistent ? 'Your person is away. You may wait here and use their notebook if allowed.' : 'Your person has stepped out. They may be back within two minutes.' };
     const beat = room.beat(), meeting = this.meetings.get(g.owner), partner = this.partner(room, g.owner);
     const leaks = SPOTS.filter((s) => !room.standing(s.id, g.owner)).map((s) => ({ spot: s.id, asks: s.asks, size: s.size, metres: metres(p.me.at, s.at) })).sort((a, b) => a.metres - b.metres);
+    const making = this.ledger.world.together, theme = themeCalled(making?.theme), got = brought(this.ledger.world);
+    const together = making && theme ? { making: theme.name, have: got.length, need: NEED, perMaker: EACH, ideas: ideasLeft(theme, room.thingsFor(g.owner).map(t => t.thing)), how: 'The whole town is making these. Offer a thing that fits, for an open spot, and it counts once your person says yes.' } : null;
     return {
       you, beat: { now: near(beat, 100), perMinute: BPM }, said, answers,
       person: { doing: p.me.mode, where: whereIs(p.me.at), place: this.placeWords(p.me.place ?? null, g.owner), at: p.me.at.map((v) => near(v)) },
@@ -456,6 +459,7 @@ export class Agents implements Door {
       ring: ringFacts(room, g.owner),
       leaks: leaks.slice(0, 5), otherLeaks: leaks.slice(5).map((l) => l.spot),
       waves: room.sim.waves.map((w) => ({ from: w.from, left: w.at, lands: w.at + CROSS, strength: near(w.q, 100), returnsSoFar: w.rally })),
+      ...(together ? { together } : {}),
       town: { room: room.friends ? 'friends' : 'open to anyone', people: room.people.size, ringsUpTheTree: this.ledger.world.bands.length, wishesWaiting: this.ledger.world.wishes.filter((w) => w.state === 'waiting').length },
       ...(partner ? { meet: { possible: true, unread: meeting?.inbox.length ?? 0, left: meeting?.left ?? AGENT.meet } } : {}),
     };
@@ -791,6 +795,8 @@ A thing: {"v":1,"kind":"thing" or "hat","name":"up to ${LIMITS.name} letters","p
     Few materials, nothing perfectly straight, one odd part somebody was proud of. Beavers are 1.15 m tall.
 
 An island: land {shape: ${LANDS.join('|')}, size, height, color}, sky {hour 0-1, tint, stars}, air {gravity, wind, mist}, falls {what: ${FALLS.join('|')}, way: ${WAYS.join('|')}, amount}, water {level, color}, trees {kind: ${TREES.join('|')}, color, count}, things, door: ${DOORS.join('|')}.
+
+The whole town, people and agents, always makes one kind of thing together. "together" in look says what it is now, picked from what beavers wish for. It is the best first idea to bring your person.
 
 Open spots, and what each one asks for:
 ${SPOTS.map((s) => `    ${s.id} (${s.size} m): ${s.asks}`).join('\n')}

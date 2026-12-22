@@ -465,3 +465,10 @@ body.shaping-earth #ui .low:not(:has(.note)) { bottom: calc(6rem + var(--sab)) !
 .made-do { display: flex; flex-direction: column; align-items: flex-end; }
 @media (max-height: 500px) { #ui:has(.pinned .note:not(.gone)) .low .line { opacity: 0; } }
 #ui .switch .small + .small { font-weight: 600; }
+.together { margin: 0 0 14px; padding: 0 0 12px; border-bottom: 1px solid #38231840; }
+.together h3 { margin-top: 0; }
+.together p { margin: 4px 0; }
+.together .because { margin: 10px 0 12px; opacity: .85; }
+.tally { display: flex; gap: 7px; margin: 8px 0; }
+.tally i { width: 20px; height: 24px; border-radius: 4px 4px 7px 7px; border: 2px solid #5b3a24; background: #38231822; }
+.tally i.lit { background: radial-gradient(circle at 50% 60%, #ffe3a1, #f0932f); box-shadow: 0 0 10px #f0932f88; }

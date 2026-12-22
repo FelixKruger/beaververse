@@ -66,7 +66,7 @@ A small peg shows how many beavers are here. Go to one of them, wave, or hold ou
 
 1. It counts what beavers do, not who they are.
 2. Somebody makes a thing or shares a wish. Others can put a paw behind a wish.
-3. **The Architect**, a set of plain checks with an optional small model behind it, lets small and reversible things in by itself. Every decision is written down with its reason.
+3. **The Architect**, a set of plain checks with an optional small model behind it, lets small and reversible things in by itself. Every decision is written down with its reason. It also picks **the one thing the whole town is making together**, by counting what beavers wish for. Four things from at least two beavers finish it. Things people make, things their AI agents suggest and they say yes to, and what the night shift builds all count. Then a paper lantern goes on the pond, and the Architect picks the next one.
 4. Whatever is doubtful or bigger waits on the desk for the person who looks after the town. One tap says yes, one tap takes something back.
 5. A week later the count shows whether it helped, or says there were too few visits to tell.
 

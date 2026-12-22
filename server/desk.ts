@@ -5,6 +5,7 @@ import { effect, quietDay, utcDay } from '../shared/pulse.ts';
 import type { Step } from '../shared/pulse.ts';
 import { PAWS_TO_BUILD, REASONS } from '../shared/ruling.ts';
 import { openWish } from '../shared/town-decisions.ts';
+import { brought, makersOf, wanted } from '../shared/together.ts';
 import type { DeskCard, DeskDecision, DeskState } from '../shared/desk.ts';
 import { hasBadWords, hasLink, readLine } from '../shared/words.ts';
 import type { liveTown } from './live.ts';
@@ -122,6 +123,7 @@ export class Desk {
       const decision = architect.owner(input.target, input.id, input.choice, input.stamp);
       return decision ? reply({ desk: this.state(), undo: decision.stamp }) : reply({ why: 'That card changed, or needs safer words first.' }, 409);
     }
+    if (path === '/desk/api/together' && typeof input.theme === 'string') return architect.ownerTurnsTo(input.theme) ? reply(this.state()) : reply({ why: 'The town is on that one already.' }, 409);
     if (path === '/desk/api/isle' && typeof input.id === 'string' && typeof input.show === 'boolean') return this.isle(input.id, input.show) ? reply(this.state()) : reply({ why: 'That island is not on the lake any more.' }, 409);
     if (path === '/desk/api/report' && typeof input.id === 'string' && typeof input.newest === 'number' && typeof input.hide === 'boolean') {
       return this.town.reviewBeaver(input.id, input.newest, input.hide) ? reply(this.state()) : reply({ why: 'That report has moved on.' }, 409);
@@ -161,8 +163,10 @@ export class Desk {
     }
     const lake = onLake(w).map(i => ({ id: i.id, name: i.name, maker: maker(i.by), hidden: offLake(w, i.id), reported: (w.reports[i.id]?.length ?? 0) >= RULES.reports, at: i.at }))
       .sort((a, b) => Number(b.reported) - Number(a.reported) || b.at - a.at).slice(0, 120).map(({ at: _, ...i }) => i);
+    const making = w.together, got = brought(w);
     return {
       lake,
+      together: making && { theme: making.theme, have: got.length, makers: makersOf(got), because: making.because, owner: making.who === 'owner', finished: w.finished.slice(-12).reverse().map(({ theme, makers, at }) => ({ theme, makers, at })), wanted: Object.fromEntries(wanted(w)) },
       here: [...rooms.values()].filter(r => !r.friends).reduce((n, r) => n + r.people.size, 0),
       day: pulse.totals.days[utcDay(now)] ?? quietDay(), switches: { ...architect.switches }, waiting, waitingCount, standing: up.length, reports: this.town.beaverReviews.waiting(),
       ...this.history(null),

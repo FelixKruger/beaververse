@@ -6,6 +6,7 @@ import { REASONS, UNDO_RULING_MS } from '../../shared/ruling.ts';
 import type { TownSwitches } from '../../shared/ruling.ts';
 import { choices, dropWords, steps, suggestion, switchLabels, titles, words, toOwner } from './words.ts';
 import { townMap } from './map.ts';
+import { NEED, THEMES, themeCalled } from '../../shared/together.ts';
 
 const root = document.querySelector<HTMLElement>('#desk')!, notice = document.querySelector<HTMLElement>('#notice')!;
 const demo = new URLSearchParams(location.search).has('example'), base = '/desk/api/';
@@ -168,6 +169,15 @@ function lake(): HTMLElement | null {
     h('div', {}, i.hidden || i.reported ? h('span', { class: 'label' }, i.reported ? words.isleReported : words.isleHidden) : null, h('h3', {}, i.name), paragraph(words.by(i.maker), 'quiet')),
     button(i.hidden ? words.putBack : words.offLake, () => move(i.id, i.hidden)))));
 }
+function together(): HTMLElement | null {
+  const now = state.together, theme = themeCalled(now?.theme);
+  if (!now || !theme) return null;
+  const turn = (id: string) => void act(async () => { state = demo ? { ...state, together: { ...now, theme: id, have: 0, makers: 0, because: words.youPicked, owner: true } } : await api<DeskState>('together', { theme: id }); }, 'together');
+  return h('section', {}, h('h2', { tabindex: '-1', 'data-key': 'together' }, titles.together), h('div', { class: 'deck-info paper' }, h('h3', {}, words.making(theme.name)), h('small', {}, words.tally(now.have, NEED, now.makers)), paragraph(now.because, 'quiet'),
+    paragraph(words.picksNext, 'quiet'),
+    h('details', {}, h('summary', {}, words.change), h('div', { class: 'buttons' }, ...THEMES.filter(t => t.id !== theme.id).map(t => button(t.name + (now.wanted[t.id] ? words.wantIt(now.wanted[t.id]!) : ''), () => turn(t.id)))))),
+    now.finished.length ? h('div', { class: 'words' }, ...now.finished.map(f => h('span', { class: 'chip' }, `${themeCalled(f.theme)?.name ?? f.theme} · ${f.makers}`))) : null);
+}
 function wants(): HTMLElement {
   const wishes = state.wishes.filter(w => w.paws > 0);
   return group(titles.wants, ...(wishes.length ? rows(wishes, w => h('li', { class: 'wish' }, h('h3', {}, w.text), h('small', {}, words.paws(w.paws, w.priority)))) : [paragraph(words.noWishes, 'quiet')]),
@@ -201,7 +211,7 @@ function switches(): HTMLElement {
 function render(): void {
   const loss = biggestGap();
   const loop = [[state.day.visits, 'Visits today'], [state.day.steps['hung-wish'] ?? 0, 'Wishes today'], [state.waitingCount + state.reports.length, 'Waiting'], [state.standing, 'Standing']] as const;
-  root.replaceChildren(paragraph(words.today(state.here, state.day.visits, state.day.returning), 'now'), deck(), done(), ...[lake()].filter(n => n !== null), activity(loss), wants(), learned(loss),
+  root.replaceChildren(paragraph(words.today(state.here, state.day.visits, state.day.returning), 'now'), deck(), ...[together()].filter(n => n !== null), done(), ...[lake()].filter(n => n !== null), activity(loss), wants(), learned(loss),
     group(titles.loop, h('div', { class: 'paper' }, h('ol', { class: 'loop' }, ...loop.map(([n, label]) => h('li', {}, h('b', {}, String(n)), h('small', {}, label)))), paragraph(words.loopBack, 'loop-return'))), switches());
   root.removeAttribute('aria-busy');
 }

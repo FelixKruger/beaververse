@@ -9,6 +9,8 @@ import { FlopBook } from './flop.ts';
 import type { Flop } from './flop.ts';
 import { ISLE_BYTES, readIsle, tooBusy } from './isle.ts';
 import { forgotten } from './forget.ts';
+import { brought, makersOf, themeCalled } from './together.ts';
+import type { Finished, Together } from './together.ts';
 import type { Isle } from './isle.ts';
 import { patchEarth, readEarthPatch } from './earth.ts';
 import type { EarthPatch } from './earth.ts';
@@ -81,6 +83,9 @@ export interface World {
   links: Record<string, { id: string; repo: string; at: number }>;
   people: Record<string, Keeper>;
   news: Record<string, Note[]>;
+  /** What everybody is building towards now, and what they have finished. */
+  together: Together | null;
+  finished: Finished[];
 }
 
 export type Fact =
@@ -97,6 +102,7 @@ export type Fact =
   | { k: 'review'; at: number; id: string; ok: boolean }
   | { k: 'back'; at: number; id: string; ruling?: Ruling }
   | { k: 'wish'; at: number; wish: KeptWish }
+  | { k: 'together'; at: number; theme: string; because: string; who: Together['who']; finished?: Omit<Finished, 'at'> }
   | { k: 'wish-paw'; at: number; id: string; by: string; group: string }
   | { k: 'ruling'; at: number; ruling: Ruling }
   | { k: 'wish-is'; at: number; id: string; state: Wish['state']; note?: string; by?: string }
@@ -308,7 +314,7 @@ function freshRing(at: number, random: () => number): RimLog[] {
 
 // ---------------------------------------------------------------- facts into world
 
-const emptyWorld = (): World => ({ ring: 1, rim: [], full: null, bands: [], pieces: {}, verdicts: {}, reports: {}, wishes: [], rulings: [], isles: {}, links: {}, people: {}, news: {}, removed: {} });
+const emptyWorld = (): World => ({ ring: 1, rim: [], full: null, bands: [], pieces: {}, verdicts: {}, reports: {}, wishes: [], rulings: [], isles: {}, links: {}, people: {}, news: {}, removed: {}, together: null, finished: [] });
 const NEWS_KEPT = 20, MONTH = 30 * 86_400_000;
 const slotPlace = (slot: number): P3 => { const { x, z } = slotAt(slot); return [round(x, 100), POND.rim, round(z, 100)]; };
 const spotPlace = (spot: string): P3 => SPOTS.find((s) => s.id === spot)?.at ?? [BELL.x, POND.rim, -POND.f];
@@ -419,6 +425,16 @@ function change(w: World, f: Fact): Told[] {
       break;
     }
     case 'wish': w.wishes.push(f.wish); break;
+    case 'together': {
+      if (f.finished) {
+        w.finished.push({ ...f.finished, at: f.at });
+        if (w.finished.length > 500) w.finished.shift();
+        const name = themeCalled(f.finished.theme)?.name, makers = new Set(f.finished.pieces.flatMap((id) => pieceById(w, id)?.by ?? []));
+        if (name) for (const by of makers) tell(by, { kind: 'built', at: f.at, text: `The whole town finished ${name}, with something of yours in it. A new lantern is on the pond.`, go: [0, POND.rim, POND.f + 3] });
+      }
+      w.together = { theme: f.theme, at: f.at, because: f.because, who: f.who };
+      break;
+    }
     case 'wish-is': {
       const wish = w.wishes.find((q) => q.id === f.id);
       if (!wish) break;
@@ -831,6 +847,8 @@ export class Room {
     if (wanted && !wanted.ok) this.no(client, 'coat', wanted.why);
     for (const o of this.people.values()) if (o !== p && this.placeFor(o, p).isle) this.tellPlace(p, o, true);
     this.everyone({ t: 'join', person: { ...me } }, client);
+    const together = this.togetherNow();
+    if (together) this.send(client, together);
     this.presence();
     this.sendMade(p);
     this.folk.join(me.id);
@@ -1426,6 +1444,7 @@ export class Room {
   /** Something in the shared memory changed. Show each person what is different for them. */
   heard(f: Fact): void {
     const w = this.ledger.world;
+    if (COUNTS.has(f.k)) this.showTogether(f);
     this.sim.logs = w.rim.length;
     const whose = f.k === 'log' ? f.log.by : f.k === 'wish' ? f.wish.by : f.k === 'wish-is' ? w.wishes.find((q) => q.id === f.id)?.by : f.k === 'isle' || f.k === 'isle-put' || f.k === 'isle-delete' || f.k === 'isle-restore' || f.k === 'link' ? f.by : null;
     for (const p of this.people.values()) if (p.me.id === whose || f.k === 'raise' || f.k === 'piece' || f.k === 'undo' || f.k === 'review' || f.k === 'report' || f.k === 'back') this.sendMade(p);
@@ -1475,6 +1494,18 @@ export class Room {
         }
         for (const p of this.people.values()) this.send(p.client, { t: 'isles', isles: this.islesFor(p.me.id), own: ownIsles(w, p.me.id), removed: removedIsle(w, p.me.id, this.now()) }); break;
     }
+  }
+  /** Where the whole town is with the thing it is making, or nothing in a browser playing alone. */
+  private togetherNow(): Extract<ToYou, { t: 'together' }> | null {
+    const w = this.ledger.world, now = w.together, got = brought(w);
+    return now && { t: 'together', theme: now.theme, because: now.because, have: got.length, makers: makersOf(got), finished: w.finished.length };
+  }
+  private toldTogether = '';
+  private showTogether(f: Fact): void {
+    const now = this.togetherNow(), text = JSON.stringify(now), done = f.k === 'together' ? f.finished : undefined;
+    if (!now || (text === this.toldTogether && !done)) return;
+    this.toldTogether = text;
+    this.everyone(done ? { ...now, done: { theme: done.theme, makers: done.makers } } : now);
   }
   /** After a report or a look: show everybody the lake as it is now, and bring visitors home from an island that is no longer on it. */
   private offTheLake(id: string): void {
@@ -1527,6 +1558,8 @@ export class Room {
   aloud(person: string, text: string): void { this.everyone({ t: 'said', by: person, text, from: 'companion' }); }
 }
 
+/** Facts that can move the thing the town is making. */
+const COUNTS: ReadonlySet<Fact['k']> = new Set(['together', 'piece', 'ruling', 'review', 'back', 'undo', 'report']);
 /** Taken off the lake, by two reports or by whoever looks after the town. Its maker still has it. */
 export const offLake = (w: World, id: string): boolean => w.verdicts[id] === 'hidden';
 /** An island or link that anybody may find on the lake, with who made it. */

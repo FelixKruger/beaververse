@@ -108,6 +108,8 @@ export type ToYou =
   | { t: 'agent-said'; text: string }
   | { t: 'offer'; offer: Offer }
   | { t: 'wish'; wish: Wish }
+  /** The one thing the whole town is making. `done` comes once, at the moment one is finished. */
+  | { t: 'together'; theme: string; because: string; have: number; makers: number; finished: number; done?: { theme: string; makers: number } }
   | { t: 'isles'; isles: IsleCard[]; own: OwnIsle[]; removed: RemovedIsle | null }
   | { t: 'isle-home'; why: string }
   | { t: 'news'; news: News[] }

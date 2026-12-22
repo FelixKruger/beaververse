@@ -116,6 +116,17 @@ export const BUILD = {
   undo: 'Take it back', undone: 'Taken back.',
   landing: 'Back to the landing', log: 'A log for the ring', logFull: 'The ring is full for now.', openSpot: 'Choose an empty spot.',
 };
+/** The one thing everybody is making. `name` fits after "making": places to sit. */
+export const TOGETHER = {
+  title: 'Together', make: 'Make one', now: (name: string) => `The whole town is making ${name}.`,
+  count: (have: number, need: number, makers: number) => have ? `${have} of ${need} so far, by ${makers} ${makers === 1 ? 'beaver' : 'beavers'}.` : `None of ${need} yet. Yours could be the first.`,
+  lone: 'It takes at least two beavers. Invite somebody, or wait for one.',
+  next: 'When it is finished the Architect picks the next one from everybody\u2019s wishes.',
+  lanterns: (n: number) => n === 1 ? 'One lantern on the pond, for one thing finished together.' : `${n} things finished together. The pond keeps a lantern for each, as far as they fit.`,
+  sign: (name: string, have: number, need: number) => `Together: ${name}, ${have} of ${need}`,
+  done: (name: string, makers: number) => `${name[0]!.toUpperCase()}${name.slice(1)}: finished, by ${makers} beavers. A new lantern is on the pond.`,
+  full: 'Every spot is taken. Stand by something and change it, that counts too.',
+};
 export const PEOPLE = {
   invite: 'Invite a friend', watch: 'Watch for a visitor', watching: 'Watching for a visitor',
   arrived: 'Somebody came to Nearly', count: (n: number | null) => n === null ? 'People \u00b7 \u2026' : `People \u00b7 ${n}`,

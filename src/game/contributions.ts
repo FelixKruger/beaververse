@@ -3,7 +3,7 @@ import { SPOTS, PLACES } from '../../shared/plan.ts';
 import type { P3 } from '../../shared/plan.ts';
 import { slotAt } from '../../shared/pond.ts';
 import type { ContributionsData } from '../ui/contributions.ts';
-import { BUILD, PANEL } from '../ui/words.ts';
+import { BUILD, PANEL, TOGETHER } from '../ui/words.ts';
 import type { Game } from './game.ts';
 import type { Interest } from './interest.ts';
 
@@ -13,7 +13,7 @@ export class Contributions {
   private introduced = false;
   constructor(game: Game) { this.game = game; }
 
-  receive(data: ContributionsData): void { this.data = { entries: data.entries, empty: data.empty }; }
+  receive(data: ContributionsData): void { this.data = { ...this.data, entries: data.entries, empty: data.empty }; }
 
   arrived(): void {
     if (this.introduced) return;
@@ -37,10 +37,10 @@ export class Contributions {
 
   act(what: string, id?: string): void {
     const g = this.game;
-    if (what === 'thing') {
+    if (what === 'thing' || what === 'together') {
       const spot = this.data.empty[0];
       if (spot) { g.open(null); g.making.start('thing', '', spot); }
-      else g.ui.line(BUILD.openSpot, 6);
+      else g.ui.line(what === 'together' ? TOGETHER.full : BUILD.openSpot, 6);
     } else if (what === 'isle') g.sailing.ask('start');
     else if (what === 'agent') g.open('agent');
     else if (what === 'wish') g.open('wishes');

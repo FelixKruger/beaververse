@@ -6,6 +6,8 @@ import { OPEN_TOWN, PAWS_TO_BUILD, REASONS, UNDO_RULING_MS, readModelRuling } fr
 import type { Choice, Reason, Ruling, TownSwitches } from '../shared/ruling.ts';
 import { utcDay } from '../shared/pulse.ts';
 import { openWish } from '../shared/town-decisions.ts';
+import { brought, choose, makersOf, NEED, readyForNext, themeCalled } from '../shared/together.ts';
+import type { Together } from '../shared/together.ts';
 import { modelFor } from './talk.ts';
 import type { TalkSettings } from './talk.ts';
 
@@ -37,6 +39,7 @@ export class Architect {
       if (onlyTown(p) && !this.latest('piece', p.id) && (p.state === 'waiting' || (ledger.world.reports[p.id]?.length ?? 0) >= RULES.reports)) this.piece(p, false);
     }
     for (const w of ledger.world.wishes) if (w.offered && w.room === null && !this.latest('wish', w.id)) this.wish(w);
+    this.together();
   }
   get world() { return this.ledger.world; }
   isThinking(id: string): boolean { return this.pending.has(id); }
@@ -46,6 +49,7 @@ export class Architect {
   setSwitch(key: keyof TownSwitches, yes: boolean): void {
     this.store.privateSet?.(SWITCH_ROW, JSON.stringify({ ...this.switches, [key]: yes }));
     this.switches[key] = yes;
+    if (key === 'architect' && yes) this.together();
   }
   private hear(f: Fact): void {
     if (f.k === 'piece' && onlyTown(f.piece) && f.piece.state === 'waiting' && !f.ruling) this.piece(f.piece);
@@ -58,13 +62,29 @@ export class Architect {
       const w = this.world.wishes.find(w => w.id === (f.k === 'ruling' ? f.ruling.id : f.id));
       if (w) this.priority(w);
     }
+    if (f.k === 'piece' || f.k === 'ruling' || f.k === 'review' || f.k === 'back' || f.k === 'wish' || f.k === 'wish-paw') this.together();
+  }
+  /** The one thing the whole town is making. Picked by counting what beavers want, so anybody can check it. When it is finished, or nobody comes near it, the next one follows without anybody being asked. */
+  private together(): void {
+    if (this.closed || !this.switches.architect || !readyForNext(this.world, this.now())) return;
+    const { theme, because } = choose(this.world);
+    this.turnTo(theme, because, 'architect');
+  }
+  private turnTo(theme: string, because: string, who: Together['who']): void {
+    const was = this.world.together, got = brought(this.world), at = Math.max(this.now(), ...got.map(p => p.at));
+    this.ledger.record({ k: 'together', at, theme, because, who, ...(was && got.length >= NEED ? { finished: { theme: was.theme, pieces: got.map(p => p.id), makers: makersOf(got) } } : {}) });
+  }
+  ownerTurnsTo(theme: string): boolean {
+    if (!themeCalled(theme) || this.world.together?.theme === theme) return false;
+    this.turnTo(theme, 'Because whoever looks after the town picked it.', 'owner');
+    return true;
   }
   private checks(p: Piece): Reason {
     if ((this.world.reports[p.id]?.length ?? 0) >= RULES.reports) return 'reported';
     if (!looksFine(p.thing) || nameTrouble(p.thing.name)) return 'look';
-    const up = Object.values(this.world.pieces).flatMap(pieces => pieces.findLast(q => onlyTown(q) && isUp(this.world, q)) ?? []);
-    if (gate(p.thing, spotCalled(p.spot), up.filter(q => q.spot !== p.spot).map(q => q.thing)).why.length) return 'look';
-    const standing = up.find(q => q.spot === p.spot && q.id !== p.id);
+    // Two people who love the same bench may both have one. That is no reason to bother anybody.
+    if (gate(p.thing, spotCalled(p.spot), []).why.length) return 'look';
+    const standing = this.world.pieces[p.spot]?.findLast(q => q.id !== p.id && onlyTown(q) && isUp(this.world, q));
     return !p.from && !standing ? 'fits' : this.mayCarryOn(p, standing) ? 'carried' : 'continuation';
   }
   /** Carrying on with somebody's thing is how the town grows, and the version before is always kept. But nobody should be able to change the whole town in a minute, so only a few an hour go up without a person looking. */

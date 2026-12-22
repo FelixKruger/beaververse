@@ -5,7 +5,8 @@ import type { Interest } from './interest.ts';
 import type { Shot } from '../play/eye.ts';
 import type { ComposeKind } from '../ui/contract.ts';
 import { lines } from './lines.ts';
-import { WISHES } from '../ui/words.ts';
+import { TOGETHER, WISHES } from '../ui/words.ts';
+import { ideasLeft, themeCalled } from '../../shared/together.ts';
 import { U } from '../engine/uniforms.ts';
 import { buildThing } from '../make/build.ts';
 import { sketch, STARTERS, tweak, vary } from '../../shared/sketch.ts';
@@ -139,7 +140,7 @@ export class Making {
     for (const s of SPOTS) {
       if (this.coming.some((t) => t.spot === s.id)) continue;
       const held = [...this.views.values()].find((v) => v.thing.spot === s.id), at = new Vector3(...s.at);
-      if (!held) { out.push({ id: `spot-${s.id}`, kind: 'spot', at, r: 1.5 + s.size * 0.45, weight: -0.05, text: lines.spot.empty(s.asks), choices: [{ id: 'make', label: lines.spot.make }, { id: 'leave', label: lines.spot.leave, quiet: true }], pick: (c) => (c === 'make' ? this.start('thing', '', s.id) : game.dismiss()) }); continue; }
+      if (!held) { out.push({ id: `spot-${s.id}`, kind: 'spot', at, r: 1.5 + s.size * 0.45, weight: -0.05, text: lines.spot.empty(s.asks), ...(this.theme ? { small: TOGETHER.now(this.theme.name) } : {}), choices: [{ id: 'make', label: lines.spot.make }, { id: 'leave', label: lines.spot.leave, quiet: true }], pick: (c) => (c === 'make' ? this.start('thing', '', s.id) : game.dismiss()) }); continue; }
       const t = held.thing, mine = t.by === game.myId;
       out.push({
         id: `thing-${t.id}`, kind: 'thing', at, r: 1.6 + s.size * 0.5, text: lines.thing.by(t.thing.name, mine, t.maker), small: t.state === 'waiting' && mine ? lines.thing.waiting : t.rings.length > 1 ? `${t.rings.length} makers so far.` : undefined,
@@ -173,7 +174,7 @@ export class Making {
   beginAt(place: Place, words = ''): void {
     this.game.pulse.step('opened-making');
     this.place = place; this.active = true;
-    this.compose('thing', this.changing ? lines.make.change : lines.make.title(place.asks), this.ideas('thing', place.asks));
+    this.compose('thing', this.changing ? lines.make.change : lines.make.title(place.asks), this.ideas('thing', place.asks), !this.changing && place.spot && this.theme ? TOGETHER.now(this.theme.name) : undefined);
     if (this.changing) this.look(this.changing.thing, 'thing', '', null);
     if (words) this.submit('thing', words);
   }
@@ -206,11 +207,14 @@ export class Making {
     const s = SPOTS.filter((x) => !taken.has(x.id)).sort((a, b) => Math.hypot(a.at[0] - at.x, a.at[2] - at.z) - Math.hypot(b.at[0] - at.x, b.at[2] - at.z))[0];
     return s ? placeOf(s.id) : null;
   }
+  /** What the whole town is making, if this is the town and not an island or a browser playing alone. */
+  private get theme() { return this.game.sailing.where ? null : themeCalled(this.game.contributions.data.together?.theme); }
   private ideas(kind: 'thing' | 'hat', asks: string): string[] {
     const lean = this.game.taste.beads()[0]?.id, all = STARTERS.filter((s) => s.kind === kind), fit = all.filter((s) => s.lean === lean);
     const pool = [...fit, ...all].filter((s, i, a) => a.indexOf(s) === i).map((s) => s.words);
     const from = Math.floor(Math.random() * 5);
-    return [...pool.slice(from, from + 8), ...(asks ? [asks] : [])];
+    const ours = kind === 'thing' && this.place.spot && this.theme ? ideasLeft(this.theme, [...this.views.values()].map((v) => v.thing.thing)).slice(0, 4) : [];
+    return [...ours, ...pool.filter((w) => !ours.includes(w)).slice(from, from + 8 - ours.length), ...(asks ? [asks] : [])];
   }
   private compose(kind: ComposeKind, title: string, ghosts: string[], note?: string, choices?: { id: string; label: string; quiet?: boolean }[]): void {
     this.talking = kind === 'tell';

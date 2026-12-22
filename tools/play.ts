@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { bundle } from './build.ts';
 import { meetScene } from './meet-scene.ts';
+import { hiveScene } from './hive-scene.ts';
 import { damScene } from './dam.ts';
 import { privateScene } from './private-scene.ts';
 import { deskScene, DESK_FIXTURE_KEY } from './desk-scene.ts';
@@ -56,6 +57,7 @@ const built = (p: Page) => p.waitForFunction(() => (window as never as { beaver?
 
 try {
   if (scene === 'desk') await deskScene(browser, `http://127.0.0.1:${port}`, phone, snap);
+  else if (scene === 'hive') await hiveScene(browser, `http://127.0.0.1:${port}`, phone, snap);
   else {
   const t0 = performance.now(), a = await join_('a', flags.includes('--low') ? 'q=low' : flags.includes('--high') ? 'q=high' : scene === 'dam' && phone ? 'q=low' : '');
   await a.waitForFunction(() => 'beaver' in window, undefined, { timeout: 30000 });

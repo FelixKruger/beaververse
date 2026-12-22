@@ -12,6 +12,8 @@ export interface DeskState {
   reports: { id: string; newest: number; line: string }[];
   decisions: DeskDecision[]; historyBefore: string | null; wishes: { text: string; paws: number; small: boolean; priority: boolean }[];
   words: [string, number][]; standing: number;
+  /** What the whole town is making now, why, and what it has finished. */
+  together: { theme: string; have: number; makers: number; because: string; owner: boolean; finished: { theme: string; makers: number; at: number }[]; wanted: Record<string, number> } | null;
   /** Everything on the lake that anybody can visit, reported ones first. */
   lake: { id: string; name: string; maker: string; hidden: boolean; reported: boolean }[];
 }
