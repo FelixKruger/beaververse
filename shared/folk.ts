@@ -53,7 +53,7 @@ export class FolkSim {
     return kind === 'hide' ? W.counting : W.tagStart;
   }
   stop(owner: string): void { if (this.game?.owner === owner) { this.game = null; this.folk[2]!.next = 0; } }
-  lead(owner: string, blocks: Block[]): void { const snail = this.folk[5]!; snail.target = owner; snail.next = this.time + 100; snail.job = 'travel'; this.route(snail, FOLK_PLACES.fire!, blocks); }
+  lead(owner: string, blocks: Block[], to: keyof typeof FOLK_PLACES = 'fire'): void { const snail = this.folk[5]!; snail.target = owner; snail.next = this.time + 100; snail.job = 'travel'; this.route(snail, FOLK_PLACES[to]!, blocks); }
   fright(x: number, z: number, wet = false): void {
     for (const f of this.folk) if (Math.hypot(f.at[0] - x, f.at[2] - z) < 14) { f.afraid = 3 + this.random() * 2; f.next = 0; f.wet = wet && Math.hypot(f.at[0] - x, f.at[2] - z) < 5; f.line = f.wet ? W.wet : W.jobs.flee; }
   }

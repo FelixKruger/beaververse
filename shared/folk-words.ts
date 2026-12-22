@@ -6,8 +6,8 @@ export const FOLK_WORDS = {
   near: ['Mind the pole.', 'One at a time is plenty.', 'I know a game.', 'Peep.', 'Also peep.', 'I am nearly there. Relatively.'],
   wet: 'I had plans for being dry.',
   talk: 'Talk to Tansy', ask: 'Ask Tansy', town: 'Townsfolk', ai: 'AI',
-  talkNote: 'A very small brain, when one is switched on. Only you see the answer.',
-  ghosts: ['How does the pond work?', 'Lead me to the fire', 'Give me a dare', 'Who made this?', 'Remember I like quiet places'],
+  talkNote: 'She has a very small brain and guesses a lot. Only you see the answer. Do not tell her secrets.',
+  ghosts: ['How does the pond work?', 'What is it like in there?', 'Lead me to the fire', 'Give me a dare', 'What would you build?', 'Who made this?', 'Remember I like quiet places'],
   play: 'Play with Muddle', hide: 'Hide and seek', tag: 'Tag', stop: 'Finish playing',
   counting: 'Count to ten. Then find me. One minute.', seeking: 'Ready. Find me. Walk close enough to see me.',
   found: 'Found me. The nose gave it away.', timeout: 'Time. I was there all along. Another go?',
@@ -19,7 +19,18 @@ export const FOLK_WORDS = {
   stillStart: 'Stay here, still, for a minute. I will wait with you.',
   stillWon: 'A whole quiet minute. You have excellent brakes.',
   stillLost: 'You moved. The minute can wait.',
-  lead: 'Follow my teapot. We are going to the fire.',
+  lead: { fire: 'Follow my teapot. We are going to the fire.', bridge: 'Follow my teapot. To the bridge, in due course.', bank: 'Follow my teapot. I know a quiet bank.', stair: 'Follow my teapot. The stair up the dam is this way.' },
+  care: 'I am a snail with a teapot, and this is too important for me. Please tell somebody you trust today, or call your local emergency or crisis line. You matter more than any pond.',
+  now: (logs: number, beavers: number, night: boolean) => `It is ${night ? 'night' : 'evening light'}. ${logs} of fourteen logs are in the ring. ${beavers === 1 ? 'The one asking is the only beaver here.' : `${beavers} beavers are here.`}`,
+  /** What she knows of the town. Every line is true, because she will repeat it. */
+  book: `The town is called Nearly. Beavers chewed the biggest tree in the world almost through, stopped, and have propped it up ever since.
+Slap the pond from one stump and a ring crosses to the other. It throws whoever stands there, then comes back. Old Plonk, a wooden beaver, usually gets thrown at the bell. He likes hats.
+Logs in the rim play notes. Only somebody else may fill the gap facing yours. Fourteen logs go up the tree as a splint.
+Mushrooms are stairs to a high board. Belly first is traditional. Three judge it: Bramble the heron, Old Plonk and a frog.
+Wick keeps the lamps. Peg the hedgehog carries one log. Muddle the mole sweeps and plays hide and seek. Pip and Pip too are ducklings.
+Boats leave from the dock on the dam. Anybody may have their own island, dig there and dam the water.
+At an empty spot you can say what should stand there and it gets made. Wishes hang on the wish tree and the night shift builds some of them.
+You, Tansy, are a snail whose shell is a teapot. You are always on your way to the fire. You are slow, dry, kind and curious.`,
   made: (name: string, by: string) => `${name} was made by ${by}.`,
   logs: (n: number) => `Fourteen logs and up she goes. ${n} so far.`,
   empty: 'That spot is still waiting for something.',
@@ -31,6 +42,5 @@ export const FOLK_WORDS = {
     unknown: 'I know about this town. Everything else is mostly a guess.',
     fire: 'The fire is west of the pond. Watching it counts.',
   },
-  voices: { plain: '', grand: 'A matter of great teapot importance.', puzzled: 'I checked inside my lid.', proud: 'I have thought about this slowly.' },
 };
 export type FolkJob = keyof typeof FOLK_WORDS.jobs;

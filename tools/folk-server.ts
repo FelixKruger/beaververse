@@ -8,7 +8,7 @@ import { fileServer } from '../server/files.ts';
 
 let clock = Date.now();
 const store = sqliteStore(join(process.env.DATA_DIR!, 'town.db'));
-const live = liveTown(store, { now: () => clock, talk: { provider: 'openai', daily: 100, transport: { async run(r) { const c=JSON.parse(r.messages[1]!.content); return JSON.stringify({fact:c.facts[0].id,voice:'puzzled',action:c.actions.at(-1)}); } } } });
+const live = liveTown(store, { now: () => clock, talk: { provider: 'openai', daily: 100, transport: { async run() { return JSON.stringify({ say: 'Round, mostly. And it echoes when I agree with myself.', action: 'none' }); } } } });
 const files=fileServer(resolve('dist'));
 const http=createServer((req,res)=>{
   const path=new URL(req.url!,'http://fixture').pathname;
