@@ -17,3 +17,9 @@ data/
 *.db
 *.db-*
 .claude/
+
+cloud/.wrangler/
+cloud/.dev.vars
+cloud/worker-configuration.d.ts
+cloud/seed.json
+cloud/artifacts/

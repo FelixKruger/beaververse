@@ -18,6 +18,10 @@
     "steward": "node server/steward.ts",
     "night": "node --disable-warning=ExperimentalWarning tools/night/run.ts",
     "world": "node tools/night/check.ts",
+    "cloud": "node cloud/dev.ts",
+    "cloud:login": "node cloud/node_modules/wrangler/bin/wrangler.js login",
+    "cloud:deploy": "npm run build && node cloud/prepare.ts && node cloud/node_modules/wrangler/bin/wrangler.js deploy --config cloud/wrangler.jsonc",
+    "cloud:owner-key": "node cloud/node_modules/wrangler/bin/wrangler.js secret put OWNER_KEY --config cloud/wrangler.jsonc",
     "look": "node tools/night/look.ts"
   },
   "dependencies": { "three": "0.187.0", "ws": "8.23.4" },

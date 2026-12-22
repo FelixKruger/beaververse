@@ -1,7 +1,6 @@
 // The door for people's own agents. An agent joins with a one-use code, its person says yes, and it is a small light at
 // their shoulder until they send it home. It can look, talk to its person, try things out and suggest. It can never place anything.
 import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
-import type { IncomingMessage, ServerResponse } from 'node:http';
 import { DOORS, FALLS, LANDS, TREES, WAYS, plainIsle, readIsle } from '../shared/isle.ts';
 import type { Isle } from '../shared/isle.ts';
 import { RINGS, WOODS, noteOf, readLog } from '../shared/log.ts';
@@ -16,6 +15,20 @@ import type { Door, Ledger, OwnerTalk, Piece, Room } from '../shared/room.ts';
 import { DOES, HEARS, LIMITS, SHAPES, STUFF, readThing } from '../shared/thing.ts';
 import type { Thing } from '../shared/thing.ts';
 import { hasBadWords, hasLink, readLine, readName, withoutLinks, wordPair } from '../shared/words.ts';
+
+/** What the door needs from whoever carries the call. Node's own request and response fit, and so does cloud/http.ts. */
+export interface AgentRequest {
+  method?: string; headers: { authorization?: string; 'mcp-session-id'?: string | string[] };
+  on(event: 'data', listener: (chunk: Buffer) => void): unknown;
+  once(event: 'end' | 'error', listener: () => void): unknown;
+  removeAllListeners(event: string): unknown; resume(): unknown;
+}
+export interface AgentResponse {
+  writableEnded: boolean; destroyed: boolean; headersSent: boolean;
+  writeHead(status: number, headers?: Record<string,string>): unknown;
+  setHeader(key: string, value: string): unknown; write(text: string): unknown; end(text?: string): unknown;
+  once(event: 'close', listener: () => void): unknown;
+}
 
 const MIN = 60_000;
 export const AGENT = { codeMs: 10 * MIN, keyMs: 120 * MIN, awayMs: 2 * MIN, quietMs: 90_000, waitMs: 50_000, spaceMs: 15_000, claimMs: 20 * MIN, letters: 240, offers: 3, beats: 8, ahead: 128, meet: 8 } as const;
@@ -411,7 +424,7 @@ export class Agents implements Door {
   // ------------------------------------------------------------ plain web requests
 
   /** Answers /a and /mcp. The caller has already checked where a browser is coming from. */
-  async http(req: IncomingMessage, res: ServerResponse, url: URL, address: string, origin: string): Promise<void> {
+  async http(req: AgentRequest, res: AgentResponse, url: URL, address: string, origin: string): Promise<void> {
     try {
       if (url.pathname === '/mcp') { await this.mcp(req, res, address, origin); return; }
       const path = url.pathname.replace(/\/$/, ''), get = req.method === 'GET', wish = /^\/a\/wish\/([\w-]{1,40})$/.exec(path)?.[1];
@@ -444,7 +457,7 @@ export class Agents implements Door {
   private greeting(g: Grant) { return { twoWords: g.match, you: g.companion.name, tell: `Say to your person: my two words are "${g.match}". They tap "It’s mine" if theirs are the same.` }; }
 
   /** A slow answer that stays alive: a space now and then, which JSON does not mind, then the answer. */
-  private async hold(res: ServerResponse, answer: Promise<unknown>, wrap: (answer: unknown) => unknown): Promise<void> {
+  private async hold(res: AgentResponse, answer: Promise<unknown>, wrap: (answer: unknown) => unknown): Promise<void> {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
     res.write(' ');
     const beat = setInterval(() => res.write(' '), this.spaceMs);
@@ -453,7 +466,7 @@ export class Agents implements Door {
 
   // ------------------------------------------------------------ the same door, as tools
 
-  private async mcp(req: IncomingMessage, res: ServerResponse, address: string, origin: string): Promise<void> {
+  private async mcp(req: AgentRequest, res: AgentResponse, address: string, origin: string): Promise<void> {
     const id = req.headers['mcp-session-id'], sessionKey = typeof id === 'string' ? digest(id).toString('hex') : '', session = this.sessions.get(sessionKey);
     if (req.method === 'DELETE') {
       if (session?.grant && this.grants.get(session.grant.owner) === session.grant) this.home(session.grant.owner);
@@ -603,16 +616,16 @@ function blend(mine: Isle, part: Fields): Isle | null {
 
 // ---------------------------------------------------------------- web plumbing
 
-function send(res: ServerResponse, status: number, body: unknown): void {
+function send(res: AgentResponse, status: number, body: unknown): void {
   if (res.writableEnded || res.destroyed) return;
   if (res.headersSent) { res.end(); return; }
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...(status === 429 ? { 'Retry-After': '10' } : {}), ...(status === 413 || status === 408 ? { Connection: 'close' } : {}) });
   res.end(`${JSON.stringify(body)}\n`);
 }
-const rpc = (res: ServerResponse, id: string | number | null, body: Fields, status = 200): void => send(res, status, { jsonrpc: '2.0', id, ...body });
+const rpc = (res: AgentResponse, id: string | number | null, body: Fields, status = 200): void => send(res, status, { jsonrpc: '2.0', id, ...body });
 
 const BODY = 420_000;
-function readBody(req: IncomingMessage): Promise<Fields> {
+function readBody(req: AgentRequest): Promise<Fields> {
   return new Promise((done, failed) => {
     const chunks: Buffer[] = [];
     let size = 0;

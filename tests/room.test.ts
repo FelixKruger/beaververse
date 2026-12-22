@@ -579,6 +579,22 @@ test('stale tabs and offline edits keep both versions instead of overwriting ano
   assert.notEqual(r.handle('tab', { t: 'isle-save', id: first.id, isle: plainIsle(88) }), null);
 });
 
+test('a crafted key never gets the tag, the islands or the things of somebody who is already here', () => {
+  const t = new Town(), r = t.room(), key = 'craftedcraftedcrafted0', wished = t.come(r, 'probe', { key }).you.id;
+  r.leave('probe');
+  // The same town, but that tag already belongs to somebody with another key.
+  const u = new Town(), q = u.room(), owner = u.come(q, 'owner'), mine = ledgerOf(u.store);
+  mine.record({ k: 'person', at: u.ms, keeper: { ...mine.find(owner.key)!.keeper, id: wished } });
+  mine.record({ k: 'isle-put', at: u.ms, by: wished, id: 'iownerisland', isle: plainIsle(4) });
+  const thief = u.come(q, 'thief', { key });
+  assert.notEqual(thief.you.id, wished);
+  assert.equal(thief.own.length, 0);
+  assert.notEqual(q.handle('thief', { t: 'isle-act', action: 'delete', id: 'iownerisland' }), null);
+  // Somebody honest who has kept nothing is still the same beaver after the town restarts.
+  const v = new Town();
+  assert.equal(v.come(v.room(), 'x', { key }).you.id, wished);
+});
+
 test('quick changes from one window are one island, however slow the line is', () => {
   const t = new Town(), r = t.room(), a = t.come(r, 'a'), own = () => ownIsles(ledgerOf(t.store).world, a.you.id);
   r.handle('a', { t: 'isle-act', action: 'new', isle: plainIsle(1) });

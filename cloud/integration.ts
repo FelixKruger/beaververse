@@ -1,0 +1,83 @@
+import { build } from '../node_modules/esbuild/lib/main.js';
+// Run after a Wrangler dry-run bundle. Isolated workerd, temporary SQLite, headless muted Chrome.
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { chromium } from '../node_modules/playwright-core/index.mjs';
+import { WebSocket } from '../node_modules/ws/wrapper.mjs';
+import { once } from 'node:events';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { PROTOCOL } from '../shared/protocol.ts';
+import { plainLog } from '../shared/log.ts';
+import { stumpAt } from '../shared/pond.ts';
+const persist = mkdtempSync(join(tmpdir(),'nearly-cloud-')), port=8793, url=`http://127.0.0.1:${port}`;
+const out = resolve('artifacts/cloud'); mkdirSync(out,{recursive:true});
+const start = async () => {
+  const child=spawn(process.execPath,['cloud/fixture.ts',persist],{stdio:['ignore','pipe','pipe'],detached:process.platform!=='win32'});
+  child.stderr.on('data',d=>process.stderr.write(d));
+  await new Promise<void>((ok,no)=>{child.stdout.on('data',d=>{if(String(d).includes('READY'))ok();});child.once('exit',code=>no(new Error(`Fixture exited ${code}`)));});
+  return { async dispose() { if(child.exitCode !== null)return; if(process.platform==='win32') spawnSync('taskkill',['/PID',String(child.pid),'/T','/F'],{stdio:'ignore'}); else process.kill(-child.pid!,'SIGKILL'); await once(child,'exit').catch(()=>{}); } };
+};
+await build({entryPoints:['cloud/probe.ts'],outfile:'cloud/artifacts/probe.js',bundle:true,format:'esm',platform:'neutral',external:['cloudflare:*','node:*']});
+let mf=await start(), browser;
+const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
+const clients:WebSocket[]=[];
+async function come(more={}) {
+  const ws=new WebSocket(url.replace('http','ws')+'/live'), heard:any[]=[]; clients.push(ws); ws.on('message',d=>heard.push(JSON.parse(String(d)))); await once(ws,'open');
+  const say=(m:unknown)=>ws.send(JSON.stringify(m));
+  const hear=async(t:string,ok=(m:any)=>true,ms=7000)=>{const until=Date.now()+ms;do { const i=heard.findIndex(m=>m.t===t&&ok(m)); if(i>=0)return heard.splice(i,1)[0]; await sleep(10); }while(Date.now()<until);throw new Error(`Missing ${t}: ${JSON.stringify(heard).slice(0,400)}`);};
+  say({t:'hello',v:PROTOCOL,key:null,name:null,coat:null,room:null,...more});return {ws,say,hear,welcome:await hear('welcome')};
+}
+const results:string[]=[];
+try {
+  const health=await fetch(url+'/health'); if(!health.ok) throw new Error(await health.text());
+  const island=await fetch(url+'/world/isles/room-for-one.json',{headers:{Origin:'https://page.example'}});assert.equal(island.status,200);assert.equal(island.headers.get('Access-Control-Allow-Origin'),'https://page.example');assert.equal((await fetch(url+'/world/isles/room-for-one.json',{headers:{Origin:'https://evil.example'}})).status,403);
+  const big=await fetch(url+'/__probe',{method:'POST'}).then(r=>r.json()) as any;assert.ok(big.bytes>6_000_000);
+  const a=await come(),b=await come(); assert.equal(a.welcome.room,b.welcome.room);
+  a.say({t:'log',slot:0,log:plainLog(0)}); const kept=await a.hear('kept'); assert.equal((await b.hear('rim')).log.id,kept.id); results.push('Two players share a room; log is kept and broadcast.');
+  const [ax,az]=stumpAt('A'),[bx,bz]=stumpAt('B');
+  a.say({t:'move',at:[ax,1,az],yaw:0,mode:'stand',vy:0});b.say({t:'move',at:[bx,1,bz],yaw:0,mode:'stand',vy:0});await sleep(100);
+  const beat=(Date.now()-a.welcome.zero)/1000*96/60;
+  a.say({t:'slap',stump:'A',x:ax,z:az,beat,hold:0.2,off:0});await a.hear('wave');
+  const arrival=await b.hear('arrive',m=>m.a.stump==='B',9000);assert.ok(arrival.who.includes(b.welcome.you.id));results.push('A slap reaches the other player on the far stump.');
+  const friends=await come({room:'new'}),friend=await come({room:friends.welcome.room});assert.equal(friend.welcome.room,friends.welcome.room);results.push('Friends meet in the same coded room.');
+  a.say({t:'agent-invite'});const invite=await a.hear('agent',m=>m.state==='invited');
+  const joined=await fetch(url+'/a/hello',{method:'POST',body:JSON.stringify({code:invite.code,name:'Moth',form:{wings:4,hue:45,beat:3}})}); assert.equal(joined.status,201);const agent:any=await joined.json();await a.hear('agent',m=>m.state==='knocking');
+  const headers={Authorization:`Bearer ${agent.key}`};
+  const wait=fetch(url+'/a/look?wait=1',{headers}).then(r=>r.json());await sleep(100);a.say({t:'agent-mine',yes:true});assert.equal((await wait as any).you.state,'here');
+  const offered=await fetch(url+'/a/offer',{method:'POST',headers,body:JSON.stringify({what:'log',slot:2,log:plainLog(1),why:'A second voice.'})});assert.equal(offered.status,200);const offer=await a.hear('offer');a.say({t:'offer-answer',id:offer.offer.id,yes:true});await a.hear('kept');
+  await fetch(url+'/a/look',{headers}).then(r=>r.text());
+  const began=Date.now(); const quiet=await fetch(url+'/a/look?wait=1',{headers}).then(r=>r.json()) as any; assert.equal(quiet.you.state,'here'); assert.ok(Date.now()-began>=49_000);
+  results.push('Agent joins, waits for approval, offers a log; owner accepts. A quiet wait streams for 50 seconds.');
+  assert.equal((await fetch(url+'/a',{headers:{Origin:'https://evil.example'}})).status,403);
+  assert.equal((await fetch(url+'/a',{headers:{Origin:'https://page.example'}})).status,200);
+  assert.equal((await fetch(url+'/a/offer',{method:'POST',headers,body:'x'.repeat(430000)})).status,413);
+  assert.equal((await fetch(url+'/owner')).status,401);
+  assert.equal((await fetch(url+'/owner',{headers:{Authorization:'Bearer fixture-owner-only'}})).status,200);
+  const mcp=await fetch(url+'/mcp',{method:'POST',body:JSON.stringify({jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-06-18'}})}); assert.equal(mcp.status,200);assert.ok(mcp.headers.get('mcp-session-id'));results.push('MCP initializes; wrong origins, body limits and owner authentication enforced.');
+  // Browser proof on desktop and phone. No existing desktop surfaces are captured.
+  browser=await chromium.launch({channel:'chrome',headless:true,args:['--mute-audio','--autoplay-policy=user-gesture-required']});
+  const errors:string[]=[];const pages=[];
+  for(const [i,viewport] of [{width:1280,height:720},{width:390,height:844}].entries()){
+    const context=await browser.newContext({viewport,...(i?{isMobile:true,hasTouch:true}:{})});const page=await context.newPage();pages.push(page);page.on('pageerror',e=>errors.push(e.message));await page.goto(url);await page.waitForFunction(()=> (window as any).beaver?.link.state==='live',{},{timeout:60000});await page.waitForFunction(()=> (window as any).beaver?.town.built,{},{timeout:60000});await page.getByText('Slip in quietly',{exact:true}).click();await sleep(1200);await page.screenshot({path:join(out,i?'phone.png':'desktop.png')});
+  }
+  assert.equal(await pages[0].evaluate(()=> (window as any).beaver.room),await pages[1].evaluate(()=> (window as any).beaver.room));
+  await pages[0].evaluate(()=> (window as any).beaver.link.send({t:'log',slot:4,log:{v:1,wood:0,cut:Array(32).fill(100)}})); await sleep(250);
+  const secondId=await pages[1].evaluate(()=> (window as any).beaver.myId);await pages[0].waitForFunction(id=>(window as any).beaver.others.all.has(id),secondId);
+  const browserId=await pages[0].evaluate(()=> (window as any).beaver.myId);
+  // Kill the exact disposable process tree while people are still connected.
+  await mf.dispose();mf=await start();
+  const again=await come({key:a.welcome.key});assert.equal(again.welcome.you.id,a.welcome.you.id);assert.ok(again.welcome.rim.some((l:any)=>l.id===kept.id));
+  assert.equal((await fetch(url+'/a/look',{headers})).status,401);
+  assert.deepEqual(await fetch(url+'/__probe').then(r=>r.json()),big);results.push('A 6.4 MB town snapshot loads intact from real Durable Object SQL after abrupt kill.');
+  await pages[0].waitForFunction((id)=> (window as any).beaver?.link.state==='live' && (window as any).beaver.myId===id,browserId,{timeout:20000});
+  const stolen:any[]=[];const context=pages[0].context();await context.routeWebSocket('ws://evil.test/live',ws=>ws.onMessage(m=>stolen.push(JSON.parse(String(m)))));
+  const bad=await context.newPage();const key=await pages[0].evaluate(()=> (window as any).beaver.save.key);const requests:string[]=[];bad.on('request',r=>requests.push(r.url()));await bad.goto(url+'/?server=http://evil.test#beaver='+key);await bad.waitForFunction(()=> (window as any).beaver?.link.state==='live');assert.equal(stolen[0].key,null);assert.ok((await bad.locator('[role=status]').allTextContents()).some(t=>t.includes('evil.test')));assert.ok(requests.every(r=>!r.includes(key)));await bad.close();results.push('A malicious alternate-town link receives no existing key; its town label is visible; network request URLs contain no fragment key.');
+  assert.deepEqual(errors,[]);results.push('Abrupt process-tree kill preserves kept log and identity; browser reconnects; expired agent gets 401. Desktop and phone share the town without page errors.');
+  // Fill address allowance and verify the next socket is refused.
+  for(let i=0;i<21;i++) await come();
+  const denied=new WebSocket(url.replace('http','ws')+'/live');denied.on('error',()=>{});const [,response]=await once(denied,'unexpected-response');assert.equal(response.statusCode,429);denied.terminate();
+  results.push('Per-address socket limit enforced.');
+  writeFileSync(join(out,'results.txt'),results.join('\n')+'\n'); console.log(results.join('\n'));
+} finally { for(const c of clients)c.terminate();await browser?.close();await mf.dispose();rmSync(persist,{recursive:true,force:true,maxRetries:5,retryDelay:100}); }

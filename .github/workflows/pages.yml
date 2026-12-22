@@ -1,4 +1,4 @@
-# Builds the game from main and puts it on GitHub Pages. That copy has no room server, so you play it alone.
+# Builds the page; TOWN_ADDRESS optionally points it at the shared live town.
 name: pages
 on:
   push:
@@ -25,6 +25,8 @@ jobs:
       - run: node tools/night/check.ts
       - run: npm test
       - run: npm run build
+        env:
+          BEAVER_SERVER: ${{ vars.TOWN_ADDRESS }}
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: dist

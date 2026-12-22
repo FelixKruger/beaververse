@@ -29,9 +29,12 @@ Then open <http://127.0.0.1:4173>. Open it in a second window with a different b
 | `PORT` | where it listens | 4173 |
 | `HOST` | `0.0.0.0` lets other machines in | only this computer |
 | `DATA_DIR` | where the town is kept, one SQLite file | `./data` |
+| `ALLOWED_ORIGINS` | exact extra page origins, separated by commas | only this server |
 | `PUBLIC_ORIGIN` | the address people use, if it sits behind https | whatever the browser used |
 
 Back up `DATA_DIR` and you have backed up the town. `node server/export.ts` writes it out as one readable file, with no keys and no wishes in it.
+
+For a public link with no server to maintain, see [Go live on Cloudflare](docs/GO-LIVE.md). `npm ci --ignore-scripts --prefix cloud` followed by `npm run cloud` runs the same adapter locally without an account.
 
 ## How the pond works
 

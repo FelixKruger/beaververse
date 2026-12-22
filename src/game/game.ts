@@ -19,6 +19,7 @@ import type { Other } from '../play/others.ts';
 import { prepareOpeningSound, Sound } from '../play/sound.ts';
 import { LEANINGS, Taste } from '../play/taste.ts';
 import { Link } from '../net/link.ts';
+import { beaverLink, currentTown, linkedKey, usualTown } from '../net/town.ts';
 import { createUi } from '../ui/ui.ts';
 import type { AgentCard, ComposeKind, PanelData, PanelKind, Prompt, Tag, Ui } from '../ui/contract.ts';
 import { CONTROLS, ISLE } from '../ui/words.ts';
@@ -666,11 +667,11 @@ export class Game {
     else void navigator.clipboard?.writeText(text).then(() => this.ui.line(words.copied.friend), () => this.ui.line(url, 15));
     this.taste.saw('invite');
   }
-  friendLink(): string { const u = new URL(location.origin + location.pathname); if (this.room) u.searchParams.set('meet', this.room); return u.href; }
+  friendLink(): string { const u = new URL(location.origin + location.pathname); if (currentTown() && currentTown() !== usualTown()) u.searchParams.set('server',currentTown()!); if (this.room) u.searchParams.set('meet', this.room); return u.href; }
   private keyFromLink(): string | null {
-    const m = /^#beaver=([\w-]{16,})$/.exec(location.hash);
-    if (m) history.replaceState(null, '', location.pathname + location.search);
-    return m?.[1] ?? null;
+    const key = linkedKey(location.href, currentTown(), usualTown());
+    if (location.hash.startsWith('#beaver=')) history.replaceState(null, '', location.pathname + location.search);
+    return key;
   }
 
   private rideAgain(): void { this.me.at.set(GATE.x, GATE.y, GATE.z); this.me.yaw = GATE.yaw; this.me.state = 'gate'; this.phase = 'gate'; this.strain = 0; this.town.flume.reset(); this.eye.cut(); this.ui.button({ label: words.letGo, icon: 'paw', charge: 1 }); this.taste.saw('jump'); }
@@ -785,7 +786,7 @@ export class Game {
     const n = this.others.all.size;
     return {
       agent: this.agent, beads: this.taste.beads(), settings: this.save.settings,
-      me: { name: this.name, coat: this.save.coat, keyLink: `${location.origin}${location.pathname}#beaver=${this.save.key ?? ''}`, friendLink: this.friendLink(), friends: this.friends },
+      me: { name: this.name, coat: this.save.coat, keyLink: beaverLink(this.save.key ?? ''), friendLink: this.friendLink(), friends: this.friends },
       isle: this.sailing.card(), isles: this.isles, news: this.news, wishes: this.wishes, phrases: PHRASES,
       company: this.link?.state === 'alone' ? words.company.alone : this.link?.state === 'lost' ? words.company.lost : n === 0 ? words.company.justYou : words.company.others(n),
     };

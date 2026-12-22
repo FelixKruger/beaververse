@@ -26,6 +26,9 @@ export const HUD = {
   tap: 'tap',
 };
 
+/** Shown all the time when a link has led to a town somebody else runs. */
+export const ELSEWHERE = (host: string) => `This town is run by ${host}`;
+
 /* ---------- Name tags ---------- */
 export const TAGS = {
   /** After an agent's name, when the name does not already say whose it is. */

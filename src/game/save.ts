@@ -2,6 +2,7 @@
 import type { OwnIsle, RemovedIsle, Coat } from '../../shared/protocol.ts';
 import type { Isle } from '../../shared/isle.ts';
 import type { Settings } from '../ui/contract.ts';
+import { saveKey, currentTown } from '../net/town.ts';
 import { tier } from '../engine/quality.ts';
 
 export interface Save { key: string | null; name: string | null; coat: Coat; visits: number; rode: boolean; done: string[]; taste: string | null; settings: Settings; isle: Isle | null; islands: OwnIsle[]; pendingIslands: OwnIsle[]; removed: RemovedIsle | null; last: number }
@@ -19,9 +20,10 @@ export function migrateSave(raw: Partial<Save>, base: Save): Save {
 export function loadSave(): Save {
   const base = fresh();
   try {
-    const raw = JSON.parse(localStorage.getItem('beaver.save') ?? 'null') as Partial<Save> | null;
+    // An older save belonged to the town this page came from, and only that town may have it.
+    const raw = JSON.parse((localStorage.getItem(saveKey()) ?? (currentTown() === location.origin ? localStorage.getItem('beaver.save') : null)) ?? 'null') as Partial<Save> | null;
     if (raw) return migrateSave(raw, base);
   } catch { /* unreadable or blocked: start fresh */ }
   return base;
 }
-export function keepSave(save: Save): void { try { localStorage.setItem('beaver.save', JSON.stringify(save)); } catch { /* private window */ } }
+export function keepSave(save: Save): void { try { localStorage.setItem(saveKey(), JSON.stringify(save)); } catch { /* private window */ } }

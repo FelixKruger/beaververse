@@ -1,0 +1,12 @@
+{
+  "name": "nearly-cloud",
+  "private": true,
+  "type": "module",
+  "description": "The same town on Cloudflare. Kept apart so the game itself needs only two packages.",
+  "scripts": {
+    "dev": "node dev.ts"
+  },
+  "devDependencies": {
+    "wrangler": "4.173.1"
+  }
+}

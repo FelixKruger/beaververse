@@ -9,6 +9,7 @@ import { Walk } from '../engine/walk.ts';
 import type { IsleAction, MyIsle } from '../ui/contract.ts';
 import { buildIsle } from '../isle/build.ts';
 import { fetchIsle, isleFile } from '../isle/github.ts';
+import { currentTown } from '../net/town.ts';
 import { dream, ISLE_STARTERS } from '../../shared/isle-words.ts';
 import { newId } from '../../shared/room.ts';
 import { ISLE } from '../ui/words.ts';
@@ -151,7 +152,7 @@ export class Sailing implements Ground {
     if (own) { this.selected = own.id; const found = own.repo ? await fetchIsle(own.repo) : null; const isle = found?.ok ? found.isle : own.isle; await this.go(isle, true, isle.name, '', own.id); return; }
     const known = this.game.islesOut.find((c) => c.id === where), repo = known?.repo ?? (where.includes('/') ? where.replace(/^gh:/, '') : null);
     if (repo) { const r = await fetchIsle(repo); if (r.ok) await this.go(r.isle, false, r.isle.name, '', known?.id ?? `gh:${r.from}`); else this.game.ui.line(r.why, 9); return; }
-    try { const r = await fetch(`world/isles/${encodeURIComponent(where)}.json`), isle = r.ok ? readIsle(await r.json()) : null; if (isle) { await this.go(isle, false, isle.name, '', where); return; } } catch { /* said below */ }
+    try { const r = await fetch(`${currentTown() ? `${currentTown()}/` : ''}world/isles/${encodeURIComponent(where)}.json`), isle = r.ok ? readIsle(await r.json()) : null; if (isle) { await this.go(isle, false, isle.name, '', where); return; } } catch { /* said below */ }
     this.game.ui.line(lines.isle.lost, 6);
   }
 

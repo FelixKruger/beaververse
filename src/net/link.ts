@@ -3,15 +3,15 @@ import { KeyValueStore, Room } from '../../shared/room.ts';
 import { beatAt } from '../../shared/pond.ts';
 import { PROTOCOL } from '../../shared/protocol.ts';
 import type { Coat, ToRoom, ToYou } from '../../shared/protocol.ts';
+import { currentTown, usualTown } from './town.ts';
 
 export interface Hello { key: string | null; name: string | null; coat: Coat; room: string | null }
 
 /** Where the town lives. A page can name another server; GitHub Pages has none of its own. */
 function townUrl(): string | null {
-  const asked = new URLSearchParams(location.search).get('server') ?? document.querySelector<HTMLMetaElement>('meta[name="beaver-server"]')?.content;
-  if (asked) { try { const u = new URL(asked); return u.protocol === 'https:' || u.protocol === 'http:' ? `${u.protocol === 'https:' ? 'wss' : 'ws'}://${u.host}/live` : null; } catch { return null; } }
-  if (location.hostname.endsWith('github.io') || !location.protocol.startsWith('http')) return null;
-  return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/live`;
+  const town = currentTown();
+  if (!town || (location.hostname.endsWith('github.io') && town === location.origin)) return null;
+  return `${town.replace(/^http/, 'ws')}/live`;
 }
 
 export class Link {
@@ -46,7 +46,7 @@ export class Link {
   private set(state: Link['state']): void { if (this.state !== state) { this.state = state; this.change(state); } }
 
   private take(m: ToYou): void {
-    if (m.t === 'welcome') { this.zero = m.zero; this.offset = m.now - Date.now(); this.best = Infinity; this.hello.key = m.key; for (const wait of [50, 350, 900]) setTimeout(() => this.send({ t: 'ping', at: Date.now() }), wait); }
+    if (m.t === 'welcome') { this.zero = m.zero; this.offset = m.now - Date.now(); this.best = Infinity; this.hello.key = m.key; this.hello.room = m.room; for (const wait of [50, 350, 900]) setTimeout(() => this.send({ t: 'ping', at: Date.now() }), wait); }
     // Trust the quickest round trip: it has the least guesswork in it.
     if (m.t === 'pong') { const trip = Date.now() - m.at; if (trip <= this.best + 4) { this.best = trip; this.offset = m.now + trip / 2 - Date.now(); } else this.best += 2; return; }
     this.hear(m);

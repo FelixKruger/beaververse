@@ -1,6 +1,6 @@
 // Bundles the game into dist/. Plain files, so GitHub Pages or any static host can serve them.
 import { build } from 'esbuild';
-import { cpSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
@@ -18,6 +18,12 @@ export async function bundle({ dev = false, out = join(root, 'dist'), only = '' 
     minify: !dev, sourcemap: dev ? 'inline' : false, logLevel: 'warning', define: { __DEV__: String(dev) },
   });
   if (existsSync(join(root, 'public'))) cpSync(join(root, 'public'), out, { recursive: true });
+  if (process.env.BEAVER_SERVER) {
+    const origin = new URL(process.env.BEAVER_SERVER).origin;
+    if (!/^https?:/.test(origin)) throw new Error('BEAVER_SERVER needs http or https.');
+    const page = join(out, 'index.html');
+    writeFileSync(page, readFileSync(page, 'utf8').replace('</head>', `<meta name="beaver-server" content="${origin.replaceAll('&','&amp;').replaceAll('"','&quot;')}"></head>`));
+  }
   if (existsSync(join(root, 'world'))) cpSync(join(root, 'world'), join(out, 'world'), { recursive: true });
 }
 

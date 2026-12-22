@@ -1,0 +1,1 @@
+{"extends":"../tsconfig.json","compilerOptions":{"module":"ESNext","moduleResolution":"Bundler","resolveJsonModule":true},"include":["worker.ts","http.ts","store.ts","worker-configuration.d.ts"]}

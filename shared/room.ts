@@ -437,6 +437,14 @@ export class Ledger {
     if (this.expected.size > 5000) this.expected.delete(this.expected.keys().next().value!);
   }
 
+  /** Is this tag already somebody else's? Anyone written down, anyone here or only just gone, and whoever made something in a town that came from a file. */
+  knows(id: string, hash: string): boolean {
+    const w = this.world, kept = w.people[id];
+    if (kept) return kept.hash !== hash;
+    if ([...this.expected.values()].some((e) => e.keeper.id === id && e.keeper.hash !== hash)) return true;
+    return [...w.rim, ...w.bands.flatMap((b) => b.logs), ...Object.values(w.pieces).flat(), ...w.wishes].some((x) => x.by === id) || Object.entries(w.isles).some(([key, i]) => (i.by ?? key) === id) || id in w.links || id in w.removed;
+  }
+
   plonkThrown(hat: string): void { this.thrown.set(hat, (this.thrown.get(hat) ?? 0) + 1); }
 
   tick(now: number): void {
@@ -614,8 +622,12 @@ export class Room {
 
     let key = h.key as string, keeper = known?.keeper;
     if (!keeper) {
-      key = newKey();
-      keeper = { id: newId('b'), hash: sha256(key), name: friendlyName(this.random), chosen: false, coat: PLAIN_COAT, mark: 1 + Math.floor(this.random() * 999), slapped: false, seen: 0, logs: 0 };
+      // A visitor who has kept nothing still returns as the same beaver after a server restart, without writing a visitor record.
+      key = typeof h.key === 'string' && /^[A-Za-z0-9_-]{22}$/.test(h.key) ? h.key : newKey();
+      const hash = sha256(key), wished = 'b' + BigInt('0x' + hash.slice(0, 13)).toString(36).padStart(10, '0').slice(-10);
+      // The tag is public and short, so a patient stranger could craft a key that lands on somebody else's. Then they get another.
+      const id = this.ledger.knows(wished, hash) ? newId('b') : wished;
+      keeper = { id, hash, name: friendlyName(this.random), chosen: false, coat: PLAIN_COAT, mark: 1 + parseInt(hash.slice(13, 17), 16) % 999, slapped: false, seen: 0, logs: 0 };
     }
     const wanted = h.name === null || h.name === undefined || h.name === keeper.name ? null : readName(h.name), coat = readCoat(h.coat) ?? keeper.coat;
     const name = wanted?.ok ? wanted.name : keeper.name, chosen = wanted?.ok ? !isFriendlyName(name) : keeper.chosen;

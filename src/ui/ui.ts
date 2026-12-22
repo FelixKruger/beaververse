@@ -11,7 +11,8 @@ import { Panels } from './panels.ts';
 import { Stick } from './stick.ts';
 import { Tags } from './tags.ts';
 import type { Bounds } from './tags.ts';
-import { CONTROLS, HUD } from './words.ts';
+import { elsewhere } from '../net/town.ts';
+import { CONTROLS, ELSEWHERE, HUD } from './words.ts';
 
 export const createUi: CreateUi = (root, on) => {
   const glass = new Glass(), tags = new Tags(), stick = new Stick(), notes = new Notes(on), composer = new Composer(on), panels = new Panels(on);
@@ -40,6 +41,8 @@ export const createUi: CreateUi = (root, on) => {
   light.addEventListener('click', e => { if(!e.detail) on.light(); });
   root.append(jump, light);
   root.append(tags.heard, notes.pinned, notes.low, pegs, shade, composer.el, panels.el, inset);
+  const host = elsewhere();
+  if (host) root.append(h('p', { class: 'elsewhere', role: 'status' }, ELSEWHERE(host)));
   followKeyboard(root);
 
   /* ---------- Where things may stand ---------- */
