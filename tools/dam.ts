@@ -50,8 +50,8 @@ export async function damScene(a: Page, out: string, phone: boolean, joinFriend:
   if (held.upstream <= arriving.upstream || breach.downstream <= held.downstream || breach.upstream >= held.upstream || breach.speed < held.speed + 0.2) throw new Error(`Pond/breach did not move water: ${JSON.stringify({ arriving, held, breach })}`);
   await a.getByRole('button', { name: 'Undo', exact: true }).click(); await wait(2500); await snap(a, 'undo-dam');
   const room = await run<string>(a, 'beaver.room'), b = await joinFriend(`meet=${room}`);
-  await b.waitForFunction('beaver?.town.built', undefined, { timeout: 60000 }); await run(b, 'beaver.slipIn()'); await wait(900);
-  await run(b, `beaver.sailing.sail(${JSON.stringify(id)})`); await b.waitForFunction('beaver.phase==="isle"', undefined, { timeout: 20000 }); await setup(b);
+  await b.waitForFunction('window.beaver?.arrival?.ready', undefined, { timeout: 60000 }); await run(b, 'beaver.slipIn()'); await wait(900);
+  await run(b, `beaver.sailing.sail(${JSON.stringify(id)})`); await b.waitForFunction('window.beaver?.phase==="isle"', undefined, { timeout: 20000 }); await setup(b);
   await run(b, 'beaver.me.place(-5.2,beaver.sailing.view.floor(-5.2,4),4,-1.5)'); await wait(500);
   const same = () => Promise.all([a, b].map(p => run<string>(p, 'JSON.stringify(beaver.sailing.view.stream.earth.earth)'))).then(([x, y]) => x === y);
   if (!await same()) throw new Error('Late friend has different land');
@@ -59,7 +59,7 @@ export async function damScene(a: Page, out: string, phone: boolean, joinFriend:
   if (!await same()) throw new Error('Live stroke did not reach friend'); await snap(b, 'friend-live-stroke');
   await a.getByRole('button', { name: 'Done', exact: true }).click();
   const before = await run<string>(a, 'JSON.stringify(beaver.sailing.view.stream.earth.earth)');
-  await a.reload(); await a.waitForFunction('beaver?.town.built', undefined, { timeout: 60000 }); await run(a, 'beaver.slipIn()'); await wait(700); await run(a, `beaver.sailing.sail(${JSON.stringify(id)})`); await wait(1500); await setup(a);
+  await a.reload(); await a.waitForFunction('window.beaver?.town.built', undefined, { timeout: 60000 }); await run(a, 'beaver.slipIn()'); await wait(700); await run(a, `beaver.sailing.sail(${JSON.stringify(id)})`); await wait(1500); await setup(a);
   if (await run<string>(a, 'JSON.stringify(beaver.sailing.view.stream.earth.earth)') !== before) throw new Error('Reload changed the earth'); await snap(a, 'reloaded-land');
   const cdp = await a.context().newCDPSession(a), perf: unknown[] = [];
   for (const throttle of [1, 6]) {
