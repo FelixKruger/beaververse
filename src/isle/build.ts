@@ -67,7 +67,7 @@ const CHANGE = 1.5;
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const LAMPS = 30, SOLIDS = 220, RIBBONS = 14, DISCS = 64;
 
-interface Stood { spec: Placed; holder: Group; view: ThingView | null; from: Vector3; to: Vector3; drift: Vector3; size: number; gone: boolean; age: number }
+interface Stood { spec: Placed; holder: Group; view: ThingView | null; from: Vector3; to: Vector3; drift: Vector3; size: number; gone: boolean; /** The beat when running water last told it. */ rang: number; age: number }
 /** Bits of an older island on their way out, or a newer one on its way in. */
 interface Moving { object: Object3D; from: number; to: number; done?: () => void }
 
@@ -98,6 +98,8 @@ export function buildIsle(first: Isle, stage: Stage): IsleView {
   const ribbonPool: Extract<Deck, { kind: 'ribbon' }>[] = Array.from({ length: RIBBONS }, () => ({ kind: 'ribbon', points: [], width: 0 }));
   const discPool: Extract<Deck, { kind: 'disc' }>[] = Array.from({ length: DISCS }, () => ({ kind: 'disc', x: 0, y: 0, z: 0, r: -1 }));
   const things = new Map<string, Stood>();
+  /** Things still to be put together, nearest the shore first. */
+  const waiting: (() => void)[] = [];
   const moving: Moving[] = [];
   let ribbon: Mesh | null = null, kept = -1, props: Props, roots: () => void = () => {}, before: { wind: number; wx: number; wz: number; fogY: number } | null = null, gone = false;
   const hourBefore = stage.hour;
@@ -202,18 +204,19 @@ export function buildIsle(first: Isle, stage: Stage): IsleView {
 
   function place(list: Placed[], atOnce: boolean): void {
     for (const [id, s] of things) if (!list.some((p) => p.id === id && same(p.thing, s.spec.thing) && p.size === s.spec.size)) { s.gone = true; s.age = 0; things.delete(id); things.set(`${id} going ${Math.round(U.uTime.value * 1000)}`, s); }
+    // The nearest to where you step ashore come first.
     for (const spec of list) {
       const to = seat(spec), old = things.get(spec.id);
       if (old) { old.spec = spec; old.from.copy(old.holder.position); old.to.copy(to); old.age = 0; old.holder.rotation.y = spec.yaw; continue; }
       const holder = new Group(); holder.position.copy(to); holder.rotation.y = spec.yaw; holder.scale.setScalar(atOnce ? 1 : 0.001);
-      const s: Stood = { spec, holder, view: null, from: to.clone(), to, drift: new Vector3(), size: 1, gone: false, age: atOnce ? 9 : 0 };
+      const s: Stood = { spec, holder, view: null, from: to.clone(), to, drift: new Vector3(), size: 1, gone: false, rang: -99, age: atOnce ? 9 : 0 };
       things.set(spec.id, s); group.add(holder);
-      void import('../make/build.ts').then((make) => {
+      void import('../make/build.ts').then((make) => { waiting.push(() => {
         if (gone || s.gone) return;
         const v = make.buildThing(spec.thing, { size: spec.size }); s.view = v;
         v.onNote = (midi, beat) => view.onNote?.(midi, [holder.position.x, holder.position.y + v.height * 0.5, holder.position.z], beat - beatNow());
         holder.add(v.group); pools();
-      }).catch(() => {
+      }); }).catch(() => {
         // The shapes could not be fetched. A soft lump of the right size and colour keeps the place.
         if (gone || s.gone) return;
         const kit = new Kit(3), wide = Math.min(1, spec.size * 0.4); kit.rock(0, wide * 0.7, 0, wide, wide * 0.8, wide, { color: spec.thing.parts[0]!.c, kind: 'cloth' }, 6);
@@ -301,6 +304,8 @@ export function buildIsle(first: Isle, stage: Stage): IsleView {
     for (const s of props.loose) { const b = s.userData.beat as number; s.position.y = (s.userData.home as number) + Math.sin(time * 0.5 + b) * 0.22; s.rotation.set(Math.sin(time * 0.23 + b) * 0.25, time * 0.08 + b, 0); }
     const player = U.uPlayer.value.y > -900 ? U.uPlayer.value : stage.focus, beat = beatNow();
     const near: { d: number; l: Lamp }[] = [];
+    // A few things a frame, so that stepping ashore never freezes, however full the island is.
+    for (const until = performance.now() + 8; waiting.length && performance.now() < until;) waiting.shift()!();
     for (const [id, s] of things) {
       s.age += dt; const k = clamp(s.age / 0.9), pop = 1 - Math.pow(1 - k, 3) * Math.cos(k * 6);
       if (s.gone) { s.holder.scale.setScalar(Math.max(0.001, 1 - k * 2)); if (k >= 0.5) { s.view?.dispose(); s.holder.removeFromParent(); things.delete(id); } continue; }
@@ -316,7 +321,7 @@ export function buildIsle(first: Isle, stage: Stage): IsleView {
       const d = Math.hypot(player.x - s.holder.position.x, player.z - s.holder.position.z);
       if (d < s.view.radius + 2.4) s.view.hear('near', beat);
       const flowing = stream.current(s.holder.position.x, s.holder.position.z);
-      if (Math.hypot(...flowing) > 0.3 && stream.water(s.to.x, s.to.z) !== null) s.view.hear('wave', beat);
+      if (Math.hypot(...flowing) > 0.3 && stream.water(s.to.x, s.to.z) !== null && beat - s.rang >= 4) { s.rang = beat; s.view.hear('wave', beat); }
       if (d < 70) s.view.update(dt, beat);
       for (const l of s.view.lamps) near.push({ d, l });
     }

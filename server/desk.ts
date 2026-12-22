@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { Allowance, newKey, pieceById } from '../shared/room.ts';
+import { Allowance, newKey, offLake, onLake, pieceById, RULES } from '../shared/room.ts';
 import type { Store } from '../shared/room.ts';
 import { effect, quietDay, utcDay } from '../shared/pulse.ts';
 import type { Step } from '../shared/pulse.ts';
@@ -122,6 +122,7 @@ export class Desk {
       const decision = architect.owner(input.target, input.id, input.choice, input.stamp);
       return decision ? reply({ desk: this.state(), undo: decision.stamp }) : reply({ why: 'That card changed, or needs safer words first.' }, 409);
     }
+    if (path === '/desk/api/isle' && typeof input.id === 'string' && typeof input.show === 'boolean') return this.isle(input.id, input.show) ? reply(this.state()) : reply({ why: 'That island is not on the lake any more.' }, 409);
     if (path === '/desk/api/report' && typeof input.id === 'string' && typeof input.newest === 'number' && typeof input.hide === 'boolean') {
       return this.town.reviewBeaver(input.id, input.newest, input.hide) ? reply(this.state()) : reply({ why: 'That report has moved on.' }, 409);
     }
@@ -129,6 +130,13 @@ export class Desk {
       return architect.undo(input.stamp, path.endsWith('/undo')) ? reply(this.state()) : reply({ why: 'That decision has moved on.' }, 409);
     }
     return reply({ why: 'There is nothing here.' }, 404);
+  }
+  /** Take an island or a link off the lake, or put it back. Its maker keeps it either way. */
+  private isle(id: string, show: boolean): boolean {
+    const { ledger } = this.town;
+    if (!onLake(ledger.world).some(i => i.id === id)) return false;
+    ledger.record({ k: 'review', at: this.now(), id, ok: show });
+    return true;
   }
   private state(): DeskState {
     const { architect, ledger, pulse, rooms } = this.town, w = ledger.world, now = this.now();
@@ -151,7 +159,10 @@ export class Desk {
       waitingCount++;
       if (!waiting.length) waiting.push({ id: q.id, target: 'wish', title: q.text, maker: maker(q.by), because: last?.because ?? REASONS.sharing, stamp: last?.stamp ?? '' });
     }
+    const lake = onLake(w).map(i => ({ id: i.id, name: i.name, maker: maker(i.by), hidden: offLake(w, i.id), reported: (w.reports[i.id]?.length ?? 0) >= RULES.reports, at: i.at }))
+      .sort((a, b) => Number(b.reported) - Number(a.reported) || b.at - a.at).slice(0, 120).map(({ at: _, ...i }) => i);
     return {
+      lake,
       here: [...rooms.values()].filter(r => !r.friends).reduce((n, r) => n + r.people.size, 0),
       day: pulse.totals.days[utcDay(now)] ?? quietDay(), switches: { ...architect.switches }, waiting, waitingCount, standing: up.length, reports: this.town.beaverReviews.waiting(),
       ...this.history(null),
@@ -204,10 +215,11 @@ export class Desk {
   }
   private async legacy(r: Request): Promise<Response> {
     const { ledger, architect } = this.town;
-    if (r.method === 'GET') return reply(Object.values(ledger.world.pieces).flat().filter(p => p.room === null));
+    if (r.method === 'GET') return reply([...Object.values(ledger.world.pieces).flat().filter(p => p.room === null), ...onLake(ledger.world).map(i => ({ ...i, island: true, hidden: offLake(ledger.world, i.id) }))]);
     const m = await body(r);
     if (m?.action === 'restore' && this.restore && typeof m.time === 'string') return this.restore(Date.parse(m.time));
-    if (typeof m?.id !== 'string' || !['ok', 'hide', 'back'].includes(String(m.action))) return reply({ why: 'Use hide, ok or back with a piece id.' }, 400);
+    if (typeof m?.id !== 'string' || !['ok', 'hide', 'back'].includes(String(m.action))) return reply({ why: 'Use hide, ok or back with the id of a piece or an island.' }, 400);
+    if (m.action !== 'back' && this.isle(m.id, m.action === 'ok')) return reply({ ok: true });
     const decided = m.action === 'back' ? architect.bringBack(m.id) : architect.owner('piece', m.id, m.action === 'hide' ? 'no' : 'yes');
     return decided ? reply({ ok: true }) : reply({ why: 'That piece is unavailable.' }, 409);
   }

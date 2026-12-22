@@ -7,7 +7,7 @@ import { FolkRoom } from './folk-room.ts';
 import type { TalkBrain } from './folk-talk.ts';
 import { FlopBook } from './flop.ts';
 import type { Flop } from './flop.ts';
-import { ISLE_BYTES, readIsle } from './isle.ts';
+import { ISLE_BYTES, readIsle, tooBusy } from './isle.ts';
 import { forgotten } from './forget.ts';
 import type { Isle } from './isle.ts';
 import { patchEarth, readEarthPatch } from './earth.ts';
@@ -29,6 +29,8 @@ import { friendlyName, hasBadWords, hasLink, isFriendlyName, readLine, readName 
 export const RULES = {
   people: 24,
   logsEach: 2,
+  /** Things one beaver may have standing in town at once. */
+  thingsEach: 4,
   raiseAfterMs: 6000,
   undoMs: 10 * 60_000,
   reports: 2,
@@ -401,6 +403,8 @@ function change(w: World, f: Fact): Told[] {
     case 'review': {
       const piece = pieceById(w, f.id), waited = piece?.state === 'waiting';
       w.verdicts[f.id] = f.ok ? 'cleared' : 'hidden';
+      // An island that has been looked at starts with a clean slate.
+      if (!piece) delete w.reports[f.id];
       if (piece && f.ok) piece.state = 'shown';
       if (piece && f.ok && waited) tell(piece.by, { kind: 'hung', at: f.at, text: `Your "${piece.thing.name}" is up in town for everyone now.`, go: spotPlace(piece.spot) });
       break;
@@ -606,7 +610,7 @@ export class Ledger {
 
   isle(id: string): Isle | null {
     const found = Object.values(this.world.isles).find((i) => i.id === id);
-    return found && found.isle.door !== 'me' ? found.isle : null;
+    return found && found.isle.door !== 'me' && !offLake(this.world, id) ? found.isle : null;
   }
 }
 const dayOf = (ms: number): number => Math.floor(ms / 86_400_000);
@@ -1203,7 +1207,7 @@ export class Room {
     if (typeof where === 'string' && /^i[a-z0-9]{10}$/.test(where) && !Object.values(this.ledger.world.isles).some((i) => i.id === where)) return 'That island is no longer on the lake.';
     // An island somebody made may say anything, so it only travels between friends.
     const saved = Object.entries(this.ledger.world.isles).find(([, i]) => i.id === where);
-    if (saved && (saved[1].by ?? saved[0]) !== p.me.id && saved[1].isle.door === 'me') return 'That island is just for its owner.';
+    if (saved && (saved[1].by ?? saved[0]) !== p.me.id && (saved[1].isle.door === 'me' || offLake(this.ledger.world, saved[1].id))) return saved[1].isle.door === 'me' ? 'That island is just for its owner.' : 'That island is off the lake for now.';
     const isle = where && this.friends && saved?.[1].isle.door !== 'me' ? saved?.[1].isle ?? (m.isle && JSON.stringify(m.isle).length < ISLE_BYTES ? readIsle(m.isle) : null) : null;
     if (where !== p.me.place) this.ledger.finishEarth(p.me.id);
     p.me.place = where; p.isle = isle; p.reach = Infinity;
@@ -1220,7 +1224,7 @@ export class Room {
     const where = p.me.place ?? null;
     if (where === null || p === to) return { where };
     const kept = Object.values(this.ledger.world.isles).find((i) => i.id === where), door = kept?.isle.door ?? p.isle?.door ?? (where.startsWith('own:') ? 'me' : where.startsWith('gh:') ? 'link' : 'open');
-    if (door === 'me') return { where: AWAY };
+    if (door === 'me' || (kept && offLake(this.ledger.world, kept.id))) return { where: AWAY };
     if (door === 'link' && !this.friends && to.me.place !== where) return { where: AWAY };
     return { where, ...(this.friends && p.isle ? { isle: p.isle } : {}) };
   }
@@ -1281,6 +1285,7 @@ export class Room {
     if (!spot) return 'There is no such spot in town.';
     const read = readThing(m.thing);
     if (!read.ok) return read.why;
+    if (kind === 'thing' && this.id !== 'alone' && SPOTS.filter((s) => s.id !== spot && this.standing(s.id, p.me.id)?.by === p.me.id).length >= RULES.thingsEach) return `You have ${RULES.thingsEach} things standing in town. Take one back, or leave the other spots for somebody else.`;
     if (read.thing.kind !== kind) return kind === 'hat' ? 'Old Plonk only wears hats. "kind" should be "hat".' : 'Hats go on heads. "kind" should be "thing" to stand in town.';
     const before = this.standing(spot, p.me.id), from = kind === 'hat' ? before?.id : typeof m.from === 'string' ? m.from : undefined, why = this.thingRule(p.me.id, spot, read.thing, from);
     if (why) return why;
@@ -1302,7 +1307,14 @@ export class Room {
   }
 
   private report(p: Here, m: Fields, now: number): string | null {
-    const w = this.ledger.world, id = typeof m.id === 'string' ? m.id : '', piece = pieceById(w, id) ?? logById(w, id);
+    const w = this.ledger.world, id = typeof m.id === 'string' ? m.id : '', piece = pieceById(w, id) ?? logById(w, id), isle = piece ? undefined : onLake(w).find((i) => i.id === id);
+    if (isle) {
+      if (isle.by === p.me.id) return 'That one is yours. You can close its door instead.';
+      if (w.reports[id]?.includes(p.me.id)) return 'You have reported that already.';
+      this.remember(p, now);
+      this.ledger.record({ k: 'report', at: now, by: p.me.id, id });
+      return this.kept(p, id, 'report');
+    }
     if (!piece) return 'I cannot find that one. It may have gone already.';
     if (piece.by === RIVER) return 'That one came with the river.';
     if (piece.by === p.me.id) return 'That one is yours. You can take it back instead.';
@@ -1323,6 +1335,8 @@ export class Room {
     if (bytesOf(m.isle ?? null) > ISLE_BYTES) return 'That island is too heavy to keep.';
     const isle = readIsle(m.isle);
     if (!isle) return 'That is not an island I can read. It needs "v": 1.';
+    const crowd = tooBusy(sentThings(m.isle));
+    if (crowd) return crowd;
     if (bytesOf(isle) > ISLE_BYTES) return 'The island has grown too heavy to keep. Take a few things off it and try again.';
     if (isle.door === 'open' && [isle.name, ...isle.things.map((t) => t.thing.name)].some((n) => hasBadWords(n) || hasLink(n))) return 'Something on the island has a name that will not do with the door open. Rename it, or close the door.';
     this.remember(p, now);
@@ -1398,9 +1412,13 @@ export class Room {
   private dressWish(wish: KeptWish, person: string): Wish { return wishFor(wish, person, this.friends ? this.id : null); }
   private islesFor(person: string): IsleCard[] {
     const { isles, links } = this.ledger.world, cards: (IsleCard & { at: number })[] = [];
-    for (const [key, entry] of Object.entries(isles)) { const { id, isle, at } = entry, by = entry.by ?? key; if (isle.door === 'open' || (by === person && isle.door === 'link')) cards.push({ id, name: isle.name, by, hue: hueOf(isle.land.color), seed: isle.seed, what: isleWords(isle), door: isle.door, ...(entry.repo ? { repo: entry.repo } : {}), maker: nameOf(this.ledger.world, by), at }); }
-    for (const [by, { id, repo, at }] of Object.entries(links)) cards.push({ id, name: repo.split('/')[1]!.slice(0, 40), by, hue: parseInt(sha256(repo).slice(0, 4), 16) % 360, seed: parseInt(sha256(repo).slice(4, 11), 16), what: 'an island kept on GitHub', repo, door: 'open', maker: nameOf(this.ledger.world, by), at });
-    return cards.sort((a, b) => b.at - a.at).slice(0, 80).map(({ at: _, ...card }) => card);
+    for (const [key, entry] of Object.entries(isles)) { const { id, isle, at } = entry, by = entry.by ?? key; if ((isle.door === 'open' && (by === person || !offLake(this.ledger.world, id))) || (by === person && isle.door === 'link')) cards.push({ id, name: isle.name, by, hue: hueOf(isle.land.color), seed: isle.seed, what: isleWords(isle), door: isle.door, ...(entry.repo ? { repo: entry.repo } : {}), maker: nameOf(this.ledger.world, by), at }); }
+    for (const [by, { id, repo, at }] of Object.entries(links)) if (by === person || !offLake(this.ledger.world, id)) cards.push({ id, name: repo.split('/')[1]!.slice(0, 40), by, hue: parseInt(sha256(repo).slice(0, 4), 16) % 360, seed: parseInt(sha256(repo).slice(4, 11), 16), what: 'an island kept on GitHub', repo, door: 'open', maker: nameOf(this.ledger.world, by), at });
+    // Yours always. Then the newest, with room kept for those that have been there a while and never more than twenty that live elsewhere.
+    cards.sort((a, b) => b.at - a.at);
+    const mine = cards.filter((c) => c.by === person), others = cards.filter((c) => c.by !== person), away = others.filter((c) => c.id.startsWith('r')).slice(0, 20), here = others.filter((c) => !c.id.startsWith('r'));
+    const seen = new Map<string, number>(), few = here.filter((c) => { const n = (seen.get(c.by) ?? 0) + 1; seen.set(c.by, n); return n <= 3; });
+    return [...mine, ...few.slice(0, 35), ...few.slice(35).slice(-20), ...away].map(({ at: _, ...card }) => card);
   }
 
   /** Something in the shared memory changed. Show each person what is different for them. */
@@ -1432,9 +1450,10 @@ export class Room {
       case 'report':
         // A log that is already up the tree has no slot to redraw, so it is simply taken off that person's band.
         if (w.bands.some((b) => b.logs.some((l) => l.id === f.id))) for (const p of this.people.values()) if (p.me.id === f.by || w.verdicts[f.id] === 'hidden') this.send(p.client, { t: 'gone', id: f.id });
-        this.refresh();
+        this.refresh(); this.offTheLake(f.id);
         break;
-      case 'log': case 'piece': case 'undo': case 'review': case 'back': this.refresh(); break;
+      case 'review': this.refresh(); this.offTheLake(f.id); break;
+      case 'log': case 'piece': case 'undo': case 'back': this.refresh(); break;
       case 'ruling':
         if (f.ruling.target === 'piece') { this.refresh(); break; }
         // A ruling on a wish changes whether the words are visible.
@@ -1453,6 +1472,16 @@ export class Room {
           this.showPlaces(p);
         }
         for (const p of this.people.values()) this.send(p.client, { t: 'isles', isles: this.islesFor(p.me.id), own: ownIsles(w, p.me.id), removed: removedIsle(w, p.me.id, this.now()) }); break;
+    }
+  }
+  /** After a report or a look: show everybody the lake as it is now, and bring visitors home from an island that is no longer on it. */
+  private offTheLake(id: string): void {
+    const w = this.ledger.world, isle = Object.entries(w.isles).find(([, i]) => i.id === id);
+    if (!isle && !Object.values(w.links).some((l) => l.id === id)) return;
+    const owner = isle && (isle[1].by ?? isle[0]);
+    for (const p of [...this.people.values()]) {
+      if (offLake(w, id) && p.me.place === id && p.me.id !== owner) this.sendHome(p, 'That island is off the lake for now. You are back in town.');
+      this.send(p.client, { t: 'isles', isles: this.islesFor(p.me.id), own: ownIsles(w, p.me.id), removed: removedIsle(w, p.me.id, this.now()) });
     }
   }
   private sendMade(p: Here): void {
@@ -1496,6 +1525,10 @@ export class Room {
   aloud(person: string, text: string): void { this.everyone({ t: 'said', by: person, text, from: 'companion' }); }
 }
 
+/** Taken off the lake, by two reports or by whoever looks after the town. Its maker still has it. */
+export const offLake = (w: World, id: string): boolean => w.verdicts[id] === 'hidden';
+/** An island or link that anybody may find on the lake, with who made it. */
+export const onLake = (w: World): { id: string; name: string; by: string; at: number }[] => [...Object.entries(w.isles).filter(([, i]) => i.isle.door === 'open').map(([key, i]) => ({ id: i.id, name: i.isle.name, by: i.by ?? key, at: i.at })), ...Object.entries(w.links).map(([by, l]) => ({ id: l.id, name: l.repo, by, at: l.at }))];
 const logStamp = (l: RimLog) => ({ id: l.id, stamp: l.plain ? 'plain' : '' });
 
 function hueOf(color: string): number {
@@ -1515,5 +1548,7 @@ export const ownIsles = (w: World, by: string): import('./protocol.ts').OwnIsle[
 });
 export const removedIsle = (w: World, by: string, now: number): import('./protocol.ts').RemovedIsle | null => { const i = w.removed[by]; return i && now - i.deleted < MONTH ? i : null; };
 
+/** The things in a file as it was sent, before anything too much is left out of it. */
+const sentThings = (raw: unknown): { thing: Thing }[] => { const { things } = fields(raw); return (Array.isArray(things) ? things.slice(0, 200) : []).flatMap((q) => { const t = readThing(fields(q).thing); return t.ok ? [{ thing: t.thing }] : []; }); };
 const bytesOf = (v: unknown): number => new TextEncoder().encode(JSON.stringify(v)).length;
 const fitsIslands = (w: World, by: string, isle: Isle, replacing?: string): boolean => JSON.stringify([isle, ...ownIsles(w, by).filter((i) => i.id !== replacing).map((i) => i.isle), ...(w.removed[by] && w.removed[by]!.id !== replacing ? [w.removed[by]!.isle] : [])]).length <= 1_000_000;

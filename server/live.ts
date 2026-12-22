@@ -119,6 +119,7 @@ export function liveTown(store: Store, options: { waitMs?: number; spaceMs?: num
       if (line.room?.people.has(line.id)) {
         // One household may leave a good deal behind, but not a town's worth, however many beavers it sends in. Digging is gathered up and counted by the town itself.
         if (typeof t === 'string' && LASTS.has(t) && t !== 'isle-earth' && !paced(leaves, t === 'isle-save' ? `isles ${line.address}` : line.address, () => new Allowance(80, 1 / 20)).take(now())) { send(line.id, { t: 'no', what: t, why: 'A lot has been made from where you are. Let the town catch its breath for a minute.' }); return; }
+        if (t === 'isle-link' && !paced(leaves, `links ${line.address}`, () => new Allowance(4, 4 / 86_400)).take(now())) { send(line.id, { t: 'no', what: t, why: 'That is enough links from where you are for one day.' }); return; }
         line.room.handle(line.id, message);
       }
       else if (!line.said) send(line.id, { t: 'no', what: 'hello', why: 'Say hello first.' });

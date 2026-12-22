@@ -161,6 +161,13 @@ function activity(loss: ReturnType<typeof biggestGap>): HTMLElement {
   return group(titles.activity, h('div', { class: 'activity' },
     h('div', {}, list, paragraph(loss ? dropWords(loss.from, loss.to, loss.n) : words.noVisits, 'drop')), townMap(day)));
 }
+function lake(): HTMLElement | null {
+  if (!state.lake.length) return null;
+  const move = (id: string, show: boolean) => void act(async () => { state = demo ? { ...state, lake: state.lake.map(i => i.id === id ? { ...i, hidden: !show, reported: false } : i) } : await api<DeskState>('isle', { id, show }); }, 'lake');
+  return h('section', {}, h('h2', { tabindex: '-1', 'data-key': 'lake' }, titles.lake), ...rows(state.lake, i => h('li', { class: 'decision' },
+    h('div', {}, i.hidden || i.reported ? h('span', { class: 'label' }, i.reported ? words.isleReported : words.isleHidden) : null, h('h3', {}, i.name), paragraph(words.by(i.maker), 'quiet')),
+    button(i.hidden ? words.putBack : words.offLake, () => move(i.id, i.hidden)))));
+}
 function wants(): HTMLElement {
   const wishes = state.wishes.filter(w => w.paws > 0);
   return group(titles.wants, ...(wishes.length ? rows(wishes, w => h('li', { class: 'wish' }, h('h3', {}, w.text), h('small', {}, words.paws(w.paws, w.priority)))) : [paragraph(words.noWishes, 'quiet')]),
@@ -194,7 +201,7 @@ function switches(): HTMLElement {
 function render(): void {
   const loss = biggestGap();
   const loop = [[state.day.visits, 'Visits today'], [state.day.steps['hung-wish'] ?? 0, 'Wishes today'], [state.waitingCount + state.reports.length, 'Waiting'], [state.standing, 'Standing']] as const;
-  root.replaceChildren(paragraph(words.today(state.here, state.day.visits, state.day.returning), 'now'), deck(), done(), activity(loss), wants(), learned(loss),
+  root.replaceChildren(paragraph(words.today(state.here, state.day.visits, state.day.returning), 'now'), deck(), done(), ...[lake()].filter(n => n !== null), activity(loss), wants(), learned(loss),
     group(titles.loop, h('div', { class: 'paper' }, h('ol', { class: 'loop' }, ...loop.map(([n, label]) => h('li', {}, h('b', {}, String(n)), h('small', {}, label)))), paragraph(words.loopBack, 'loop-return'))), switches());
   root.removeAttribute('aria-busy');
 }

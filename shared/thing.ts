@@ -58,7 +58,7 @@ export function readThing(raw: unknown): { ok: true; thing: Thing } | { ok: fals
   if (t.v !== 1) return no('It needs "v": 1.');
   if (t.kind !== 'hat' && t.kind !== 'thing') return no('"kind" must be "hat" or "thing".');
   const name = typeof t.name === 'string' && t.name.length <= LIMITS.name ? readLine(t.name, LIMITS.name) : null;
-  if (!name) return no(`It needs a "name" of 1 to ${LIMITS.name} letters.`);
+  if (!name || name.length > LIMITS.name) return no(`It needs a "name" of 1 to ${LIMITS.name} letters.`);
   if (!Array.isArray(t.parts) || t.parts.length < 1 || t.parts.length > LIMITS.parts) return no(`It needs 1 to ${LIMITS.parts} parts.`);
   const reach = t.kind === 'hat' ? LIMITS.hat : LIMITS.thing;
   const parts: Part[] = [];

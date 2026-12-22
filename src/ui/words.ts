@@ -217,6 +217,7 @@ export const ISLE = {
   confirmMore: 'It leaves the lake for everyone, and anyone on it sails home. You can bring it back for 30 days, or until you delete another one.',
   confirmGo: 'Delete it',
   cancel: 'Keep it',
+  report: 'Report this island', reported: 'Thank you. Somebody will look at it.',
   gitUntouched: 'Only the link goes. The file in your GitHub repository is not touched.',
   removed: (name: string) => `“${name}” is deleted.`,
   restore: 'Bring it back',

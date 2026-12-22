@@ -601,6 +601,7 @@ export class Game {
   }
 
   private kept(what: string, id: string): void {
+    if (what === 'report' && this.isles.some((i) => i.id === id)) { this.ui.line(ISLE.reported, 6); return; }
     if (what === 'undo') { this.ui.line(BUILD.undone, 4); this.refresh(); return; }
     if (what === 'meet-report') { this.meeting.reported(); return; }
     if(this.link.state==='alone'){

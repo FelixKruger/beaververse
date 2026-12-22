@@ -1,6 +1,6 @@
 // An island is a whole small world in one JSON file. Put `beaververse.json` in any public GitHub repository and people can sail to it.
 import { readThing } from './thing.ts';
-import { readLine } from './words.ts';
+import { hasBadWords, hasLink, readLine } from './words.ts';
 import type { Thing } from './thing.ts';
 import { readEarth } from './earth.ts';
 import type { Earth } from './earth.ts';
@@ -30,6 +30,15 @@ export interface Isle {
 }
 
 export const ISLE_BYTES = 400_000;
+/** What an island may ask of whoever visits: small parts in all, and those with wool, leaves or moss, which cost the most to draw. */
+export const ISLE_PARTS = 1500, ISLE_WOOLLY = 300;
+const woolly = (p: Thing['parts'][number]): boolean => p.m === 'fur' || p.m === 'leaf' || p.m === 'moss' || p.s === 'leaf';
+/** Why this many things are too many, or null. */
+export function tooBusy(things: readonly { thing: Thing }[]): string | null {
+  let parts = 0, wool = 0;
+  for (const { thing } of things) { parts += thing.parts.length; wool += thing.parts.filter(woolly).length; }
+  return parts > ISLE_PARTS ? 'Your island has all the small parts a visitor’s phone can carry. Take something off it first.' : wool > ISLE_WOOLLY ? 'Your island has all the wool, leaves and moss a visitor’s phone can carry. Take something off it first.' : null;
+}
 export const plainIsle = (seed = 1): Isle => ({
   v: 1, name: 'An island', seed,
   land: { shape: 'round', size: 34, height: 6, color: '#6f9a37' },
@@ -40,6 +49,12 @@ export const plainIsle = (seed = 1): Isle => ({
   trees: { kind: 'broad', color: '#4f8a34', count: 14 },
   keep: [], things: [], door: 'me',
 });
+
+/** An island from elsewhere, with every name read the way the town reads names. Its shapes stay as they are. */
+export function decent(isle: Isle): Isle {
+  const ok = (s: string) => !hasBadWords(s) && !hasLink(s);
+  return { ...isle, name: ok(isle.name) ? isle.name : 'An island', things: isle.things.map((t) => (ok(t.thing.name) ? t : { ...t, thing: { ...t.thing, name: 'A thing' } })) };
+}
 
 const n = (v: unknown, lo: number, hi: number, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback);
 const pick = <T extends string>(list: readonly T[], v: unknown, fallback: T): T => (typeof v === 'string' && (list as readonly string[]).includes(v) ? (v as T) : fallback);
@@ -56,7 +71,8 @@ export function readIsle(raw: unknown): Isle | null {
   const things: Placed[] = [];
   for (const q of Array.isArray(r.things) ? r.things.slice(0, 200) : []) {
     const o = obj(q), t = readThing(o.thing), at = Array.isArray(o.at) ? o.at : [];
-    if (!t.ok) continue;
+    // A file from elsewhere is opened as far as a phone can carry it. The town itself refuses more when you save.
+    if (!t.ok || tooBusy([...things, { thing: t.thing }])) continue;
     things.push({ id: String(o.id ?? things.length).slice(0, 40), thing: t.thing, at: [n(at[0], -120, 120, 0), n(at[1], -20, 80, 0), n(at[2], -120, 120, 0)], yaw: n(o.yaw, -7, 7, 0), size: n(o.size, 0.3, 4, 1), ...(typeof o.by === 'string' ? { by: o.by.slice(0, 40) } : {}) });
   }
   return {

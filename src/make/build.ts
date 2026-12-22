@@ -32,6 +32,9 @@ export interface ThingView {
 const DETAIL = tier === 'low' ? 0.76 : tier === 'mid' ? 0.85 : 1;
 /** Longest we let the sculpting of round bodies take before falling back to plain shapes. */
 const CLAY_MS = 70;
+/** Melting shapes together is the slow part. A whole town or island shares this much of it, and it comes back slowly. */
+const purse = { left: 1200, at: 0 };
+function mayMelt(now: number): boolean { purse.left = Math.min(1200, purse.left + Math.max(0, now - purse.at) * 0.06); purse.at = now; return purse.left > 0; }
 const CHALK = '#e9f1e4';
 
 /* ---------- shapes ---------- */
@@ -377,7 +380,8 @@ function carve(thing: Thing): Carving {
   }
   for (const set of gather(pieces.filter((p) => !told.has(p)), cellOf)) {
     const lead = set.reduce((a, b) => (b.half[0] * b.half[1] * b.half[2] > a.half[0] * a.half[1] * a.half[2] ? b : a)), joint = jointOf.get(lead) ?? 0, limb = lead.part.limb ?? 8, from = kit.size;
-    if (set.length > 1 && performance.now() - started < CLAY_MS) {
+    const before = performance.now();
+    if (set.length > 1 && before - started < CLAY_MS && mayMelt(before)) {
       const order = [lead, ...set.filter((p) => p !== lead).sort((a, b) => b.big - a.big)], b = boxOf(set), cell = Math.max(...b.max.map((v, k) => v - b.min[k]!)) / (smooth * 1.12);
       // Flesh runs together. Wool, leaves and cloud keep their lumps.
       const melt = lead.part.m === 'cloth' ? 0.24 : lead.part.m === 'leaf' || lead.part.m === 'moss' ? 0.3 : 0.62, k = order.map((p) => Math.min(...p.half) * melt + cell * 0.2);
@@ -390,6 +394,7 @@ function carve(thing: Thing): Carving {
         claim(from, joint, limb);
         for (const p of set) trim(p, true);
         g.dispose();
+        purse.left -= performance.now() - before;
         continue;
       }
     }

@@ -4,7 +4,7 @@ import { SOURCE } from '../ui/words.ts';
 
 export const titles = {
   waiting: 'Waiting for you', done: 'Done without you', activity: 'What people do',
-  wants: 'What they want', learned: 'What it learned', loop: 'How the town works', switches: 'Switches',
+  wants: 'What they want', lake: 'On the lake', learned: 'What it learned', loop: 'How the town works', switches: 'Switches',
 };
 export const words = {
   empty: 'The deck is clear. The dam is holding.',
@@ -16,6 +16,7 @@ export const words = {
   noChanges: 'Nothing has changed yet.',
   short: 'Too few visits to say',
   yes: 'Yes', no: 'Not this time', back: 'Take it back', undo: 'Undo',
+  isleReported: 'Reported by two beavers, hidden until you look', isleHidden: 'Off the lake', offLake: 'Take off the lake', putBack: 'Put it back',
   hideBeaver: 'Hide for a day', dismiss: 'Dismiss',
   changed: 'Saved. Undo for ten seconds.',
   restored: 'The decision went back.',

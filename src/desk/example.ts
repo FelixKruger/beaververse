@@ -19,6 +19,7 @@ const lantern: Thing = {
 export function exampleDesk(): DeskState {
   const at = Date.UTC(2026, 6, 3, 11);
   return {
+    lake: [{ id: 'example-isle', name: 'Mostly mushrooms', maker: 'Sunny Kettle', hidden: false, reported: false }, { id: 'example-isle-2', name: 'Rain goes home', maker: 'Copper Reed', hidden: false, reported: false }],
     here: 3, standing: 8, switches: { ...OPEN_TOWN }, reports: [], waitingCount: 2, historyBefore: null,
     day: {
       ...quietDay(), visits: 48, phones: 29, returning: 11, together: 14, peak: 4, minutes: [7, 14, 11, 6],
