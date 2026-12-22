@@ -1,0 +1,30 @@
+// Where does loading time go?  node tools/profile.ts [q]
+import { chromium } from 'playwright-core';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { bundle } from './build.ts';
+
+const root = resolve(import.meta.dirname, '..'), out = mkdtempSync(join(tmpdir(), 'beaver-prof-')), port = 4900 + (process.pid % 90);
+await bundle({ dev: true, only: 'src/main', out });
+const { createServer } = await import('node:http'), { readFileSync } = await import('node:fs');
+const server = createServer((q, s) => { const p = new URL(q.url!, 'http://x').pathname; try { const b = readFileSync(join(out, p === '/' ? 'index.html' : p)); s.setHeader('content-type', p.endsWith('.js') ? 'text/javascript' : p.endsWith('.css') ? 'text/css' : 'text/html'); s.end(b); } catch { s.statusCode = 404; s.end(); } }).listen(port);
+void spawn;
+const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] }), page = await b.newPage({ viewport: { width: 1280, height: 720 } });
+const cdp = await page.context().newCDPSession(page);
+await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 1000 }); await cdp.send('Profiler.start');
+const t0 = performance.now();
+await page.goto(`http://127.0.0.1:${port}/?q=${process.argv[2] ?? 'high'}`, { waitUntil: 'commit' });
+await page.waitForFunction(() => 'beaver' in window, undefined, { timeout: 40000 }); const t1 = performance.now();
+await page.waitForFunction(() => (window as never as { beaver: { town: { built: boolean } } }).beaver.town.built, undefined, { timeout: 40000 }); const t2 = performance.now();
+const { profile } = await cdp.send('Profiler.stop');
+await b.close(); server.close(); rmSync(out, { recursive: true, force: true });
+console.log(`script ready ${Math.round(t1 - t0)} ms, town ${Math.round(t2 - t0)} ms`);
+const self = new Map<number, number>(), step = profile.timeDeltas ?? [];
+(profile.samples ?? []).forEach((id, i) => self.set(id, (self.get(id) ?? 0) + (step[i] ?? 0)));
+const node = new Map(profile.nodes.map((n) => [n.id, n])), total = new Map<string, number>(), own = new Map<string, number>();
+const walk = (id: number, seen: string[]): number => { const n = node.get(id)!, f = n.callFrame, name = `${f.functionName || '(anon)'} ${f.url.split('/').pop()}:${f.lineNumber}`; let t = self.get(id) ?? 0; own.set(name, (own.get(name) ?? 0) + t); for (const c of n.children ?? []) t += walk(c, [...seen, name]); if (!seen.includes(name)) total.set(name, (total.get(name) ?? 0) + t); return t; };
+walk(profile.nodes[0]!.id, []);
+const show = (m: Map<string, number>, n: number) => [...m].sort((a, c) => c[1] - a[1]).slice(0, n).forEach(([k, v]) => console.log(String(Math.round(v / 1000)).padStart(6), k));
+console.log('--- total ms'); show(total, 46); console.log('--- own ms'); show(own, 14);

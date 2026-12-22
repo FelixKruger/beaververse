@@ -122,6 +122,8 @@ export class Picture {
       }`, { t: tex(), glow: tex(), shafts: tex(), occ: tex(), exposure: { value: 1 }, bloom: { value: 1 }, rays: { value: 0 }, vignette: { value: 0 }, saturation: { value: 1 }, fade: { value: 0 }, useAo: { value: 0 }, time: { value: 0 }, shadowTint: { value: new Color() }, lightTint: { value: new Color() }, shaftCol: { value: new Color() }, res: { value: new Vector2() } });
   }
 
+  get target(): WebGLRenderTarget { return this.main; }
+
   resize(w: number, h: number): void {
     for (const t of [this.main, this.rayA, this.rayB, this.aoA, this.aoB, ...this.mips, ...this.ups]) t?.dispose();
     this.main = new WebGLRenderTarget(w, h, { type: HalfFloatType, samples: quality.samples });

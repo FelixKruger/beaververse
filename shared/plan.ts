@@ -85,10 +85,17 @@ export const stairPoint = (t: number): P3 => damPoint(mix(STAIR.from, STAIR.to, 
 /** Water leaves the pond here and winds out of town. */
 export const CREEK: [number, number][] = [[3.9, 2.4], [6.4, 5.6], [9.6, 11], [9.2, 18], [4.6, 25], [-0.6, 32], [-2.2, 40], [1.8, 50], [8, 62], [6, 90]];
 export const CREEK_LEVEL = -0.55;
+const BENDS: [number, number][] = CREEK.flatMap((b, i) => {
+  const a = CREEK[i - 1] ?? b, c = CREEK[i + 1], d = CREEK[i + 2] ?? c;
+  if (!c || !d) return [b];
+  return [0, 0.2, 0.4, 0.6, 0.8].map((t) => [0, 1].map((k) => 0.5 * (2 * b[k]! + (c[k]! - a[k]!) * t + (2 * a[k]! - 5 * b[k]! + 4 * c[k]! - d[k]!) * t * t + (3 * b[k]! - a[k]! - 3 * c[k]! + d[k]!) * t ** 3)) as [number, number]);
+});
 export function creekDistance(x: number, z: number): number {
   let best = Infinity;
-  for (let i = 1; i < CREEK.length; i++) {
-    const [ax, az] = CREEK[i - 1]!, [bx, bz] = CREEK[i]!, dx = bx - ax, dz = bz - az, t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+  for (let i = 1; i < BENDS.length; i++) {
+    const [ax, az] = BENDS[i - 1]!, [bx, bz] = BENDS[i]!;
+    if (Math.min(az, bz) - z > best || z - Math.max(az, bz) > best || Math.min(ax, bx) - x > best || x - Math.max(ax, bx) > best) continue;
+    const dx = bx - ax, dz = bz - az, t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
     best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t));
   }
   return best;
@@ -149,11 +156,14 @@ export function groundHeight(x: number, z: number): number {
   y += south * ease(40, 75, r) * (5.5 * ease(8, 34, Math.abs(x - 3)) * roll - 1.4);
   const c = creekDistance(x, z);
   y = mix(CREEK_LEVEL - 0.85, y, ease(0.7, 3.4, c));
-  if (r < 44 && c > 3.4) y = Math.max(y, -0.35);
+  if (c > 3.4) y = Math.max(y, mix(-0.35, -9, ease(42, 50, r)));
   // The pond stands in its own dish, deep enough to dive into from the boom.
   const p = Math.hypot(x / (POND.b + 1.4), z / (POND.a + 1.4));
   if (p < 0.86) return mix(POND_BED, -0.1, ease(0.5, 0.86, p));
   return p < 1.25 ? mix(-0.1, y, ease(0.98, 1.25, p)) : y;
 }
 /** Beavers may roam inside this. */
-export const inTown = (x: number, z: number): boolean => Math.hypot(x - DAM.x, z - DAM.z) < 45 || (z > 0 && Math.hypot(x - 2, z - 34) < 26);
+export function inTown(x: number, z: number): boolean {
+  const [jx, , jz] = damPoint(PLACES.dock.angle, 50);
+  return Math.hypot(x - DAM.x, z - DAM.z) < 45 || (z > 0 && Math.hypot(x - 2, z - 34) < 26) || Math.hypot(x - jx, z - jz) < 7;
+}

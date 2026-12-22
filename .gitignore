@@ -16,3 +16,4 @@ design/reference-images/
 data/
 *.db
 *.db-*
+.claude/

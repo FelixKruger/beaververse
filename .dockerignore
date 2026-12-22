@@ -1,0 +1,8 @@
+node_modules
+dist
+artifacts
+data
+.git
+.omc
+*.log
+.env*

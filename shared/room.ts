@@ -1,0 +1,1042 @@
+// One copy of the town, and the memory every copy shares. No Node, no browser: the same Room runs on the server and
+// alone in a tab. Everything that lasts is a Fact; the world is what you get by reading the facts in order.
+import { ISLE_BYTES, readIsle } from './isle.ts';
+import type { Isle } from './isle.ts';
+import { RINGS, bite, plainLog, readLog } from './log.ts';
+import type { LogShape } from './log.ts';
+import { BELL, GATE, SPOTS, TREE } from './plan.ts';
+import type { P3 } from './plan.ts';
+import { CROSS, POND, PondSim, SLOTS, beatAt, facing, inPond, other, slapStrength, slotAt, stumpAt } from './pond.ts';
+import type { Stump } from './pond.ts';
+import { MODES, PHRASES, PROTOCOL } from './protocol.ts';
+import type { Band, Coat, Companion, IsleCard, Mode, News, Person, RimLog, ToRoom, ToYou, TownThing, Wish } from './protocol.ts';
+import { readThing } from './thing.ts';
+import type { Thing } from './thing.ts';
+import { friendlyName, hasBadWords, hasLink, isFriendlyName, readLine, readName } from './words.ts';
+
+export const RULES = {
+  people: 24,
+  logsEach: 2,
+  raiseAfterMs: 6000,
+  undoMs: 10 * 60_000,
+  reports: 2,
+  /** Metres from a stump's centre that still count as standing on it. */
+  stand: 0.75,
+  bandsSent: 14,
+  glowing: 10,
+  lineLetters: 240,
+  hat: 1.4,
+} as const;
+/** The spot where Old Plonk's hats stand. */
+export const PLONK = 'plonk';
+export const RIVER = 'river';
+/** Whoever builds wishes while everyone sleeps. */
+export const NIGHT = 'night';
+
+// ---------------------------------------------------------------- the memory
+
+/** Someone the town remembers. The key itself is never kept, only its SHA-256. */
+export interface Keeper { id: string; hash: string; name: string; chosen: boolean; coat: Coat; mark: number; slapped: boolean; seen: number; logs: number }
+/** One version of something standing in a spot. `room` is the friends room it was made in. */
+export interface Piece { id: string; spot: string; thing: Thing; by: string; mark: number; at: number; from?: string; rings: { by: string; mark: number }[]; state: 'shown' | 'waiting'; room: string | null }
+export interface KeptWish extends Wish { room: string | null }
+interface Note extends News { about?: string; n?: number }
+
+export interface World {
+  /** Which ring is on the rim now, counting from 1. */
+  ring: number;
+  rim: RimLog[];
+  /** When the ring on the rim was filled, if it is about to go up. */
+  full: number | null;
+  bands: Band[];
+  /** Every version that ever stood in a spot, oldest first. */
+  pieces: Record<string, Piece[]>;
+  verdicts: Record<string, 'undone' | 'hidden' | 'cleared'>;
+  reports: Record<string, string[]>;
+  wishes: KeptWish[];
+  isles: Record<string, { id: string; isle: Isle; at: number }>;
+  links: Record<string, { id: string; repo: string; at: number }>;
+  people: Record<string, Keeper>;
+  news: Record<string, Note[]>;
+}
+
+export type Fact =
+  | { k: 'begin'; at: number; ring: number; rim: RimLog[]; bands: Band[]; pieces: Piece[]; people: { id: string; name: string }[] }
+  | { k: 'person'; at: number; keeper: Keeper }
+  | { k: 'coat'; at: number; by: string; coat: Coat; name: string; chosen: boolean }
+  | { k: 'slapped'; at: number; by: string }
+  | { k: 'seen'; at: number; by: string }
+  | { k: 'log'; at: number; log: RimLog }
+  | { k: 'raise'; at: number; rim: RimLog[] }
+  | { k: 'piece'; at: number; piece: Piece }
+  | { k: 'undo'; at: number; by: string; id: string }
+  | { k: 'report'; at: number; by: string; id: string }
+  | { k: 'review'; at: number; id: string; ok: boolean }
+  | { k: 'back'; at: number; id: string }
+  | { k: 'wish'; at: number; wish: KeptWish }
+  | { k: 'wish-is'; at: number; id: string; state: Wish['state']; note?: string; by?: string }
+  | { k: 'isle'; at: number; by: string; id: string; isle: Isle }
+  | { k: 'link'; at: number; by: string; id: string; repo: string }
+  | { k: 'thrown'; at: number; hat: string; n: number };
+
+export interface Store {
+  /** The last snapshot, and every fact kept since. */
+  load(): { base: World | null; facts: Fact[] };
+  /** Returns only once the fact is safely kept, and throws if it could not be. */
+  append(fact: Fact): void;
+  /** Called now and then so loading stays quick. */
+  snapshot(world: World): void;
+  /** Facts somebody else has written to the same place since we last looked. */
+  others(): Fact[];
+  /** A town file (see writeTown) to start from when nothing has been kept yet. */
+  readonly seed?: unknown;
+}
+
+const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+
+/** Forgets everything when it goes. */
+export class MemoryStore implements Store {
+  readonly seed: unknown;
+  private base: World | null = null;
+  private facts: Fact[] = [];
+  constructor(seed?: unknown) { this.seed = seed; }
+  load(): { base: World | null; facts: Fact[] } { return copy({ base: this.base, facts: this.facts }); }
+  append(fact: Fact): void { this.facts.push(copy(fact)); }
+  snapshot(world: World): void { this.base = copy(world); this.facts = []; }
+  others(): Fact[] { return []; }
+}
+
+export interface KeyValue { get(key: string): string | null; set(key: string, value: string): void; remove?(key: string): void }
+
+/** Keeps the town in anything shaped like localStorage. Two tabs may share it: neither overwrites the other's facts. */
+export class KeyValueStore implements Store {
+  readonly seed: unknown;
+  private readonly kv: KeyValue;
+  private readonly prefix: string;
+  private next = 0;
+  private late: Fact[] = [];
+  /** A private window may refuse to keep anything. Then this visit is simply remembered until the tab closes. */
+  private readonly lasting: boolean;
+  constructor(kv: KeyValue, prefix = 'nearly', seed?: unknown) {
+    this.seed = seed; this.prefix = prefix;
+    kv.set(`${prefix}.try`, 'yes');
+    this.lasting = kv.get(`${prefix}.try`) === 'yes';
+    const memory = new Map<string, string>();
+    this.kv = this.lasting ? kv : { get: (k) => memory.get(k) ?? null, set: (k, v) => { memory.set(k, v); }, remove: (k) => { memory.delete(k); } };
+  }
+  private key(n: number): string { return `${this.prefix}.${n}`; }
+  private put(key: string, value: string): void {
+    this.kv.set(key, value);
+    if (this.kv.get(key) !== value) throw new Error('This browser has no room left to keep the town in.');
+  }
+  private clear(key: string): void { if (this.kv.remove) this.kv.remove(key); else this.kv.set(key, ''); }
+  private catchUp(into: Fact[]): void {
+    for (let text = this.kv.get(this.key(this.next)); text; text = this.kv.get(this.key(++this.next))) { try { into.push(JSON.parse(text) as Fact); } catch { /* one unreadable fact does not lose the rest */ } }
+  }
+  load(): { base: World | null; facts: Fact[] } {
+    const facts: Fact[] = [];
+    let base: World | null = null;
+    try {
+      const saved = JSON.parse(this.kv.get(`${this.prefix}.world`) || 'null') as { upto: number; world: World } | null;
+      if (saved) { base = saved.world; this.next = saved.upto; }
+    } catch { /* A half-written snapshot is ignored; the facts are still there. */ }
+    this.catchUp(facts);
+    return { base, facts };
+  }
+  append(fact: Fact): void { this.catchUp(this.late); this.put(this.key(this.next), JSON.stringify(fact)); this.next++; }
+  snapshot(world: World): void {
+    const upto = this.next;
+    this.put(`${this.prefix}.world`, JSON.stringify({ upto, world }));
+    for (let n = upto - 1; n >= 0 && this.kv.get(this.key(n)); n--) this.clear(this.key(n));
+  }
+  others(): Fact[] { this.catchUp(this.late); const out = this.late; this.late = []; return out; }
+}
+
+// ---------------------------------------------------------------- small tools
+
+const K = Array.from({ length: 311 }, (_, i) => i + 2).filter((n) => { for (let d = 2; d * d <= n; d++) if (n % d === 0) return false; return true; }).slice(0, 64);
+const wordOf = (x: number) => ((x - Math.floor(x)) * 2 ** 32) | 0;
+const ROUNDS = K.map((p) => wordOf(Math.cbrt(p)));
+const FIRST_STATE = K.slice(0, 8).map((p) => wordOf(Math.sqrt(p)));
+/** SHA-256 as hex. Written out because browsers hide crypto.subtle on plain http, where a phone on the same wifi plays. */
+export function sha256(text: string): string {
+  const bytes = new TextEncoder().encode(text), blocks = new Uint8Array(Math.ceil((bytes.length + 9) / 64) * 64), view = new DataView(blocks.buffer);
+  blocks.set(bytes); blocks[bytes.length] = 0x80;
+  view.setUint32(blocks.length - 8, Math.floor(bytes.length / 2 ** 29)); view.setUint32(blocks.length - 4, bytes.length * 8);
+  const h = [...FIRST_STATE], w = new Int32Array(64), spin = (x: number, n: number) => (x >>> n) | (x << (32 - n));
+  for (let at = 0; at < blocks.length; at += 64) {
+    for (let i = 0; i < 64; i++) {
+      if (i < 16) { w[i] = view.getInt32(at + i * 4); continue; }
+      const a = w[i - 15]!, b = w[i - 2]!;
+      w[i] = w[i - 16]! + (spin(a, 7) ^ spin(a, 18) ^ (a >>> 3)) + w[i - 7]! + (spin(b, 17) ^ spin(b, 19) ^ (b >>> 10));
+    }
+    let [a, b, c, d, e, f, g, z] = h as [number, number, number, number, number, number, number, number];
+    for (let i = 0; i < 64; i++) {
+      const one = (z + (spin(e, 6) ^ spin(e, 11) ^ spin(e, 25)) + ((e & f) ^ (~e & g)) + ROUNDS[i]! + w[i]!) | 0;
+      const two = ((spin(a, 2) ^ spin(a, 13) ^ spin(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+      z = g; g = f; f = e; e = (d + one) | 0; d = c; c = b; b = a; a = (one + two) | 0;
+    }
+    [a, b, c, d, e, f, g, z].forEach((v, i) => { h[i] = (h[i]! + v) | 0; });
+  }
+  return h.map((v) => (v >>> 0).toString(16).padStart(8, '0')).join('');
+}
+
+/** A secret nobody can guess: 128 random bits unless asked for more. */
+export function newKey(bytes = 16): string {
+  return btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(bytes)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+export const newId = (kind: string): string => kind + [...crypto.getRandomValues(new Uint8Array(10))].map((b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
+
+/** A leaky allowance: `most` at once, refilled at `perSecond`. */
+export class Allowance {
+  private left: number;
+  private then = 0;
+  readonly most: number;
+  readonly perSecond: number;
+  constructor(most: number, perSecond: number) { this.most = most; this.perSecond = perSecond; this.left = most; }
+  take(now: number): boolean {
+    if (this.then) this.left = Math.min(this.most, this.left + (Math.max(0, now - this.then) / 1000) * this.perSecond);
+    this.then = now;
+    if (this.left < 1) return false;
+    this.left--;
+    return true;
+  }
+}
+
+type Fields = Record<string, unknown>;
+const fields = (v: unknown): Fields => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Fields) : {});
+const within = (v: unknown, lo: number, hi: number): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi ? v : null);
+const whole = (v: unknown, lo: number, hi: number): number | null => (Number.isInteger(v) ? within(v, lo, hi) : null);
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+const round = (v: number, places: number) => Math.round(v * places) / places;
+const flat = (dx: number, dz: number) => Math.hypot(dx, dz);
+
+const PLAIN_COAT: Coat = { fur: 0, scarf: '#3c4a86', hat: null };
+export function readCoat(raw: unknown): Coat | null {
+  const c = fields(raw), fur = within(c.fur, 0, 360);
+  const label = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max && /^(#[0-9a-f]{6}|[a-z0-9-]+)$/i.test(v) && !hasBadWords(v);
+  if (fur === null || !label(c.scarf, 24) || !(c.hat === null || label(c.hat, 40))) return null;
+  return { fur: round(fur, 1000), scarf: c.scarf, hat: c.hat };
+}
+
+/** How much room a Thing takes once every part is turned the way it stands. */
+export function thingSize(thing: Thing): { wide: number; tall: number } {
+  let reach = 0, top = -Infinity, low = Infinity;
+  for (const part of thing.parts) {
+    const [a, b, c, d, e, f] = (part.r ?? [0, 0, 0]).flatMap((deg) => [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)]) as [number, number, number, number, number, number];
+    const turn = [[c * e, -c * f, d], [a * f + b * e * d, a * e - b * f * d, -b * c], [b * f - a * e * d, b * e + a * f * d, a * c]];
+    const [x, y, z] = turn.map((row) => row.reduce((sum, m, i) => sum + (Math.abs(m) * part.z[i]!) / 2, 0)) as [number, number, number];
+    reach = Math.max(reach, Math.abs(part.p[0]) + x, Math.abs(part.p[2]) + z);
+    top = Math.max(top, part.p[1] + y); low = Math.min(low, part.p[1] - y);
+  }
+  return { wide: reach * 2, tall: top - low };
+}
+/** Why a Thing does not fit a spot, or null when it does. */
+export function tooBig(thing: Thing, spot: string): string | null {
+  const place = SPOTS.find((s) => s.id === spot), { wide, tall } = thingSize(thing);
+  const [w, h] = spot === PLONK ? [RULES.hat, RULES.hat] : place ? [place.size * 1.1, place.size * 1.6] : [0, 0];
+  const m = (v: number) => `${round(v, 10)} m`;
+  if (wide > w) return `It reaches ${m(wide)} across and there is room for ${m(w)}. Try it smaller, or closer to the middle.`;
+  return tall > h ? `It is ${m(tall)} tall and there is room for ${m(h)}. Try it shorter.` : null;
+}
+/** What a stranger's piece must pass before other strangers see it without anyone looking first. */
+export const looksFine = (thing: Thing): boolean => !hasBadWords(thing.name) && !hasLink(thing.name) && thing.parts.filter((p) => p.m === 'glow').length <= RULES.glowing;
+
+// The logs that came with the tree. Between them they ask a question the empty places can answer.
+const chewed = (wood: number, bites: [place: number, depth: number, reach: number][]): LogShape => bites.reduce((log, [place, depth, reach]) => bite(log, place, depth, reach), plainLog(wood));
+const RIVER_LOGS: LogShape[] = [
+  chewed(5, [[0.46, 52, 2.6], [0.55, 30, 2.2]]),
+  chewed(0, [[0.3, 22, 1.8], [0.68, 18, 1.6]]),
+  chewed(1, [[0.16, 62, 2.4], [0.84, 58, 2.4], [0.5, 8, 2]]),
+  chewed(5, [[0.4, 34, 2.2], [0.62, 26, 2]]),
+  chewed(4, [[0.5, 52, 4.2]]),
+  chewed(2, [[0.12, 40, 2], [0.88, 44, 2.2]]),
+];
+const riverLog = (slot: number, shape: LogShape, at: number): RimLog => ({ id: newId('l'), slot, log: shape, by: RIVER, mark: 0, at });
+const firstRing = (at: number): RimLog[] => [1, 9, 3, 12].map((slot, i) => riverLog(slot, RIVER_LOGS[i]!, at));
+function freshRing(at: number, random: () => number): RimLog[] {
+  const a = Math.floor(random() * SLOTS), b = (a + [1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13][Math.floor(random() * 12)]!) % SLOTS, first = Math.floor(random() * RIVER_LOGS.length);
+  return [riverLog(a, RIVER_LOGS[first]!, at), riverLog(b, RIVER_LOGS[(first + 2) % RIVER_LOGS.length]!, at)];
+}
+
+// ---------------------------------------------------------------- facts into world
+
+const emptyWorld = (): World => ({ ring: 1, rim: [], full: null, bands: [], pieces: {}, verdicts: {}, reports: {}, wishes: [], isles: {}, links: {}, people: {}, news: {} });
+const NEWS_KEPT = 20;
+const slotPlace = (slot: number): P3 => { const { x, z } = slotAt(slot); return [round(x, 100), POND.rim, round(z, 100)]; };
+const spotPlace = (spot: string): P3 => SPOTS.find((s) => s.id === spot)?.at ?? [BELL.x, POND.rim, -POND.f];
+
+export function pieceById(w: World, id: string): Piece | null {
+  for (const versions of Object.values(w.pieces)) { const found = versions.find((p) => p.id === id); if (found) return found; }
+  return null;
+}
+const logById = (w: World, id: string): RimLog | null => w.rim.find((l) => l.id === id) ?? w.bands.flatMap((b) => b.logs).find((l) => l.id === id) ?? null;
+/** Standing where any stranger can see it. */
+export const isUp = (w: World, p: Piece): boolean => p.state === 'shown' && w.verdicts[p.id] !== 'undone' && w.verdicts[p.id] !== 'hidden';
+const nameOf = (w: World, by: string): string => (by === RIVER ? 'the river' : by === NIGHT ? 'the night shift' : w.people[by]?.name ?? 'a visitor from before');
+
+interface Told { to: string; note: Note }
+
+/** The only place the world changes. Must give the same world for the same facts, for ever. */
+function change(w: World, f: Fact): Told[] {
+  const told: Told[] = [];
+  const tell = (to: string, note: Note) => {
+    const keeper = w.people[to];
+    if (!keeper) return;
+    const list = (w.news[to] ??= []);
+    const same = note.kind === 'thrown' ? list.find((n) => n.kind === 'thrown' && n.about === note.about) : undefined;
+    if (same) { same.n = (same.n ?? 0) + note.n!; same.at = note.at; same.text = thrownText(same.n); } else list.push(note);
+    if (list.length > NEWS_KEPT) list.shift();
+    told.push({ to, note });
+  };
+  switch (f.k) {
+    case 'begin':
+      Object.assign(w, emptyWorld(), { ring: f.ring, rim: f.rim, bands: f.bands });
+      for (const p of f.pieces) (w.pieces[p.spot] ??= []).push(p);
+      for (const { id, name } of f.people) w.people[id] = { id, hash: '', name, chosen: true, coat: PLAIN_COAT, mark: 0, slapped: true, seen: 0, logs: 0 };
+      if (w.rim.length === SLOTS) w.full = f.at;
+      break;
+    case 'person': w.people[f.keeper.id] = f.keeper; break;
+    case 'coat': { const k = w.people[f.by]; if (k) Object.assign(k, { coat: f.coat, name: f.name, chosen: f.chosen }); break; }
+    case 'slapped': { const k = w.people[f.by]; if (k) k.slapped = true; break; }
+    case 'seen': {
+      const k = w.people[f.by];
+      if (k) k.seen = f.at;
+      const left = (w.news[f.by] ?? []).filter((n) => n.at > f.at);
+      if (left.length) w.news[f.by] = left; else delete w.news[f.by];
+      break;
+    }
+    case 'log': {
+      const { log } = f;
+      if (w.rim.some((l) => l.slot === log.slot)) break;
+      w.rim.push(log);
+      const k = w.people[log.by];
+      if (k) k.logs++;
+      if (w.rim.length === SLOTS) w.full = f.at;
+      const across = w.rim.find((l) => l.slot === facing(log.slot));
+      if (across && across.by !== log.by) tell(across.by, { kind: 'answered', at: f.at, text: `${nameOf(w, log.by)} set a log across the water from yours. They sound together now.`, go: slotPlace(log.slot) });
+      break;
+    }
+    case 'raise': {
+      for (const by of new Set(w.rim.map((l) => l.by))) tell(by, { kind: 'raised', at: f.at, text: `Ring ${w.ring} filled up and went up the tree, with your log in it.`, go: [TREE.x, 0, TREE.z + TREE.flare + 2] });
+      w.bands.push({ n: w.ring, logs: w.rim, at: f.at });
+      w.ring++; w.rim = f.rim; w.full = null;
+      break;
+    }
+    case 'piece': {
+      const { piece } = f, before = piece.from ? pieceById(w, piece.from) : null;
+      (w.pieces[piece.spot] ??= []).push(piece);
+      if (before && before.by !== piece.by && piece.state === 'shown') tell(before.by, { kind: 'changed', at: f.at, text: piece.spot === PLONK ? `${nameOf(w, piece.by)} gave Old Plonk a new hat. Yours is safe in the box.` : `${nameOf(w, piece.by)} carried on with your "${before.thing.name}". Your mark is still on it.`, go: spotPlace(piece.spot) });
+      break;
+    }
+    case 'undo': {
+      const at = w.rim.findIndex((l) => l.id === f.id);
+      if (at < 0) { w.verdicts[f.id] = 'undone'; break; }
+      w.rim.splice(at, 1); w.full = null;
+      const k = w.people[f.by];
+      if (k) k.logs--;
+      break;
+    }
+    case 'report': {
+      const by = (w.reports[f.id] ??= []);
+      if (!by.includes(f.by)) by.push(f.by);
+      if (by.length >= RULES.reports && !w.verdicts[f.id]) w.verdicts[f.id] = 'hidden';
+      break;
+    }
+    case 'review': {
+      const piece = pieceById(w, f.id), waited = piece?.state === 'waiting';
+      w.verdicts[f.id] = f.ok ? 'cleared' : 'hidden';
+      if (piece && f.ok) piece.state = 'shown';
+      if (piece && f.ok && waited) tell(piece.by, { kind: 'hung', at: f.at, text: `Your "${piece.thing.name}" is up in town for everyone now.`, go: spotPlace(piece.spot) });
+      break;
+    }
+    case 'back': {
+      const piece = pieceById(w, f.id);
+      if (!piece) break;
+      const versions = w.pieces[piece.spot]!;
+      versions.push(...versions.splice(versions.indexOf(piece), 1));
+      w.verdicts[f.id] = 'cleared'; piece.state = 'shown';
+      break;
+    }
+    case 'wish': w.wishes.push(f.wish); break;
+    case 'wish-is': {
+      const wish = w.wishes.find((q) => q.id === f.id);
+      if (!wish) break;
+      const was = wish.state;
+      wish.state = f.state;
+      if (f.note) wish.note = f.note;
+      if (f.state === 'built' && was !== 'built' && f.by !== wish.by) tell(wish.by, { kind: 'built', at: f.at, text: `Somebody made your wish: "${wish.text}"`, ...(wish.spot ? { go: spotPlace(wish.spot) } : {}) });
+      break;
+    }
+    case 'isle': w.isles[f.by] = { id: f.id, isle: f.isle, at: f.at }; break;
+    case 'link': w.links[f.by] = { id: f.id, repo: f.repo, at: f.at }; break;
+    case 'thrown': { const hat = pieceById(w, f.hat); if (hat) tell(hat.by, { kind: 'thrown', at: f.at, text: thrownText(f.n), about: f.hat, n: f.n, go: [BELL.x, POND.rim, -POND.f] }); break; }
+  }
+  return told;
+}
+const thrownText = (n: number) => (n === 1 ? 'Old Plonk was thrown at the bell once in your hat.' : `Old Plonk was thrown at the bell ${n} times in your hat.`);
+
+/** Everything the town remembers. Every Room on the same Store shares one. */
+export class Ledger {
+  readonly world: World = emptyWorld();
+  readonly rooms = new Set<Room>();
+  /** Who is in which room now. A person can only be in one place. */
+  readonly present = new Map<string, { room: Room; client: string }>();
+  private readonly store: Store;
+  private readonly random: () => number;
+  /** People the town would know by their key without having written them down: whoever is here, or has only just left. */
+  private readonly expected = new Map<string, { keeper: Keeper; allow: Map<string, Allowance>; until: number }>();
+  private readonly byHash = new Map<string, Keeper>();
+  private readonly thrown = new Map<string, number>();
+  private since = 0;
+  private weight = 0;
+  private nextLook = 0;
+  private nextFlush = 0;
+
+  constructor(store: Store, now: number, random: () => number) {
+    this.store = store; this.random = random;
+    const { base, facts } = store.load();
+    if (base) Object.assign(this.world, base);
+    for (const f of facts) change(this.world, f);
+    this.since = facts.length;
+    for (const k of Object.values(this.world.people)) if (k.hash) this.byHash.set(k.hash, k);
+    if (!base && !facts.length) this.record(readTown(store.seed, now) ?? { k: 'begin', at: now, ring: 1, rim: firstRing(now), bands: [], pieces: [], people: [] });
+  }
+
+  /** Keep a fact, then let it change the world, then let every room show it. Throws, changing nothing, if it cannot be kept. */
+  record(fact: Fact): void {
+    this.store.append(fact);
+    this.take(fact);
+    // Islands are heavy, and a browser tab only has about 5 MB to keep a town in.
+    this.weight += fact.k === 'isle' ? JSON.stringify(fact).length : 500;
+    if (++this.since >= 400 || this.weight > 1_500_000) this.save();
+  }
+  private take(fact: Fact): void {
+    const f = copy(fact), told = change(this.world, f);
+    if (f.k === 'person' && f.keeper.hash) this.byHash.set(f.keeper.hash, f.keeper);
+    for (const room of [...this.rooms]) room.heard(f);
+    // Whoever is here saw Plonk fly; the count is for people who were away.
+    for (const { to, note } of told) if (note.kind !== 'thrown') this.present.get(to)?.room.tell(to, { t: 'news', news: [wireNews(note)] });
+  }
+
+  find(key: unknown): { keeper: Keeper; allow: Map<string, Allowance> } | null {
+    if (typeof key !== 'string' || !/^[A-Za-z0-9_-]{22}$/.test(key)) return null;
+    const hash = sha256(key), recent = this.expected.get(hash), keeper = this.byHash.get(hash) ?? recent?.keeper;
+    return keeper ? { keeper, allow: recent?.allow ?? new Map() } : null;
+  }
+  expect(keeper: Keeper, allow: Map<string, Allowance>, until: number): void {
+    this.expected.delete(keeper.hash); this.expected.set(keeper.hash, { keeper, allow, until });
+    if (this.expected.size > 5000) this.expected.delete(this.expected.keys().next().value!);
+  }
+
+  plonkThrown(hat: string): void { this.thrown.set(hat, (this.thrown.get(hat) ?? 0) + 1); }
+
+  tick(now: number): void {
+    if (this.world.full !== null && now >= this.world.full + RULES.raiseAfterMs) this.record({ k: 'raise', at: now, rim: freshRing(now, this.random) });
+    if (now >= this.nextLook) { this.nextLook = now + 2000; this.catchUp(); }
+    if (now < this.nextFlush) return;
+    this.nextFlush = now + 60_000;
+    this.flush(now);
+    for (const [hash, { until }] of this.expected) if (now > until) this.expected.delete(hash);
+  }
+  private flush(now: number): void {
+    for (const [hat, n] of this.thrown) { this.thrown.delete(hat); this.record({ k: 'thrown', at: now, hat, n }); }
+  }
+  /** Take in what another program has written to the same store. */
+  catchUp(): void { for (const f of this.store.others()) this.take(f); }
+  private save(): void { this.catchUp(); this.store.snapshot(this.world); this.since = 0; this.weight = 0; }
+  /** Before the lights go out. */
+  close(now: number): void { this.flush(now); this.save(); }
+
+  isle(id: string): Isle | null {
+    const found = Object.values(this.world.isles).find((i) => i.id === id);
+    return found && found.isle.door !== 'me' ? found.isle : null;
+  }
+}
+const wireNews = ({ kind, at, text, go }: Note): News => ({ kind, at, text, ...(go ? { go } : {}) });
+
+const ledgers = new WeakMap<Store, Ledger>();
+export function ledgerOf(store: Store, now = Date.now(), random: () => number = Math.random): Ledger {
+  let ledger = ledgers.get(store);
+  if (!ledger) ledgers.set(store, (ledger = new Ledger(store, now, random)));
+  return ledger;
+}
+
+// ---------------------------------------------------------------- the town as one readable file
+
+export interface TownFile {
+  v: 1; town: 'Nearly'; written: string; ring: number; rim: RimLog[]; bands: Band[]; things: Omit<Piece, 'state' | 'room'>[];
+  /** Only names people chose for themselves. */
+  makers: Record<string, string>;
+  wishes: Record<Wish['state'], number>;
+}
+/** No keys, no wish text, nothing hidden or still waiting. */
+export function writeTown(w: World, now: number): TownFile {
+  const log = ({ id, slot, log: shape, by, mark, at }: RimLog): RimLog => ({ id, slot, log: w.verdicts[id] === 'hidden' ? plainLog(shape.wood) : shape, by, mark, at, ...(w.verdicts[id] === 'hidden' ? { plain: true } : {}) });
+  const rim = w.rim.map(log), bands = w.bands.map((b) => ({ n: b.n, at: b.at, logs: b.logs.map(log) }));
+  const things = Object.values(w.pieces).flat().filter((p) => isUp(w, p)).map(({ state: _, room: __, ...p }) => p);
+  const makers: Record<string, string> = {}, wishes = { waiting: 0, building: 0, built: 0, 'not-this-time': 0 };
+  for (const by of [...rim, ...bands.flatMap((b) => b.logs), ...things, ...things.flatMap((t) => t.rings)].map((x) => x.by)) if (w.people[by]?.chosen) makers[by] = w.people[by].name;
+  for (const wish of w.wishes) wishes[wish.state]++;
+  return { v: 1, town: 'Nearly', written: new Date(now).toISOString(), ring: w.ring, rim, bands, things, makers, wishes };
+}
+/** Reads a town file as carefully as if a stranger had written it. */
+export function readTown(raw: unknown, now: number): Extract<Fact, { k: 'begin' }> | null {
+  const town = fields(raw);
+  if (town.v !== 1) return null;
+  const list = (v: unknown, max: number): Fields[] => (Array.isArray(v) ? v.slice(0, max).map(fields) : []);
+  const id = (v: unknown): string | null => (typeof v === 'string' && /^[a-z][a-z0-9-]{1,23}$/.test(v) ? v : null);
+  const stamp = (v: unknown) => within(v, 0, 8e15) ?? now, mark = (v: unknown) => whole(v, 0, 9999) ?? 0;
+  const ring = (v: unknown): RimLog[] => {
+    const slots = new Map<number, RimLog>();
+    for (const q of list(v, SLOTS)) {
+      const slot = whole(q.slot, 0, SLOTS - 1), log = readLog(q.log), key = id(q.id), by = id(q.by);
+      if (slot !== null && log && key && by) slots.set(slot, { id: key, slot, log, by, mark: mark(q.mark), at: stamp(q.at), ...(q.plain === true ? { plain: true } : {}) });
+    }
+    return [...slots.values()];
+  };
+  const pieces: Piece[] = [];
+  for (const q of list(town.things, 100_000)) {
+    const key = id(q.id), by = id(q.by), thing = readThing(q.thing), spot = q.spot === PLONK ? PLONK : SPOTS.find((s) => s.id === q.spot)?.id, from = id(q.from);
+    if (!key || !by || !thing.ok || !spot) continue;
+    pieces.push({ id: key, spot, thing: thing.thing, by, mark: mark(q.mark), at: stamp(q.at), ...(from ? { from } : {}), rings: list(q.rings, 24).flatMap((r) => { const maker = id(r.by); return maker ? [{ by: maker, mark: mark(r.mark) }] : []; }), state: 'shown', room: null });
+  }
+  const people = Object.entries(fields(town.makers)).flatMap(([key, name]) => { const read = readName(name); return id(key) && read.ok ? [{ id: key, name: read.name }] : []; });
+  const bands = list(town.bands, 10_000).map((b, i) => ({ n: whole(b.n, 1, 1e6) ?? i + 1, at: stamp(b.at), logs: ring(b.logs) }));
+  return { k: 'begin', at: now, ring: whole(town.ring, 1, 1e6) ?? bands.length + 1, rim: ring(town.rim), bands, pieces, people };
+}
+
+// ---------------------------------------------------------------- one copy of the town
+
+type Kind = ToRoom['t'];
+/** How often each kind of message may come from one person: this many at once, then this many a second. */
+const PACE_OF: Record<Kind, [most: number, perSecond: number]> = {
+  hello: [4, 0.2], move: [50, 30], slap: [4, 1.6], log: [6, 0.5], thing: [4, 0.1], 'plonk-hat': [3, 0.07], undo: [6, 0.5], wish: [3, 0.02], phrase: [4, 0.5], say: [6, 0.8], paw: [4, 0.5], coat: [5, 0.3], report: [4, 0.01],
+  'agent-invite': [4, 0.1], 'agent-mine': [4, 0.5], 'agent-home': [6, 1], 'agent-tell': [6, 0.5], 'agent-allow': [6, 0.5], 'offer-answer': [10, 1], 'isle-save': [6, 0.012], 'isle-link': [3, 0.02], ping: [6, 1],
+};
+/** Metres a second. The flume is fast; nobody walks this fast. */
+const TOP_SPEED: Partial<Record<Mode, number>> = { ride: 32, air: 24, flail: 24, flop: 16 };
+const MOVES_EVERY_MS = 80;
+
+export type OwnerTalk = Extract<ToRoom, { t: 'agent-invite' | 'agent-mine' | 'agent-home' | 'agent-tell' | 'agent-allow' | 'offer-answer' }>;
+/** Where a person's own agent comes in. Only the live town has one. */
+export interface Door {
+  heard(room: Room, person: string, message: OwnerTalk): string | null;
+  arrived(room: Room, person: string): void;
+  left(room: Room, person: string): void;
+}
+
+export interface Here {
+  client: string;
+  me: Person;
+  keeper: Keeper;
+  allow: Map<string, Allowance>;
+  /** Metres they may still move before the next message. Infinite until the first one says where they really are. */
+  reach: number;
+  movedAt: number;
+  moved: boolean;
+  /** Metres a second, upwards. */
+  vy: number;
+  /** What their screen shows in each slot and spot. */
+  saw: Map<string, { id: string; stamp: string }>;
+  warned: number;
+  isleLater: Fields | null;
+}
+interface Planned { by: string; beat: number; stump: Stump; hold: number }
+
+export interface RoomOptions {
+  id: string;
+  /** Joined by a link: typing works and new things show at once. */
+  friends: boolean;
+  store: Store;
+  now: () => number;
+  send: (to: string, message: ToYou) => void;
+  random?: () => number;
+  door?: Door;
+}
+
+export class Room {
+  readonly id: string;
+  readonly friends: boolean;
+  /** Milliseconds at beat 0. */
+  readonly zero: number;
+  readonly sim = new PondSim();
+  /** Everyone here, by client id. */
+  readonly people = new Map<string, Here>();
+  readonly ledger: Ledger;
+  private readonly now: () => number;
+  private readonly send: (to: string, message: ToYou) => void;
+  private readonly random: () => number;
+  private readonly door: Door | null;
+  private readonly onStump = new Map<number, string[]>();
+  private planned: Planned[] = [];
+  private lastMoves = 0;
+  private nextGrumble = 0;
+
+  constructor({ id, friends, store, now, send, random = Math.random, door }: RoomOptions) {
+    this.id = id; this.friends = friends; this.now = now; this.send = send; this.random = random; this.door = door ?? null;
+    this.zero = now();
+    this.ledger = ledgerOf(store, now(), random);
+    this.ledger.rooms.add(this);
+    this.sim.logs = this.ledger.world.rim.length;
+  }
+  /** This copy is no longer needed. What was made in it stays. */
+  close(): void { for (const client of [...this.people.keys()]) this.leave(client); this.ledger.rooms.delete(this); }
+
+  beat(): number { return beatAt(this.now(), this.zero); }
+  /** Someone here, by their lasting id. */
+  person(id: string): Here | null { for (const p of this.people.values()) if (p.me.id === id) return p; return null; }
+  tell(person: string, message: ToYou): void { const p = this.person(person); if (p) this.send(p.client, message); }
+  private everyone(message: ToYou, but?: string): void { for (const client of this.people.keys()) if (client !== but) this.send(client, message); }
+  private no(client: string, what: string, why: string): string { this.send(client, { t: 'no', what, why }); return why; }
+
+  /** Returns false, having said why, if they cannot come in. */
+  join(client: string, hello: unknown): boolean {
+    const h = fields(hello), refuse = (why: string) => { this.no(client, 'hello', why); return false; };
+    if (this.people.has(client)) return refuse('You are already here.');
+    if (h.t !== 'hello' || h.v !== PROTOCOL) return refuse('The town has changed since this page was opened. Reload it to come in.');
+    const now = this.now(), known = this.ledger.find(h.key), before = known && this.ledger.present.get(known.keeper.id);
+    if (this.people.size - (before?.room === this ? 1 : 0) >= RULES.people) return refuse(`This room is full: ${RULES.people} is as many as fit around the pond.`);
+    if (before) { before.room.no(before.client, 'hello', 'Your beaver has just come in somewhere else, so this window has let go.'); before.room.leave(before.client); }
+
+    let key = h.key as string, keeper = known?.keeper;
+    if (!keeper) {
+      key = newKey();
+      keeper = { id: newId('b'), hash: sha256(key), name: friendlyName(this.random), chosen: false, coat: PLAIN_COAT, mark: 1 + Math.floor(this.random() * 999), slapped: false, seen: 0, logs: 0 };
+    }
+    const wanted = h.name === null || h.name === undefined || h.name === keeper.name ? null : readName(h.name), coat = readCoat(h.coat) ?? keeper.coat;
+    const name = wanted?.ok ? wanted.name : keeper.name, chosen = wanted?.ok ? !isFriendlyName(name) : keeper.chosen;
+    if (!this.known(keeper)) Object.assign(keeper, { name, chosen, coat });
+    else if (name !== keeper.name || JSON.stringify(coat) !== JSON.stringify(keeper.coat)) try { this.ledger.record({ k: 'coat', at: now, by: keeper.id, coat, name, chosen }); } catch (error) { console.error(error); }
+
+    const me: Person = { id: keeper.id, name, coat, at: [GATE.x, GATE.y, GATE.z], yaw: GATE.yaw, mode: 'hold', companion: null };
+    const p: Here = { client, me, keeper, allow: known?.allow ?? new Map(), reach: Infinity, movedAt: now, moved: false, vy: 0, saw: new Map(), warned: 0, isleLater: null };
+    this.people.set(client, p);
+    this.ledger.present.set(me.id, { room: this, client });
+    this.ledger.expect(keeper, p.allow, Infinity);
+    const w = this.ledger.world, rim = w.rim.map((l) => this.dressLog(l, me.id)), standing = this.thingsFor(me.id);
+    for (const l of rim) p.saw.set(`slot ${l.slot}`, logStamp(l));
+    for (const t of standing) p.saw.set(t.spot, { id: t.id, stamp: t.state });
+    this.send(client, {
+      t: 'welcome', you: { ...me }, key, room: this.id, friends: this.friends, zero: this.zero, now, people: [...this.people.values()].filter((q) => q !== p).map((q) => ({ ...q.me })), rim,
+      bands: w.bands.slice(-RULES.bandsSent).map((b) => this.dressBand(b, me.id)), things: standing.filter((t) => t.spot !== PLONK), hat: standing.find((t) => t.spot === PLONK) ?? null, waves: this.sim.waves.map((wave) => ({ ...wave })),
+      wishes: w.wishes.slice(-60).map((q) => this.dressWish(q, me.id)), isles: this.islesFor(me.id), isle: w.isles[me.id]?.isle ?? null, news: (w.news[me.id] ?? []).filter((n) => n.at > keeper.seen).map(wireNews), logs: w.rim.length + w.bands.reduce((n, b) => n + b.logs.length, 0),
+    });
+    if (wanted && !wanted.ok) this.no(client, 'coat', wanted.why);
+    this.everyone({ t: 'join', person: { ...me } }, client);
+    this.door?.arrived(this, me.id);
+    return true;
+  }
+
+  leave(client: string): void {
+    const p = this.people.get(client);
+    if (!p) return;
+    this.saveLater(p);
+    this.people.delete(client);
+    this.unplan(p.me.id);
+    if (this.ledger.present.get(p.me.id)?.client === client) this.ledger.present.delete(p.me.id);
+    this.ledger.expect(p.keeper, p.allow, this.now() + 10 * 60_000);
+    this.everyone({ t: 'leave', id: p.me.id });
+    if (this.known(p.keeper)) try { this.ledger.record({ k: 'seen', at: this.now(), by: p.me.id }); } catch (error) { console.error(error); }
+    this.door?.left(this, p.me.id);
+  }
+
+  /** Returns why it was refused, having told them, or null when all is well. */
+  handle(client: string, message: unknown): string | null {
+    const p = this.people.get(client), m = fields(message), t = typeof m.t === 'string' && Object.hasOwn(PACE_OF, m.t) ? (m.t as Kind) : null;
+    if (!p) return t === 'hello' ? (this.join(client, m), null) : this.no(client, 'hello', 'Say hello first.');
+    if (!t) return this.no(client, 'message', 'That is not something this town understands.');
+    const now = this.now();
+    let allow = p.allow.get(t);
+    if (!allow) p.allow.set(t, (allow = new Allowance(...PACE_OF[t])));
+    if (!allow.take(now)) {
+      // Islands are saved after every small change. Keep the newest and write it when there is room.
+      if (t === 'isle-save') { p.isleLater = m; return null; }
+      const why = 'That was a little quick. Give it a moment and try again.';
+      if (t !== 'move' && now - p.warned > 1000) { p.warned = now; this.no(client, t, why); }
+      return why;
+    }
+    try {
+      const why = this.act(p, t, m, now);
+      return why === null ? null : this.no(client, t, why);
+    } catch (error) {
+      console.error(error);
+      return this.no(client, t, 'The town could not keep that just now. You still have it, so try again in a moment.');
+    }
+  }
+
+  private act(p: Here, t: Kind, m: Fields, now: number): string | null {
+    const me = p.me.id;
+    switch (t) {
+      // Coming back from somewhere without closing the line: in again by the front door.
+      case 'hello': this.leave(p.client); this.join(p.client, m); return null;
+      case 'move': return this.move(p, m, now);
+      case 'slap': return this.slap(p, m);
+      case 'log': return this.log(p, m, now);
+      case 'thing': return this.thing(p, m, 'thing', now);
+      case 'plonk-hat': return this.thing(p, m, 'hat', now);
+      case 'undo': return this.undo(p, m, now);
+      case 'report': return this.report(p, m, now);
+      case 'wish': {
+        const text = readLine(m.text, RULES.lineLetters), spot = m.spot === null ? null : SPOTS.find((s) => s.id === m.spot)?.id;
+        if (!text || text.length < 3) return `A wish is 3 to ${RULES.lineLetters} letters.`;
+        if (spot === undefined) return 'There is no such spot in town.';
+        this.remember(p, now);
+        const id = newId('w');
+        this.ledger.record({ k: 'wish', at: now, wish: { id, spot, text, by: me, at: now, state: 'waiting', room: this.friends ? this.id : null } });
+        return this.kept(p, id, t);
+      }
+      case 'phrase': {
+        const n = whole(m.n, 0, PHRASES.length - 1);
+        if (n === null) return 'That is not one of the phrases.';
+        this.everyone({ t: 'said', by: me, text: PHRASES[n]!, from: 'person' });
+        return null;
+      }
+      case 'say': {
+        if (!this.friends) return 'Typing works between friends who came by a link. Here, the quick phrases do.';
+        const text = readLine(m.text, RULES.lineLetters);
+        if (!text) return `A message is 1 to ${RULES.lineLetters} letters.`;
+        this.everyone({ t: 'said', by: me, text, from: 'person' });
+        return null;
+      }
+      case 'paw': {
+        const to = typeof m.to === 'string' && m.to !== me ? this.person(m.to) : null;
+        if (!to) return 'They are not here any more.';
+        if (m.yes !== undefined && typeof m.yes !== 'boolean') return 'A paw is held out, taken or let go.';
+        this.send(to.client, { t: 'paw', from: me, ...(m.yes === undefined ? {} : { yes: m.yes }) });
+        return null;
+      }
+      case 'coat': {
+        const coat = readCoat(m.coat), read = m.name === null || m.name === p.me.name ? null : readName(m.name);
+        if (!coat) return 'That coat has something in it the town does not know.';
+        if (read && !read.ok) return read.why;
+        const name = read ? read.name : p.me.name, chosen = read ? !isFriendlyName(name) : p.keeper.chosen;
+        this.remember(p, now);
+        this.ledger.record({ k: 'coat', at: now, by: me, coat, name, chosen });
+        p.me.coat = coat; p.me.name = name;
+        this.everyone({ t: 'coat', id: me, coat, name });
+        return null;
+      }
+      case 'isle-save': return this.isle(p, m, now);
+      case 'isle-link': {
+        const { repo } = m;
+        if (typeof repo !== 'string' || !/^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?\/(?!\.+$)[a-z0-9._-]{1,100}$/i.test(repo)) return 'That should look like "somebody/some-repository", from github.com.';
+        if (hasBadWords(repo)) return 'That name will not do for a light on the lake.';
+        this.remember(p, now);
+        const id = this.ledger.world.links[me]?.id ?? newId('r');
+        this.ledger.record({ k: 'link', at: now, by: me, id, repo });
+        return this.kept(p, id, t);
+      }
+      case 'ping': {
+        const at = within(m.at, -1e16, 1e16);
+        if (at === null) return 'A ping carries the time it was sent.';
+        this.send(p.client, { t: 'pong', at, now });
+        return null;
+      }
+      default: return this.agentTalk(p, t, m);
+    }
+  }
+
+  private agentTalk(p: Here, t: OwnerTalk['t'], m: Fields): string | null {
+    let talk: OwnerTalk;
+    if (t === 'agent-invite' || t === 'agent-home') talk = { t };
+    else if (t === 'agent-tell') {
+      const text = readLine(m.text, 500), { pointing } = m;
+      if (!text) return 'Say it in 1 to 500 letters.';
+      if (pointing !== null && (typeof pointing !== 'string' || !/^[\w:-]{1,64}$/.test(pointing))) return 'I cannot tell what you are pointing at.';
+      talk = { t, text, pointing };
+    } else {
+      const yes = t === 'agent-allow' ? m.meet : m.yes;
+      if (typeof yes !== 'boolean') return 'That needs a yes or a no.';
+      if (t === 'agent-allow') talk = { t, meet: yes };
+      else if (t === 'agent-mine') talk = { t, yes };
+      else if (typeof m.id === 'string' && m.id.length < 40) talk = { t, id: m.id, yes };
+      else return 'That suggestion is gone.';
+    }
+    if (this.door) return this.door.heard(this, p.me.id, talk);
+    this.send(p.client, { t: 'agent', state: 'none' });
+    return 'Your own agent can only come to the live town. This one is running by itself on your device.';
+  }
+
+  // ------------------------------------------------------------ remembering people
+
+  private known(k: Keeper): boolean { return k.id in this.ledger.world.people; }
+  /** Nothing is written about a visitor until they do something that lasts. */
+  private remember(p: Here, now: number): void {
+    if (this.known(p.keeper)) return;
+    this.ledger.record({ k: 'person', at: now, keeper: p.keeper });
+    p.keeper = this.ledger.world.people[p.me.id]!;
+  }
+  private kept(p: Here, id: string, what: string): null { this.send(p.client, { t: 'kept', id, what }); return null; }
+
+  // ------------------------------------------------------------ moving and slapping
+
+  private move(p: Here, m: Fields, now: number): string | null {
+    const at = Array.isArray(m.at) && m.at.length === 3 ? [within(m.at[0], -140, 140), within(m.at[1], -20, 90), within(m.at[2], -140, 140)] : [null];
+    const yaw = within(m.yaw, -1e4, 1e4), vy = within(m.vy, -60, 60), mode = MODES.find((q) => q === m.mode);
+    if (at.includes(null) || yaw === null || vy === null || !mode) return 'I lost track of where you are. Take a step and I will find you.';
+    const top = TOP_SPEED[mode] ?? 12, [x, y, z] = at as P3, from = p.me.at;
+    p.reach = Math.min(p.reach === Infinity ? Infinity : top, p.reach + ((now - p.movedAt) / 1000) * top);
+    p.movedAt = now;
+    const far = Math.hypot(x - from[0], y - from[1], z - from[2]), part = far > p.reach ? p.reach / far : 1;
+    p.reach = p.reach === Infinity ? top : p.reach - far * part;
+    p.me.at = [round(from[0] + (x - from[0]) * part, 100), round(from[1] + (y - from[1]) * part, 100), round(from[2] + (z - from[2]) * part, 100)];
+    p.me.yaw = round(Math.atan2(Math.sin(yaw), Math.cos(yaw)), 100); p.me.mode = mode;
+    p.moved = true;
+    p.vy = round(vy, 100);
+    return null;
+  }
+
+  private slap(p: Here, m: Fields): string | null {
+    const x = within(m.x, -40, 40), z = within(m.z, -40, 40), claimed = within(m.beat, -1e9, 1e9), hold = within(m.hold, 0, 60), off = within(m.off, 0, 60), { stump } = m;
+    if (x === null || z === null || claimed === null || hold === null || off === null || (stump !== null && stump !== 'A' && stump !== 'B')) return 'That slap missed. Try it again.';
+    const beat = this.beat(), then = clamp(claimed, beat - 0.6, beat + 0.6), [px, , pz] = p.me.at;
+    if (stump === null) {
+      if (!inPond(x, z, 0.8)) return 'That slap needs water under it.';
+      if (flat(px - x, pz - z) > 12) return 'You are too far from there to slap it.';
+      this.everyone({ t: 'ripple', ripple: this.sim.splash(p.me.id, round(x, 100), round(z, 100), then, slapStrength(hold, 0, then - Math.round(then))) });
+      return null;
+    }
+    const [sx, sz] = stumpAt(stump);
+    if (flat(px - sx, pz - sz) > 4) return 'You are too far from that stump.';
+    const first = !p.keeper.slapped, wave = this.sim.slap({ by: p.me.id, stump, beat: then, hold, off }, first);
+    if (!wave) return null;
+    this.everyone({ t: 'wave', wave });
+    if (first) {
+      p.keeper.slapped = true;
+      const now = this.now();
+      if (this.known(p.keeper)) this.ledger.record({ k: 'slapped', at: now, by: p.me.id }); else this.remember(p, now);
+    }
+    return null;
+  }
+
+  /** Slaps a companion has promised for later, instead of any it promised before. */
+  plan(person: string, slaps: { beat: number; stump: Stump; hold: number }[]): void {
+    this.unplan(person);
+    this.planned.push(...slaps.map((s) => ({ ...s, by: person })));
+    this.planned.sort((a, b) => a.beat - b.beat);
+  }
+  unplan(person: string): void { this.planned = this.planned.filter((s) => s.by !== person); }
+  /** Close enough to the pond for a companion at their shoulder to reach it. */
+  nearPond(person: string): boolean { const p = this.person(person); return !!p && flat(p.me.at[0], p.me.at[2]) < 18; }
+
+  /** Call often: twenty times a second or more keeps arrivals crisp. */
+  tick(): void {
+    const now = this.now(), beat = beatAt(now, this.zero);
+    try { this.ledger.tick(now); } catch (error) { if (now > this.nextGrumble) { this.nextGrumble = now + 10_000; console.error(error); } }
+    while (this.planned[0] && this.planned[0].beat <= beat) {
+      const s = this.planned.shift()!;
+      if (beat - s.beat > 1 || !this.nearPond(s.by)) continue;
+      const wave = this.sim.slap({ ...s, off: 0 });
+      if (wave) this.everyone({ t: 'wave', wave });
+    }
+    for (const wave of this.sim.waves) if (beat >= wave.at + CROSS && !this.onStump.has(wave.id)) this.onStump.set(wave.id, this.standingOn(other(wave.from)));
+    for (const a of this.sim.step(beat)) {
+      const who = this.onStump.get(a.wave.id) ?? this.standingOn(a.stump);
+      this.onStump.delete(a.wave.id);
+      this.everyone({ t: 'arrive', a, who });
+      // Old Plonk sits on the far stump whenever nobody else does.
+      const hat = a.stump === 'B' && !who.length ? this.standing(PLONK, '') : null;
+      if (hat) this.ledger.plonkThrown(hat.id);
+    }
+    if (now - this.lastMoves < MOVES_EVERY_MS) return;
+    for (const p of this.people.values()) if (p.isleLater && p.allow.get('isle-save')!.take(now)) this.saveLater(p);
+    const moved = [...this.people.values()].filter((p) => p.moved);
+    if (!moved.length) return;
+    this.lastMoves = now;
+    this.everyone({ t: 'moves', m: moved.map(({ me, vy }) => [me.id, ...me.at, me.yaw, MODES.indexOf(me.mode), vy]) });
+    for (const p of moved) p.moved = false;
+  }
+  private standingOn(stump: Stump): string[] {
+    const [x, z] = stumpAt(stump);
+    return [...this.people.values()].filter(({ me }) => flat(me.at[0] - x, me.at[2] - z) <= RULES.stand && me.at[1] < POND.rim + 1 && !['air', 'flail', 'ride'].includes(me.mode)).map((p) => p.me.id);
+  }
+
+  // ------------------------------------------------------------ making things that last
+
+  /** Why this person may not fill this slot, or null if they may. Their agents count as them. */
+  logRule(person: string, slot: number): string | null {
+    const { rim, full } = this.ledger.world, mine = rim.filter((l) => l.by === person);
+    if (full !== null) return 'This ring is full and about to go up the tree. A fresh one opens in a moment.';
+    if (rim.some((l) => l.slot === slot)) return 'Someone got there first. The log is still in your paws.';
+    if (mine.some((l) => l.slot === facing(slot))) return 'That one sounds with yours. Someone else has to fill it.';
+    return mine.length >= RULES.logsEach ? 'You have two logs in this ring already. The rest of it is for other people.' : null;
+  }
+  private log(p: Here, m: Fields, now: number): string | null {
+    const slot = whole(m.slot, 0, SLOTS - 1), shape = readLog(m.log);
+    if (slot === null) return `The rim has ${SLOTS} places, 0 to ${SLOTS - 1}.`;
+    if (!shape) return `A log needs v: 1, a cut of ${RINGS} numbers from 20 to 100, and a wood from 0 to 5.`;
+    const why = this.logRule(p.me.id, slot);
+    if (why) return why;
+    this.remember(p, now);
+    const id = newId('l');
+    this.ledger.record({ k: 'log', at: now, log: { id, slot, log: shape, by: p.me.id, mark: p.keeper.mark, at: now } });
+    return this.kept(p, id, 'log');
+  }
+
+  /** Why this may not stand here, or null if it may. `from` is what it replaces, if anything is standing there. */
+  thingRule(person: string, spot: string, thing: Thing, from?: string): string | null {
+    const now = this.standing(spot, person);
+    if (now && !from) return spot === PLONK ? 'Old Plonk is wearing something new. Have a look at it first.' : 'Something stands there already. You can carry on with it, or find an empty spot.';
+    if (now ? now.id !== from : from) return 'Someone changed it while you were working. Have a look at theirs first.';
+    return tooBig(thing, spot);
+  }
+  private thing(p: Here, m: Fields, kind: 'thing' | 'hat', now: number): string | null {
+    const spot = kind === 'hat' ? PLONK : SPOTS.find((s) => s.id === m.spot)?.id;
+    if (!spot) return 'There is no such spot in town.';
+    const read = readThing(m.thing);
+    if (!read.ok) return read.why;
+    if (read.thing.kind !== kind) return kind === 'hat' ? 'Old Plonk only wears hats. "kind" should be "hat".' : 'Hats go on heads. "kind" should be "thing" to stand in town.';
+    const before = this.standing(spot, p.me.id), from = kind === 'hat' ? before?.id : typeof m.from === 'string' ? m.from : undefined, why = this.thingRule(p.me.id, spot, read.thing, from);
+    if (why) return why;
+    this.remember(p, now);
+    const rings = before ? [...before.rings.filter((r) => r.by !== before.by), { by: before.by, mark: before.mark }].slice(-24) : [], id = newId('t');
+    this.ledger.record({ k: 'piece', at: now, piece: { id, spot, thing: read.thing, by: p.me.id, mark: p.keeper.mark, at: now, ...(before ? { from: before.id } : {}), rings, state: looksFine(read.thing) ? 'shown' : 'waiting', room: this.friends ? this.id : null } });
+    return this.kept(p, id, kind === 'hat' ? 'plonk-hat' : 'thing');
+  }
+
+  private undo(p: Here, m: Fields, now: number): string | null {
+    const w = this.ledger.world, mine = [...w.rim, ...w.bands.flatMap((b) => b.logs), ...Object.values(w.pieces).flat()].filter((q) => q.by === p.me.id && w.verdicts[q.id] !== 'undone');
+    const piece = mine.find((q) => q.id === m.id), last = mine.reduce((a, b) => (b.at >= a.at ? b : a), mine[0]!);
+    if (!piece) return 'You can only take back something you made yourself.';
+    if (piece !== last) return 'Only the last thing you made can be taken back.';
+    if (now - piece.at > RULES.undoMs) return 'That was more than ten minutes ago. It belongs to the town now.';
+    if ('slot' in piece && !w.rim.includes(piece)) return 'It has gone up the tree with its ring, and there it stays.';
+    this.ledger.record({ k: 'undo', at: now, by: p.me.id, id: piece.id });
+    return this.kept(p, piece.id, 'undo');
+  }
+
+  private report(p: Here, m: Fields, now: number): string | null {
+    const w = this.ledger.world, id = typeof m.id === 'string' ? m.id : '', piece = pieceById(w, id) ?? logById(w, id);
+    if (!piece) return 'I cannot find that one. It may have gone already.';
+    if (piece.by === RIVER) return 'That one came with the river.';
+    if (piece.by === p.me.id) return 'That one is yours. You can take it back instead.';
+    if (w.reports[id]?.includes(p.me.id)) return 'You have reported that already. You will not see it again.';
+    this.remember(p, now);
+    this.ledger.record({ k: 'report', at: now, by: p.me.id, id });
+    return this.kept(p, id, 'report');
+  }
+
+  private saveLater(p: Here): void {
+    const m = p.isleLater;
+    p.isleLater = null;
+    if (!m) return;
+    try { const why = this.isle(p, m, this.now()); if (why) this.no(p.client, 'isle-save', why); } catch (error) { console.error(error); }
+  }
+  private isle(p: Here, m: Fields, now: number): string | null {
+    const isle = readIsle(m.isle);
+    if (!isle) return 'That is not an island I can read. It needs "v": 1.';
+    if (JSON.stringify(isle).length > ISLE_BYTES) return 'The island has grown too heavy to keep. Take a few things off it and try again.';
+    if (isle.door === 'open' && [isle.name, ...isle.things.map((t) => t.thing.name)].some((n) => hasBadWords(n) || hasLink(n))) return 'Something on the island has a name that will not do with the door open. Rename it, or close the door.';
+    this.remember(p, now);
+    const id = this.ledger.world.isles[p.me.id]?.id ?? newId('i');
+    this.ledger.record({ k: 'isle', at: now, by: p.me.id, id, isle });
+    return this.kept(p, id, 'isle-save');
+  }
+
+  // ------------------------------------------------------------ what each person sees
+
+  private sees(piece: Piece, person: string): boolean {
+    const w = this.ledger.world, verdict = w.verdicts[piece.id];
+    if (verdict === 'undone' || verdict === 'hidden' || w.reports[piece.id]?.includes(person)) return false;
+    return piece.state === 'shown' || piece.by === person || (this.friends && piece.room === this.id);
+  }
+  /** The newest version in a spot that this person can see. */
+  standing(spot: string, person: string): Piece | null { return this.ledger.world.pieces[spot]?.findLast((p) => this.sees(p, person)) ?? null; }
+  thingsFor(person: string): TownThing[] {
+    return Object.keys(this.ledger.world.pieces).flatMap((spot) => { const p = this.standing(spot, person); return p ? [this.dressThing(p)] : []; });
+  }
+  private dressThing({ room, ...piece }: Piece): TownThing {
+    const w = this.ledger.world, here = this.friends && room === this.id;
+    return { ...piece, state: here ? 'shown' : piece.state, maker: nameOf(w, piece.by), rings: piece.rings.map((r) => ({ ...r, maker: nameOf(w, r.by) })) };
+  }
+  dressLog(log: RimLog, person: string): RimLog {
+    const w = this.ledger.world, plain = log.plain || w.verdicts[log.id] === 'hidden' || w.reports[log.id]?.includes(person);
+    return { ...log, maker: nameOf(w, log.by), ...(plain ? { log: plainLog(log.log.wood), plain: true } : {}) };
+  }
+  private dressBand(band: Band, person: string): Band { return { ...band, logs: band.logs.map((l) => this.dressLog(l, person)) }; }
+  /** Strangers see that a wish hangs there, not what it says. */
+  private dressWish({ room, ...wish }: KeptWish, person: string): Wish {
+    if (wish.by === person || (this.friends && room === this.id)) return wish;
+    const { note: _, ...rest } = wish;
+    return { ...rest, text: '' };
+  }
+  private islesFor(person: string): IsleCard[] {
+    const { isles, links } = this.ledger.world, cards: (IsleCard & { at: number })[] = [];
+    for (const [by, { id, isle, at }] of Object.entries(isles)) if (isle.door === 'open' || (by === person && isle.door === 'link')) cards.push({ id, name: isle.name, by, hue: hueOf(isle.land.color), seed: isle.seed, what: isleWords(isle), door: isle.door, maker: nameOf(this.ledger.world, by), at });
+    for (const [by, { id, repo, at }] of Object.entries(links)) cards.push({ id, name: repo.split('/')[1]!.slice(0, 40), by, hue: parseInt(sha256(repo).slice(0, 4), 16) % 360, seed: parseInt(sha256(repo).slice(4, 11), 16), what: 'an island kept on GitHub', repo, door: 'open', maker: nameOf(this.ledger.world, by), at });
+    return cards.sort((a, b) => b.at - a.at).slice(0, 80).map(({ at: _, ...card }) => card);
+  }
+
+  /** Something in the shared memory changed. Show each person what is different for them. */
+  heard(f: Fact): void {
+    const w = this.ledger.world;
+    this.sim.logs = w.rim.length;
+    switch (f.k) {
+      case 'raise':
+        for (const p of this.people.values()) {
+          const rim = w.rim.map((l) => this.dressLog(l, p.me.id));
+          for (let slot = 0; slot < SLOTS; slot++) p.saw.delete(`slot ${slot}`);
+          for (const l of rim) p.saw.set(`slot ${l.slot}`, logStamp(l));
+          this.send(p.client, { t: 'raise', band: this.dressBand(w.bands.at(-1)!, p.me.id), rim });
+        }
+        break;
+      case 'report':
+        // A log that is already up the tree has no slot to redraw, so it is simply taken off that person's band.
+        if (w.bands.some((b) => b.logs.some((l) => l.id === f.id))) for (const p of this.people.values()) if (p.me.id === f.by || w.verdicts[f.id] === 'hidden') this.send(p.client, { t: 'gone', id: f.id });
+        this.refresh();
+        break;
+      case 'log': case 'piece': case 'undo': case 'review': case 'back': this.refresh(); break;
+      case 'wish': case 'wish-is': {
+        const wish = w.wishes.find((q) => q.id === (f.k === 'wish' ? f.wish.id : f.id));
+        if (wish) for (const p of this.people.values()) this.send(p.client, { t: 'wish', wish: this.dressWish(wish, p.me.id) });
+        break;
+      }
+      case 'isle': case 'link': for (const p of this.people.values()) this.send(p.client, { t: 'isles', isles: this.islesFor(p.me.id) }); break;
+    }
+  }
+  private refresh(): void {
+    const { rim, pieces } = this.ledger.world;
+    for (const p of this.people.values()) {
+      const show = (place: string, now: { id: string; stamp: string } | null, message: () => ToYou) => {
+        const had = p.saw.get(place);
+        if (had?.id === now?.id && had?.stamp === now?.stamp) return;
+        if (had && had.id !== now?.id) this.send(p.client, { t: 'gone', id: had.id });
+        if (now) { p.saw.set(place, now); this.send(p.client, message()); } else p.saw.delete(place);
+      };
+      for (let slot = 0; slot < SLOTS; slot++) {
+        const raw = rim.find((l) => l.slot === slot), log = raw ? this.dressLog(raw, p.me.id) : null;
+        show(`slot ${slot}`, log && logStamp(log), () => ({ t: 'rim', log: log! }));
+      }
+      for (const spot of Object.keys(pieces)) {
+        const piece = this.standing(spot, p.me.id), thing = piece && this.dressThing(piece);
+        show(spot, thing && { id: thing.id, stamp: thing.state }, () => (spot === PLONK ? { t: 'hat', hat: thing! } : { t: 'thing', thing: thing! }));
+      }
+    }
+  }
+
+  // ------------------------------------------------------------ for the agent door
+
+  /** A companion arrives, changes or goes. Others hear it as a fresh `join` for someone they already know. */
+  companion(person: string, companion: Companion | null): void {
+    const p = this.person(person);
+    if (!p || JSON.stringify(p.me.companion) === JSON.stringify(companion)) return;
+    p.me.companion = companion;
+    this.everyone({ t: 'join', person: { ...p.me } }, p.client);
+  }
+  /** Something a companion says out loud to the whole room. */
+  aloud(person: string, text: string): void { this.everyone({ t: 'said', by: person, text, from: 'companion' }); }
+}
+
+const logStamp = (l: RimLog) => ({ id: l.id, stamp: l.plain ? 'plain' : '' });
+
+function hueOf(color: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255) as [number, number, number], top = Math.max(r, g, b), span = top - Math.min(r, g, b);
+  if (!span) return 0;
+  const h = top === r ? ((g - b) / span) % 6 : top === g ? (b - r) / span + 2 : (r - g) / span + 4;
+  return Math.round(((h * 60) + 360) % 360);
+}
+const LAND_WORDS: Record<Isle['land']['shape'], string> = { round: 'a round island', ring: 'a ring of land', spire: 'a tall spire', scatter: 'a scatter of small islands', crescent: 'a crescent', terrace: 'an island in steps', cloud: 'land that floats' };
+const FALL_WORDS: Record<Isle['falls']['what'], string> = { nothing: '', rain: 'rain falls', leaves: 'leaves fall', petals: 'petals fall', snow: 'snow falls', stars: 'stars fall', bubbles: 'bubbles drift', lanterns: 'lanterns drift' };
+/** Fixed words only, so a stranger's island can be described to anyone, agents included. */
+export const isleWords = ({ land, falls }: Isle): string => LAND_WORDS[land.shape] + (falls.what === 'nothing' ? '' : ` where ${FALL_WORDS[falls.what]}${falls.way === 'down' ? '' : falls.way === 'up' ? ' upwards' : ' sideways'}`);

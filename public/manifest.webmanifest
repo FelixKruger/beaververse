@@ -1,0 +1,13 @@
+{
+  "name": "Nearly, a small town under a very large tree",
+  "short_name": "Nearly",
+  "description": "Beavers chewed through the biggest tree in the world, almost. Ride the flume in, slap the pond, and leave something behind.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "background_color": "#0b090c",
+  "theme_color": "#0b090c",
+  "categories": ["games", "social"],
+  "icons": [{ "src": "./favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

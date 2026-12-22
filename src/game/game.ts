@@ -1,0 +1,924 @@
+import { Vector3 } from 'three';
+import { Stage } from '../engine/stage.ts';
+import { U } from '../engine/uniforms.ts';
+import { quality } from '../engine/quality.ts';
+import { Beaver } from '../play/beaver.ts';
+import { Caddis } from '../play/caddis.ts';
+import { Chew } from '../play/chew.ts';
+import { Eye } from '../play/eye.ts';
+import type { Shot } from '../play/eye.ts';
+import { Input } from '../play/input.ts';
+import { Me } from '../play/me.ts';
+import { Nudges } from '../play/nudges.ts';
+import { INTRO } from '../play/nudges.ts';
+import { buildThing } from '../make/build.ts';
+import type { Nudge, Scene as NudgeScene } from '../play/nudges.ts';
+import { Others } from '../play/others.ts';
+import { Sound } from '../play/sound.ts';
+import { LEANINGS, Taste } from '../play/taste.ts';
+import { Link } from '../net/link.ts';
+import { createUi } from '../ui/ui.ts';
+import type { AgentCard, ComposeKind, PanelData, PanelKind, Prompt, Tag, Ui } from '../ui/contract.ts';
+import { lines as words } from './lines.ts';
+import { Cues } from './cues.ts';
+import { nearest } from './interest.ts';
+import type { Interest } from './interest.ts';
+import { PlonkAct } from './plonk-act.ts';
+import { keepSave, loadSave } from './save.ts';
+import { Town } from './town.ts';
+import { bankAt, gloomAt } from '../town/flume.ts';
+import { Making } from './making.ts';
+import { Sailing } from './sailing.ts';
+import { SignBoard } from './sign-board.ts';
+import { explainLog } from '../../shared/explain.ts';
+import { noteOf, plainLog } from '../../shared/log.ts';
+import { BELL, BOOM, DAM, damPoint, dockPoint, GATE, PLACES, RIDE_BURST, RIDE_LENGTH, rideAt, TREE } from '../../shared/plan.ts';
+import { CROSS, facing, inPond, other, PACE, POND, rippleBeat, slotAt, slotBeat, SLOTS, stumpAt } from '../../shared/pond.ts';
+import type { Arrival, Stump, Wave } from '../../shared/pond.ts';
+import { MODES, PHRASES, PROTOCOL } from '../../shared/protocol.ts';
+import type { Band, News, Offer, RimLog, ToYou, TownThing, Wish } from '../../shared/protocol.ts';
+
+const V = (p: readonly [number, number, number]) => new Vector3(...p);
+/** A golden evening, blue hour, lantern night and dawn, every forty minutes, the same for everyone. */
+const DAY = 40 * 60 * 1000;
+const HAND = new Vector3();
+
+export class Game {
+  readonly stage: Stage;
+  readonly town: Town;
+  readonly me: Me;
+  readonly ui: Ui;
+  readonly link: Link;
+  readonly eye: Eye;
+  readonly ears = new Sound();
+  readonly others = new Others();
+  readonly save = loadSave();
+  readonly taste = new Taste(this.save.taste ?? undefined);
+  readonly cues = new Cues();
+  readonly beaver: Beaver;
+  readonly light: Caddis;
+  readonly making: Making;
+  readonly sailing: Sailing;
+  private readonly input: Input;
+  private readonly nudges = new Nudges();
+  private readonly plonk: PlonkAct;
+  private readonly sign: SignBoard;
+
+  rim: RimLog[] = [];
+  bands: Band[] = [];
+  things: TownThing[] = [];
+  wishes: Wish[] = [];
+  myId = '';
+  myMark = 0;
+  friends = false;
+  room = '';
+  private name = '';
+  private logs = 0;
+  private news: News[] = [];
+  private isles: Extract<ToYou, { t: 'isles' }>['isles'] = [];
+  private agent: AgentCard = { state: 'none', meet: false, friends: false };
+  private panel: PanelKind | null = null;
+
+  phase: 'gate' | 'ride' | 'town' | 'isle' = 'gate';
+  private time = 0;
+  private strain = 0;
+  private wantsGo = false;
+  private pressing = false;
+  private firstFall = false;
+  private flights = 0;
+  private landedAt = 0;
+  private still = 0;
+  private sentAt = 0;
+  private sentKey = '';
+  private lens = 0;
+  private stare: { shot: () => Shot; until: number } | null = null;
+  private chew: Chew | null = null;
+  private carried: Chew | null = null;
+  private current: Interest | null = null;
+  private dismissed = new Map<string, number>();
+  private nudge: { n: Nudge; since: number } | null = null;
+  private lead: { to: Vector3; until: number } | null = null;
+  private paw: { with: string; leading: boolean } | null = null;
+  private asked: string[] = [];
+  private lately: string[] = [];
+  private says: { text: string; until: number } | null = null;
+  private lightSays: { text: string; until: number } | null = null;
+  private stepped = 0;
+  private hourAt = 0;
+  private sky = 1;
+  private wetAt = -99;
+  private offer: Offer | null = null;
+
+  constructor(canvas: HTMLCanvasElement, root: HTMLElement) {
+    this.stage = new Stage(canvas);
+    this.town = new Town(this.stage);
+    this.eye = new Eye(this.stage.camera);
+    this.eye.steady = this.save.settings.steady;
+    this.save.visits++;
+    this.beaver = new Beaver({ fur: this.save.coat.fur, scarf: this.save.coat.scarf });
+    this.light = new Caddis({ wings: 4, hue: 42, beat: 4, live: false });
+    this.light.group.visible = this.save.done.includes('light');
+    this.stage.scene.add(this.beaver.group, this.light.group, this.others.group);
+    this.stage.lamps.push(this.light.lamp);
+
+    this.me = new Me({
+      splash: (at, fall) => this.splashed(at, fall),
+      land: (at, speed, on) => { this.landedAt = this.time; if (speed > 5) { this.ears.slap(this.p3(at), Math.min(1, speed / 14), on === 'wood' ? 'wood' : 'ground'); this.eye.jolt = Math.min(1, speed / 16); if (speed > 10) this.ears.voice(this.p3(at), 'yelp'); } },
+      slap: (hold) => this.slapped(hold),
+      hop: () => this.ears.voice(this.p3(this.me.at), 'effort'),
+      launch: () => { this.ears.voice(this.p3(this.me.at), 'yelp'); this.flights++; this.taste.saw('jump'); },
+    });
+    this.me.at.set(GATE.x, GATE.y, GATE.z);
+    this.me.yaw = GATE.yaw;
+    this.beaver.onStep = () => { if (this.me.speed > 0.4 && !this.me.inAir) this.ears.step(this.p3(this.me.at), this.me.inWater ? 'water' : this.town.walk.floor(this.me.at.x, this.me.at.z, this.me.at.y).on, this.me.speed); };
+
+    this.ui = createUi(root, {
+      press: () => this.press(), release: () => this.release(), quiet: () => this.slipIn(),
+      choose: (_p, choice) => this.pick(choice),
+      ghost: (taken) => (taken ? this.takeNudge() : this.dropNudge()),
+      submit: (kind, text) => this.submit(kind, text),
+      composeChoice: (kind, choice) => this.making.choose(kind, choice),
+      composeClose: () => this.making.close(),
+      open: (panel) => this.open(panel), close: () => this.open(null),
+      phrase: (n) => { this.link.send({ t: 'phrase', n }); this.say(PHRASES[n] ?? ''); this.open(null); },
+      setting: (key, value) => { this.save.settings = { ...this.save.settings, [key]: value }; this.applySettings(); if (key === 'quality') { const u = new URL(location.href); u.searchParams.set('q', String(value)); location.href = u.href; } this.refresh(); },
+      dress: (coat, name) => { this.save.coat = coat; if (name) this.save.name = name; this.beaver.dress({ fur: coat.fur, scarf: coat.scarf }); this.link.send({ t: 'coat', coat, name }); this.keep(); this.refresh(); },
+      agent: (what, text) => this.agentAsk(what, text),
+      isle: (what, text) => this.sailing.ask(what, text),
+      sail: (isle) => this.sailing.sail(isle),
+      bead: (id, what) => { if (what === 'not-me') this.taste.correct(id, 'not-me'); if (what === 'forget-all') this.taste.forget(); if (what === 'stop') this.taste.stop(); if (what === 'start') this.taste.start(); this.keep(); this.refresh(); },
+      copied: (what) => this.ui.line(words.copied[what]),
+    });
+    this.input = new Input(canvas, this.ui, {
+      press: () => this.press(), release: () => this.release(),
+      choose: (n) => { const c = this.current?.choices[n - 1]; if (c) this.pick(c.id); },
+      accept: () => { if (!this.nudge) return false; this.takeNudge(); return true; },
+      escape: () => { if (this.panel) this.open(null); else if (this.making.active) this.making.close(); else if (this.current) { this.dismissed.set(this.current.id, this.time + 20); this.show(null); } else this.open('menu'); },
+      point: (x, y) => this.point(x, y),
+      talk: () => { if (this.phase === 'town' || this.phase === 'isle') this.open('say'); },
+    });
+    this.wireChewing(canvas);
+
+    this.plonk = new PlonkAct({
+      bell: (s) => this.ring(s), splash: (at, size) => { this.town.pond.splash(at.x, at.z, size); this.ears.splash(this.p3(at), size); }, hat: () => this.making.tossHat(),
+    });
+    this.making = new Making(this);
+    this.sailing = new Sailing(this);
+    this.sign = new SignBoard();
+    this.link = new Link({ key: this.keyFromLink() ?? this.save.key, name: this.save.name, coat: this.save.coat, room: new URLSearchParams(location.search).get('meet') }, (m) => this.hear(m), () => this.refresh());
+
+    U.uIgnite.value = 0;
+    this.stage.setHour(0.5);
+    this.stage.focus.copy(this.me.at);
+    this.ui.hud(false);
+    this.ui.button({ label: words.hold, icon: 'paw', charge: 0, small: words.slipIn });
+    this.stage.onTick((dt) => this.tick(dt));
+    this.stage.before.push(() => { this.town.mirror(this.stage.camera.position); this.sailing.mirror(); });
+    void this.open_();
+  }
+
+  /** The gatehouse first. The town is built while the player leans on the log. */
+  private async open_(): Promise<void> {
+    await this.stage.prepare(this.stage.scene);
+    this.stage.start();
+    await this.town.build(() => undefined);
+    this.settleIn();
+  }
+
+  // ---- arriving -------------------------------------------------------------------------------------------------
+
+  private settleIn(): void {
+    this.plonk.attach(this.town.plonk);
+    this.town.pond.hueOf = (by) => this.rim.find((l) => l.by === by)?.mark ?? null;
+    this.town.pond.setRim(this.rim);
+    this.town.tree.setBands(this.bands);
+    this.town.far.set(this.isles);
+    this.town.village.wishTags(this.wishes.length);
+    this.sign.attach(this.town.village.group);
+    this.sign.write(this.logs);
+    this.making.setThings(this.things);
+    if (this.wantsGo) this.go();
+  }
+
+  private press(): void {
+    this.ears.wake();
+    this.pressing = true;
+    if (this.phase === 'gate') { this.ui.button({ label: words.letGo, icon: 'paw', charge: this.strain }); return; }
+    if (this.chew) { this.endChew(); this.pressing = false; return; }
+    if (this.making.active) return;
+    this.me.press();
+  }
+  private release(): void {
+    if (!this.pressing) return;
+    this.pressing = false;
+    this.ears.wake();
+    if (this.phase === 'gate') { if (this.town.built) this.go(); else { this.wantsGo = true; this.ui.button({ label: words.nearly, icon: 'paw', charge: 1 }); } return; }
+    if (this.save.settings.tapToHold && this.me.holding !== null && this.me.holding < 0.5) return;
+    this.me.release();
+  }
+
+  private go(): void {
+    if (this.phase !== 'gate' && this.phase !== 'town') return;
+    this.phase = 'ride';
+    this.wantsGo = false;
+    this.firstFall = true;
+    this.ears.roar();
+    this.town.flume.open();
+    this.eye.jolt = 1;
+    this.me.startRide();
+    this.ui.button(null);
+    this.show(null);
+  }
+
+  /** The quiet way in: a stair, a dark evening, nobody looking. */
+  private slipIn(): void {
+    if (this.chew) { this.chew.log = plainLog(this.chew.log.wood); this.endChew(); return; }
+    if (this.phase !== 'gate') return;
+    this.ears.wake();
+    if (!this.town.built) { setTimeout(() => this.slipIn(), 200); return; }
+    this.phase = 'town';
+    this.me.place(-2.6, 0, 12.4, Math.PI);
+    this.eye.yaw = Math.PI; this.eye.cut();
+    U.uIgnite.value = 1;
+    this.ui.hud(true);
+    this.arrived();
+  }
+
+  private splashed(at: Vector3, fall: number): void {
+    const here = this.p3(at), size = Math.min(0.62, 0.22 + fall * 0.06);
+    if (inPond(at.x, at.z, 0.1)) this.town.pond.splash(at.x, at.z, size);
+    this.ears.splash(here, size);
+    if (fall > 1) { this.lens = Math.min(1, fall / 6); this.eye.jolt = Math.min(1, fall / 9); }
+    this.taste.saw('swim');
+    if (this.firstFall) {
+      // The belly-flop is the first slap. Your arrival plays the pond.
+      this.firstFall = false;
+      this.phase = 'town';
+      this.lens = 1;
+      this.eye.cut();
+      this.eye.yaw = Math.PI; this.eye.pitch = 0.16;
+      this.me.climbOnto('A');
+      this.ears.slap(here, 1, 'water');
+      this.link.send({ t: 'slap', stump: 'A', x: 0, z: POND.f, beat: this.link.beat, hold: 0.95, off: 0 });
+      this.ui.hud(true);
+      setTimeout(() => this.town.flume.reset(), 4000);
+      this.arrived();
+    } else if (fall > 1.2 && inPond(at.x, at.z, 0.1)) this.link.send({ t: 'slap', stump: null, x: at.x, z: at.z, beat: this.link.beat, hold: Math.min(1.2, fall / 6), off: 0 });
+  }
+
+  private arrived(): void {
+    this.save.rode = true;
+    this.keep();
+    if (this.news.length) this.cues.at(this.link.beat + 26, () => { const n = this.news[0]; if (n) { this.lightTalk(n.text); if (n.go) this.lead = { to: V(n.go), until: this.time + 40 }; } });
+  }
+
+  // ---- the pond -------------------------------------------------------------------------------------------------
+
+  private slapped(hold: number): void {
+    const { me } = this, stump = me.stump, at = this.p3(me.at), force = Math.min(1, 0.4 + hold * 0.6);
+    this.note('slap');
+    if (stump || me.inWater) {
+      const [sx, sz] = stump ? stumpAt(stump) : [me.at.x, me.at.z];
+      this.link.send({ t: 'slap', stump, x: me.at.x, z: me.at.z, beat: this.link.beat, hold, off: Math.hypot(me.at.x - sx, me.at.z - sz) });
+      this.ears.slap(at, force, 'water');
+      if (inPond(me.at.x, me.at.z)) this.town.pond.splash(me.at.x + Math.sin(me.yaw) * -0.5, me.at.z + Math.cos(me.yaw) * -0.5, 0.35 + force * 0.3);
+    } else {
+      this.ears.slap(at, force, this.town.walk.floor(me.at.x, me.at.z, me.at.y).on === 'wood' ? 'wood' : 'ground');
+      this.making.hear('slap', me.at);
+    }
+    this.eye.jolt = Math.max(this.eye.jolt, force * 0.35);
+  }
+
+  private playWave(w: Wave): void {
+    const { pond } = this.town, beat = this.link.beat;
+    pond.wave(w);
+    for (const log of this.rim) {
+      const at = w.at + slotBeat(log.slot, w.from) - beat;
+      if (at > -0.3) this.ears.log(noteOf(log.log.cut), this.p3(pond.logPoint(log.slot)), Math.min(1, 0.35 + w.q * 0.4), Math.max(0, at * 0.6));
+    }
+    const lands = w.at + CROSS, stump = other(w.from), [sx, sz] = stumpAt(stump);
+    this.cues.at(lands - 2.6, () => this.ears.closing([sx, POND.water, sz], 2.6 * 0.6));
+    this.making.wave(w);
+  }
+
+  private arrive(a: Arrival, who: string[]): void {
+    const { pond, plonk: _ } = this.town, [sx, sz] = stumpAt(a.stump), at: [number, number, number] = [sx, POND.water, sz];
+    pond.dropWave(a.wave.id);
+    if (a.next) this.playWave(a.next);
+    if (a.result === 'returned') { this.note('rally'); this.ears.splash(at, 0.5); return; }
+    pond.column(a.stump, a.height);
+    this.ears.whomp(at, Math.min(1, a.height / 8));
+    if (a.result === 'big-wet') {
+      pond.wet();
+      this.wetAt = this.time;
+      this.lens = 1; this.eye.jolt = 1;
+      this.ears.hush(true);
+      this.cues.at(this.link.beat + 7, () => { this.ears.frog([sx + 2, POND.water, 0]); this.ears.hush(this.save.settings.quietPond); });
+    }
+    if (who.includes(this.myId)) this.me.thrown(a.height);
+    else if (a.result === 'big-wet' && inPond(this.me.at.x, this.me.at.z, 0.6)) this.me.thrown(4);
+    if (a.stump === 'B' && !who.length) this.plonk.fly(a.height, a.wave.id);
+  }
+
+  private ring(strength: number): void {
+    this.town.flume.ring(strength);
+    this.ears.bell([BELL.x, BELL.lip + 0.5, BELL.z], strength);
+    this.town.tree.shiver(strength * 0.35);
+  }
+
+  // ---- news from the room ----------------------------------------------------------------------------------------
+
+  private hear(m: ToYou): void {
+    switch (m.t) {
+      case 'welcome': {
+        this.myId = m.you.id; this.name = m.you.name; this.room = m.room; this.friends = m.friends; this.rim = m.rim; this.bands = m.bands; this.things = m.things; this.wishes = m.wishes; this.isles = m.isles; this.news = m.news; this.logs = m.logs;
+        this.save.key = m.key; this.keep();
+        this.agent.friends = m.friends;
+        this.others.clear();
+        for (const p of m.people) if (p.id !== this.myId) this.others.join(p);
+        this.making.setHat(m.hat);
+        if (m.isle) this.save.isle ??= m.isle;
+        if (this.town.built) this.settleIn();
+        for (const w of m.waves) if (this.town.built) this.playWave(w);
+        this.refresh();
+        this.afterRoom?.(); this.afterRoom = null;
+        break;
+      }
+      case 'join': {
+        // Someone already here means only that their light came or went.
+        const known = this.others.all.has(m.person.id);
+        if (m.person.id === this.myId) break;
+        if (known) this.others.companion(m.person.id, m.person.companion); else { this.others.join(m.person); this.ears.voice(m.person.at, 'hello'); }
+        this.refresh();
+        break;
+      }
+      case 'leave': this.others.leave(m.id); if (this.paw?.with === m.id) this.paw = null; this.refresh(); break;
+      case 'moves': this.others.moves(m.m, this.time); break;
+      case 'coat': { const o = this.others.all.get(m.id); if (o) { o.person.name = m.name; o.person.coat = m.coat; o.beaver.dress({ fur: m.coat.fur, scarf: m.coat.scarf }); } if (m.id === this.myId) this.name = m.name; break; }
+      case 'wave': if (this.town.built) this.playWave(m.wave); break;
+      case 'ripple': {
+        if (!this.town.built) break;
+        this.town.pond.ripple(m.ripple);
+        for (const log of this.rim) { const b = rippleBeat(m.ripple, log.slot); if (b !== null) this.ears.log(noteOf(log.log.cut), this.p3(this.town.pond.logPoint(log.slot)), 0.3 * Math.min(1.2, m.ripple.q + 0.4), Math.max(0, (m.ripple.at + b - this.link.beat) * 0.6)); }
+        break;
+      }
+      case 'arrive': if (this.town.built) this.arrive(m.a, m.who); break;
+      case 'rim': {
+        this.rim = [...this.rim.filter((l) => l.slot !== m.log.slot), m.log]; this.logs++;
+        this.town.pond.addLog(m.log); this.sign.write(this.logs);
+        const at = this.p3(this.town.pond.logPoint(m.log.slot));
+        this.ears.thunk(at, 1); this.ears.log(noteOf(m.log.log.cut), at, 0.9, 0.5);
+        break;
+      }
+      case 'raise': {
+        this.bands = [...this.bands, m.band];
+        this.town.tree.setBands(this.bands); this.town.tree.shiver(1); this.ears.chord(1);
+        this.rim = m.rim; this.town.pond.setRim(m.rim);
+        this.ui.line(words.raised, 7);
+        this.stare = { shot: () => ({ at: new Vector3(3, 5.5, 13), to: new Vector3(TREE.x, 14.5, TREE.z), hold: 2.2 }), until: this.time + 7 };
+        break;
+      }
+      case 'kept': this.kept(m.what, m.id); break;
+      case 'no': this.ui.line(m.why, 6); this.making.refused(m.what); if (m.what === 'log') this.ears.creak(this.p3(this.me.at), 0.5); break;
+      case 'thing': this.things = [...this.things.filter((t) => t.spot !== m.thing.spot), m.thing]; this.making.setThings(this.things); break;
+      case 'gone': this.things = this.things.filter((t) => t.id !== m.id); this.rim = this.rim.filter((l) => l.id !== m.id); this.making.setThings(this.things); this.town.pond.setRim(this.rim); if (this.making.hatId === m.id) this.making.setHat(null); break;
+      case 'hat': this.making.setHat(m.hat); break;
+      case 'said': {
+        if (m.from === 'companion') { if (m.by === this.myId) this.lightTalk(m.text); else { const o = this.others.all.get(m.by); if (o) o.says = { text: m.text, until: this.time + 6 }; } }
+        else { this.others.say(m.by, m.text, this.time); const o = this.others.all.get(m.by); if (o) this.ears.voice(this.p3(o.at), 'happy'); }
+        break;
+      }
+      case 'paw': this.pawFrom(m.from, m.yes); break;
+      case 'agent': this.agentIs(m); break;
+      case 'agent-said': this.lightTalk(m.text); this.ears.companion(this.p3(this.light.group.position), 'chirp'); break;
+      case 'offer': this.offered(m.offer); break;
+      case 'wish': this.wishes = [...this.wishes.filter((w) => w.id !== m.wish.id), m.wish]; this.town.village.wishTags(this.wishes.length); this.refresh(); break;
+      case 'isles': this.isles = m.isles; if (this.town.built) this.town.far.set(m.isles); this.refresh(); break;
+      case 'news': this.news = m.news; this.refresh(); break;
+    }
+  }
+
+  private kept(what: string, id: string): void {
+    if (what === 'log') {
+      const log = this.rim.find((l) => l.id === id);
+      this.dropLog();
+      this.done('log');
+      this.cues.at(this.link.beat + 3, () => {
+        this.ui.line(words.logKept(this.logs), 8);
+        // A drop falls from the bell, so your log is heard at once and nobody has to be asked.
+        this.link.send({ t: 'slap', stump: null, x: 0, z: 0, beat: this.link.beat, hold: 0.5, off: 0 });
+      });
+      if (log) { const s = slotAt(facing(log.slot)); this.stare = { shot: () => ({ at: new Vector3(-s.x * 0.6, 3.6, s.z + 6), to: new Vector3(0, 0.9, s.z - 1), hold: 3 }), until: this.time + 5 }; }
+      if (!this.save.done.includes('light')) this.cues.at(this.link.beat + 22, () => this.meetLight());
+    } else this.making.kept(what);
+  }
+
+  // ---- logs -----------------------------------------------------------------------------------------------------
+
+  private startChew(wood: number): void {
+    if (this.chew || this.carried) return;
+    this.me.state = 'held';
+    this.me.mode = 'chew';
+    // Turn to the open square, so the camera has room and the tree stands behind you.
+    this.me.yaw = Math.atan2(this.me.at.x * 0.6 - 0.5, Math.max(1, this.me.at.z));
+    this.chew = new Chew(wood, this.ears, (at) => this.chips(at));
+    this.beaver.grip.add(this.chew.group);
+    this.show(null);
+    this.ui.button({ label: words.thatsIt, icon: 'bite', small: words.usePlain });
+    this.ui.line(words.rub, 5);
+    this.done('chewing');
+  }
+  private endChew(): void {
+    if (!this.chew) return;
+    this.carried = this.chew; this.chew = null;
+    this.me.state = 'free'; this.me.carrying = true;
+    this.taste.saw('chew', Math.min(4, this.carried.bites / 20));
+    this.ui.line(words.carry, 6);
+  }
+  private dropLog(): void { this.carried?.dispose(); this.chew?.dispose(); this.carried = null; this.chew = null; this.me.carrying = false; if (this.me.state === 'held') this.me.state = 'free'; }
+  private chips(at: Vector3): void { this.town.pond.chips?.(at); }
+
+  private wireChewing(canvas: HTMLElement): void {
+    const place = (x: number): number => {
+      const c = this.chew!, l = c.group.localToWorld(new Vector3(-0.6, 0, 0)).project(this.stage.camera), r = c.group.localToWorld(new Vector3(0.6, 0, 0)).project(this.stage.camera);
+      const nx = (x / innerWidth) * 2 - 1;
+      return (nx - l.x) / (r.x - l.x);
+    };
+    canvas.addEventListener('pointerdown', (e) => { if (this.chew) { this.chew.down(e.clientX, e.clientY); } });
+    canvas.addEventListener('pointermove', (e) => {
+      const c = this.chew;
+      if (!c?.held || !c.lastPoint) return;
+      const far = Math.hypot(e.clientX - c.lastPoint.x, e.clientY - c.lastPoint.y);
+      if (far < 3) return;
+      c.rub(place(e.clientX), Math.min(60, far));
+      c.lastPoint = { x: e.clientX, y: e.clientY };
+    });
+    for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, () => this.chew?.up());
+  }
+
+  /** The empty places a beaver could fill, and why not when it may not. */
+  private gaps(): { slot: number; ok: boolean; mine: boolean }[] {
+    const taken = new Map(this.rim.map((l) => [l.slot, l]));
+    return Array.from({ length: SLOTS }, (_, slot) => slot).filter((s) => !taken.has(s)).map((slot) => { const across = taken.get(facing(slot)); return { slot, ok: across?.by !== this.myId, mine: across?.by === this.myId }; });
+  }
+
+  // ---- what is in reach -------------------------------------------------------------------------------------------
+
+  private interests(): Interest[] {
+    const list: Interest[] = [], p = this.town.pond, add = (i: Interest) => list.push(i);
+    if (this.phase === 'isle') return this.sailing.interests();
+    if (this.carried) {
+      for (const g of this.gaps()) {
+        const s = slotAt(g.slot), at = new Vector3(s.x, POND.rim, s.z);
+        add(g.ok ? { id: `gap${g.slot}`, kind: 'gap', at, r: 2.3, text: words.gap.open, choices: [{ id: 'shove', label: words.gap.shove }], pick: () => this.shove(g.slot) }
+          : { id: `gap${g.slot}`, kind: 'gap', at, r: 1.6, text: words.gap.yours, choices: [{ id: 'send', label: words.gap.send }, { id: 'leave', label: words.gap.leave, quiet: true }], pick: (c) => this.sendGap(c) });
+      }
+      return list;
+    }
+    const spare = this.gaps().some((g) => g.ok), ready = this.flights >= 2 || this.save.done.includes('log') || this.time - this.landedAt > 40;
+    if (spare && ready) add({ id: 'log', kind: 'log', at: new Vector3(-2.4, 0.4, 10.4), r: 2.6, weight: this.save.done.includes('log') ? 0 : 0.4, text: words.log.text, small: words.log.small, choices: [{ id: 'chew', label: words.log.chew }, { id: 'no', label: words.notNow, quiet: true }], pick: (c) => (c === 'chew' ? this.startChew(Math.floor(Math.random() * 6)) : this.dismiss()) });
+    for (const g of this.gaps()) if (g.mine) { const s = slotAt(g.slot); add({ id: `gap${g.slot}`, kind: 'gap', at: new Vector3(s.x, POND.rim, s.z), r: 1.7, text: words.gap.yours, choices: [{ id: 'send', label: words.gap.send }, { id: 'leave', label: words.gap.leave, quiet: true }], pick: (c) => this.sendGap(c) }); }
+    for (const l of this.rim) add({ id: `log${l.slot}`, kind: 'rim-log', at: p.logPoint(l.slot), r: 1.15, text: l.by === 'river' ? words.rim.river : l.by === this.myId ? words.rim.mine : words.rim.theirs(l.maker), choices: [{ id: 'how', label: words.how }, { id: 'ring', label: words.rim.ring }], pick: (c) => { if (c === 'how') { this.taste.saw(`how:${l.slot}`); this.ui.line(explainLog(l.log, l.slot), 12); } else { this.taste.saw(`ring-log:${l.slot}`); this.ears.log(noteOf(l.log.cut), this.p3(p.logPoint(l.slot)), 0.8); } } });
+    const { perch, wishTree, steward, fire } = PLACES;
+    add({ id: 'perch', kind: 'perch', at: new Vector3(perch.x, 0, perch.z), r: 2, text: words.perch.text, small: words.perch.small, choices: [{ id: 'mine', label: words.perch.connect }, { id: 'fine', label: words.perch.fine, quiet: true }], pick: (c) => { this.meetLight(); if (c === 'mine') this.open('agent'); else this.dismiss(); } });
+    add({ id: 'wish-tree', kind: 'wish-tree', at: new Vector3(wishTree.x, 0, wishTree.z), r: 2.6, text: words.wish.text, choices: [{ id: 'wish', label: words.wish.make }, { id: 'read', label: words.wish.read, quiet: true }], pick: (c) => (c === 'wish' ? this.making.wish(null) : this.open('wishes')) });
+    add({ id: 'bramble', kind: 'steward', at: new Vector3(steward.x, 0, steward.z), r: 2.6, text: words.bramble.hello, choices: words.bramble.asks.map((a, i) => ({ id: String(i), label: a.ask })), pick: (c) => this.ui.line(words.bramble.asks[Number(c)]?.answer ?? '', 11) });
+    add({ id: 'fire', kind: 'seat', at: new Vector3(fire.x, 0, fire.z), r: 2.8, text: words.fire.text, choices: [{ id: 'sit', label: words.sit }], pick: () => this.sit() });
+    const nook = damPoint(PLACES.nook.angle, 39.4, PLACES.nook.y);
+    add({ id: 'nook', kind: 'nook', at: V(nook), r: 1.8, text: words.nook.text, choices: [{ id: 'sit', label: words.sit }], pick: () => this.sit() });
+    const dock = dockPoint();
+    add({ id: 'dock', kind: 'dock', at: V(dock), r: 3, text: words.dock.text, choices: [{ id: 'mine', label: this.save.isle ? words.dock.mine : words.dock.start }, { id: 'lake', label: words.dock.look }], pick: (c) => (c === 'mine' ? this.sailing.ask(this.save.isle ? 'go' : 'start') : this.open('lake')) });
+    add({ id: 'gate', kind: 'gate', at: new Vector3(GATE.x, DAM.crest, GATE.z - 1.6), r: 2.4, text: words.gate.text, choices: [{ id: 'ride', label: words.gate.ride }], pick: () => this.rideAgain() });
+    if (this.plonk.state === 'home') add({ id: 'plonk', kind: 'plonk', at: this.plonk.at.clone(), r: 3.1, weight: -0.1, text: words.plonk.text(this.making.hatName), small: this.making.hatTag, choices: [{ id: 'hat', label: words.plonk.make }, { id: 'no', label: words.plonk.leave, quiet: true }], pick: (c) => (c === 'hat' ? this.making.hat() : this.dismiss()) });
+    for (const o of this.others.all.values()) add({ id: `p${o.person.id}`, kind: 'person', at: o.at, r: 2.2, weight: 0.1, text: words.person.near(o.person.name), choices: [{ id: 'paw', label: words.person.paw }, { id: 'say', label: words.person.say, quiet: true }], pick: (c) => (c === 'paw' ? this.holdOut(o.person.id) : this.open('say')) });
+    for (const p of this.pickups) add({ id: `pick-${p.a.id}`, kind: 'pick', at: p.at, r: 1.1, weight: 0.5, text: p.a.thing.name, choices: [{ id: 'take', label: words.pick }], pick: () => { this.taste.saw(p.a.event); this.wear(); this.ears.ui('yes'); this.putAway(p.a.says); } });
+    list.push(...this.making.interests());
+    return list;
+  }
+
+  private show(i: Interest | null): void {
+    this.current = i;
+    if (!i) { this.ui.prompt(null); return; }
+    this.ui.ghost(null);
+    this.ears.ui('open');
+    this.ui.prompt(this.promptOf(i));
+  }
+  private promptOf(i: Interest): Prompt { return { key: i.id, text: i.text, small: i.small, choices: i.choices, at: this.screen(i.at, 1.5) }; }
+  private pick(choice: string): void { const i = this.current; if (!i) return; this.ears.ui('tap'); this.note(i.kind); this.show(null); this.dismissed.set(i.id, this.time + 1.2); i.pick(choice); }
+  dismiss(): void { if (this.current) this.dismissed.set(this.current.id, this.time + 90); this.show(null); }
+
+  /** Tapping something in the world is the same as walking up to it, if it is not too far. */
+  private point(x: number, y: number): void {
+    if (this.phase !== 'town' && this.phase !== 'isle') return;
+    let best: Interest | null = null, near = 70;
+    for (const i of this.interests()) {
+      if (i.at.distanceTo(this.me.at) > 14) continue;
+      const s = this.screen(i.at, 0.7);
+      if (!s) continue;
+      const d = Math.hypot(s.x - x, s.y - y);
+      if (d < near) { near = d; best = i; }
+    }
+    if (best) { this.dismissed.delete(best.id); this.show(best); this.pinned = this.time + 6; if (this.agent.state === 'here') this.pointing = best.id; }
+  }
+  private afterRoom: (() => void) | null = null;
+  private pinned = 0;
+  pointing: string | null = null;
+
+  private shove(slot: number): void {
+    const log = this.carried;
+    if (!log) return;
+    const s = slotAt(slot);
+    this.me.yaw = Math.atan2(s.x - this.me.at.x, s.z - this.me.at.z);
+    this.ears.creak([s.x, POND.rim, s.z], 1);
+    this.ears.voice(this.p3(this.me.at), 'effort');
+    this.link.send({ t: 'log', slot, log: log.log });
+  }
+  private sendGap(choice: string): void {
+    if (choice !== 'send') { this.dismiss(); return; }
+    this.invite(words.gap.message);
+  }
+  invite(message: string): void {
+    // A link leads to a room of your own, where friends can type and their agents can meet yours.
+    if (!this.friends && this.link.state === 'live') { this.afterRoom = () => this.invite(message); this.link.send({ t: 'hello', v: PROTOCOL, key: this.save.key, name: this.save.name, coat: this.save.coat, room: 'new' }); return; }
+    const url = this.friendLink(), text = `${message} ${url}`;
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) void navigator.share({ text: message, url }).catch(() => undefined);
+    else void navigator.clipboard?.writeText(text).then(() => this.ui.line(words.copied.friend), () => this.ui.line(url, 15));
+    this.taste.saw('invite');
+  }
+  friendLink(): string { const u = new URL(location.origin + location.pathname); if (this.room) u.searchParams.set('meet', this.room); return u.href; }
+  private keyFromLink(): string | null {
+    const m = /^#beaver=([\w-]{16,})$/.exec(location.hash);
+    if (m) history.replaceState(null, '', location.pathname + location.search);
+    return m?.[1] ?? null;
+  }
+
+  private rideAgain(): void { this.me.at.set(GATE.x, GATE.y, GATE.z); this.me.yaw = GATE.yaw; this.me.state = 'gate'; this.phase = 'gate'; this.strain = 0; this.town.flume.reset(); this.eye.cut(); this.ui.button({ label: words.hold, icon: 'paw', charge: 0 }); this.taste.saw('jump'); }
+  private sit(): void { this.me.sitting = true; this.note('sit'); this.taste.saw('sit'); }
+
+  // ---- people ---------------------------------------------------------------------------------------------------
+
+  private holdOut(to: string): void { this.link.send({ t: 'paw', to }); this.ui.line(words.person.offered, 5); this.taste.saw('near-person', 2); }
+  private pawFrom(from: string, yes?: boolean): void {
+    const who = this.others.all.get(from);
+    if (!who) return;
+    if (yes === undefined) {
+      const at = who.at;
+      this.pinned = this.time + 14;
+      this.show({ id: `paw${from}`, kind: 'paw', at, r: 60, text: words.person.paws(who.person.name), choices: [{ id: 'yes', label: words.person.go }, { id: 'no', label: words.notNow, quiet: true }], pick: (c) => { this.link.send({ t: 'paw', to: from, yes: c === 'yes' }); if (c === 'yes') this.paw = { with: from, leading: false }; } });
+    } else if (yes) { this.paw = { with: from, leading: true }; this.ui.line(words.person.together(who.person.name), 5); }
+  }
+  private say(text: string): void { this.says = { text, until: this.time + 4 + text.length * 0.05 }; this.ears.voice(this.p3(this.me.at), 'hello'); }
+
+  // ---- your light, and your agent ---------------------------------------------------------------------------------
+
+  private meetLight(): void {
+    if (this.save.done.includes('light')) return;
+    this.done('light');
+    this.light.group.visible = true;
+    this.light.group.position.set(PLACES.perch.x, 1.4, PLACES.perch.z);
+    this.ears.companion([PLACES.perch.x, 1.4, PLACES.perch.z], 'hello');
+    this.cues.at(this.link.beat + 5, () => this.lightTalk(words.light.hello));
+  }
+  lightTalk(text: string): void { this.lightSays = { text, until: this.time + 4.5 + text.length * 0.055 }; }
+
+  private agentIs(m: Extract<ToYou, { t: 'agent' }>): void {
+    const was = this.agent.state, c = m.companion;
+    this.agent = { ...this.agent, state: m.state, code: m.code, invitation: m.invitation, match: m.match, left: m.left, ...(c ? { name: c.name, hue: c.hue } : {}) };
+    if (c && m.state === 'here') { this.light.set({ wings: c.wings, hue: c.hue, beat: c.beat, live: true }); this.light.group.visible = true; }
+    if (was !== m.state) {
+      if (m.state === 'knocking') { this.ears.companion(this.p3(this.me.at), 'hello'); this.open('agent'); }
+      if (m.state === 'here' && was !== 'quiet') { this.ears.companion(this.p3(this.me.at), 'glad'); this.ui.line(words.agent.here(c?.name ?? 'Your agent'), 6); }
+      if (m.state === 'none' && (was === 'here' || was === 'quiet')) { this.light.set({ wings: 4, hue: 42, beat: 4, live: false }); this.ears.companion(this.p3(this.me.at), 'bye'); this.ui.line(words.agent.home, 5); }
+    }
+    this.refresh();
+  }
+  private agentAsk(what: string, text?: string): void {
+    if (what === 'invite') this.link.send({ t: 'agent-invite' });
+    if (what === 'mine') this.link.send({ t: 'agent-mine', yes: true });
+    if (what === 'not-mine') this.link.send({ t: 'agent-mine', yes: false });
+    if (what === 'home') this.link.send({ t: 'agent-home' });
+    if (what === 'meet-on' || what === 'meet-off') { this.agent.meet = what === 'meet-on'; this.link.send({ t: 'agent-allow', meet: this.agent.meet }); this.refresh(); }
+    if (what === 'paste' && text) this.making.paste(text);
+  }
+  get hasAgent(): boolean { return this.agent.state === 'here'; }
+  tell(text: string): void { this.link.send({ t: 'agent-tell', text, pointing: this.pointing }); this.light.group.visible = true; }
+
+  private offered(o: Offer): void {
+    this.offer = o;
+    this.ears.companion(this.p3(this.light.group.position), 'glad');
+    this.making.offered(o);
+  }
+  answerOffer(yes: boolean): void { if (this.offer) { this.link.send({ t: 'offer-answer', id: this.offer.id, yes }); this.offer = null; } }
+
+  // ---- grey words -----------------------------------------------------------------------------------------------
+
+  private takeNudge(): void {
+    const n = this.nudge?.n;
+    if (!n) return;
+    this.nudges.took(n.id); this.asked.push(n.id); this.nudge = null; this.ui.ghost(null); this.ears.ui('ghost');
+    const a = n.act;
+    if (a.do === 'go') { this.lead = { to: V(a.at), until: this.time + 45 }; this.ears.companion(this.p3(this.light.group.position), 'chirp'); }
+    if (a.do === 'compose') this.making.start(a.kind, a.words, a.spot);
+    if (a.do === 'slap') { this.me.press(); setTimeout(() => this.me.release(), 700); }
+    if (a.do === 'chew') this.lead = { to: new Vector3(-2.4, 0, 10.4), until: this.time + 30 };
+    if (a.do === 'invite') this.invite(words.invite);
+    if (a.do === 'agent') this.open('agent');
+    if (a.do === 'isle') this.open('isle');
+    if (a.do === 'sit') this.sit();
+  }
+  private dropNudge(): void { if (this.nudge) { this.nudges.ignored(this.nudge.n.id); this.nudge = null; this.ui.ghost(null); } }
+  private thinkNudge(): void {
+    const free = this.phase !== 'gate' && this.phase !== 'ride' && !this.current && !this.chew && !this.carried && !this.making.active && !this.panel && !this.ui.busy && !this.stare;
+    if (this.nudge) { if (!free || this.still < 0.2) { this.nudge = null; this.ui.ghost(null); } else if (this.time - this.nudge.since > 9) this.dropNudge(); return; }
+    if (!free || this.still < 4 || !this.save.done.includes('light')) return;
+    const n = this.nudges.next(this.scene(), this.taste, Math.floor(this.time));
+    if (n) { this.nudge = { n, since: this.time }; this.ui.ghost(n.text); }
+    this.still = -5;
+  }
+  scene(): NudgeScene {
+    const near = this.interests().map((i) => ({ i, d: i.at.distanceTo(this.me.at) })).filter((e) => e.d < 9).sort((a, b) => a.d - b.d).slice(0, 6);
+    return { place: near[0]?.i.kind ?? null, near: near.map(({ i }) => ({ kind: i.kind, id: i.id, mine: false, empty: i.kind === 'spot' })), last: this.lately.slice(-6), alone: this.others.all.size === 0, friends: this.others.all.size, agent: this.hasAgent, hasLog: !!this.carried, myLogs: this.rim.filter((l) => l.by === this.myId).length, gapOpen: this.gaps().some((g) => g.ok), hour: this.stage.hour, visits: this.save.visits, still: this.still, asked: this.asked };
+  }
+  finish(kind: ComposeKind, typed: string): string | null { return this.nudges.finish(kind, typed, this.scene(), this.taste); }
+
+  private submit(kind: ComposeKind, text: string): void {
+    if (kind === 'chat') { this.link.send({ t: 'say', text }); this.say(text); return; }
+    if (kind === 'tell') { this.tell(text); this.say(text); return; }
+    this.taste.saw('compose');
+    if (kind === 'isle') this.sailing.dream(text); else this.making.submit(kind, text);
+  }
+
+  // ---- panels ---------------------------------------------------------------------------------------------------
+
+  open(kind: PanelKind | null): void { this.panel = kind; if (kind) { this.show(null); this.nudge = null; this.ui.ghost(null); this.ears.ui('open'); } this.ui.panel(kind, this.data()); }
+  refresh(): void { if (this.panel) this.ui.data(this.data()); }
+  private data(): PanelData {
+    const n = this.others.all.size;
+    return {
+      agent: this.agent, beads: this.taste.beads(), settings: this.save.settings,
+      me: { name: this.name, coat: this.save.coat, keyLink: `${location.origin}${location.pathname}#beaver=${this.save.key ?? ''}`, friendLink: this.friendLink(), friends: this.friends },
+      isle: this.sailing.card(), isles: this.isles, news: this.news, wishes: this.wishes, phrases: PHRASES,
+      company: this.link?.state === 'alone' ? words.company.alone : this.link?.state === 'lost' ? words.company.lost : n === 0 ? words.company.justYou : words.company.others(n),
+    };
+  }
+  private applySettings(): void { const s = this.save.settings; this.ears.mute(!s.sound); this.ears.hush(s.quietPond); this.eye.steady = s.steady; this.keep(); }
+  keep(): void { this.save.taste = this.taste.save(); this.save.last = Date.now(); keepSave(this.save); }
+  done(what: string): void { if (!this.save.done.includes(what)) { this.save.done.push(what); this.keep(); } }
+  note(what: string): void { this.lately.push(what); if (this.lately.length > 20) this.lately.shift(); this.taste.saw(what); this.wear(); }
+  /** The light wears what it thinks you like, where you can see it. */
+  wear(): void { const b = this.taste.beads(), key = b.map((x) => x.id).join(); if (key === this.worn) return; this.worn = key; this.light.beads(b.map((x) => LEANINGS.find((l) => l.id === x.id)?.color ?? '#ffb347'), b.map((x) => x.id)); }
+  private worn = '';
+
+  // ---- every frame ----------------------------------------------------------------------------------------------
+
+  private tick(dt: number): void {
+    this.time += dt;
+    const beat = this.link.beat, { me, eye, stage } = this;
+    this.input.tick(dt);
+    this.cues.tick(beat);
+
+    const [dx, dy, zoom] = this.input.drag(), axis = this.chew ? { x: 0, y: 0 } : this.input.axis;
+    if (!this.chew && this.phase !== 'gate' && (dx || dy || zoom)) eye.turn(dx, dy, zoom);
+    const ground = this.phase === 'isle' ? this.sailing : this.town;
+    this.followPaw();
+    me.step(dt, axis, eye.yaw, ground);
+    const moving = Math.hypot(axis.x, axis.y) > 0.05 || me.inAir || this.pressing;
+    this.still = moving || this.input.sinceLook < 0.4 ? 0 : this.still + dt;
+
+    this.town.tick(dt, this.time, beat);
+    if (this.town.built) for (const s of ['A', 'B'] as const) { const [x, z] = stumpAt(s); this.town.pond.stand(s, [...this.others.all.values()].filter((o) => Math.hypot(o.at.x - x, o.at.z - z) < 0.75 && o.at.y < 1.6).length); }
+    this.plonk.update(dt, [...this.others.all.values()].some((o) => this.onFar(o.at)) || me.stump === 'B' || (this.onFar(me.at) && me.inAir));
+    this.others.update(dt, this.time);
+    this.making.tick(dt, beat);
+    this.sailing.tick(dt);
+    this.drawMe(dt);
+    this.drawLight(dt);
+    this.bells();
+    this.gapsLook();
+    this.sendMove();
+
+    this.stage.focus.copy(me.at);
+    U.uPlayer.value.copy(me.at);
+    this.gateTick(dt);
+    eye.update(dt, this.shot(dt), this.time);
+    const f = new Vector3();
+    stage.camera.getWorldDirection(f);
+    this.ears.listen(this.p3(stage.camera.position), this.p3(f));
+    this.beds();
+    this.lens = Math.max(0, this.lens - dt * 0.75);
+    this.ui.lens(this.lens);
+    this.hours(dt);
+    this.ask();
+    this.thinkNudge();
+    this.question();
+    if (this.pickups.length) { for (const p of this.pickups) p.view.update(dt, beat); if (this.time > this.askAt) this.putAway(this.pickups[0]!.q.left); }
+    this.drawTags();
+  }
+
+  private onFar(p: Vector3): boolean { const [x, z] = stumpAt('B'); return Math.hypot(p.x - x, p.z - z) < 1.1; }
+
+  private gateTick(dt: number): void {
+    if (this.phase === 'gate') {
+      this.strain = Math.max(0, Math.min(1, this.strain + (this.pressing || this.wantsGo ? dt * 0.9 : -dt * 0.7)));
+      this.town.flume.strain(Math.max(this.strain, 0.08));
+      if (this.pressing) { this.ui.button({ label: words.letGo, icon: 'paw', charge: this.strain }); if (Math.random() < dt * 2.2) this.ears.creak([GATE.x, GATE.y, GATE.z + 1.5], this.strain); }
+      return;
+    }
+    if (this.phase === 'ride') {
+      // The wave you let go runs ahead of you, and the town wakes as it passes.
+      const s = me_ride(this.me), lit = s < RIDE_BURST - 3 ? 0.02 : 0.05 + (Math.min(RIDE_LENGTH, s + 14) - RIDE_BURST) / (RIDE_LENGTH - RIDE_BURST) * 0.85;
+      U.uIgnite.value = Math.max(U.uIgnite.value, Math.min(1, lit));
+      this.town.flume.surge(this.me.state === 'ride' ? s + 5 + s * 0.05 : null);
+      if (this.me.state === 'ride') this.eye.jolt = Math.max(this.eye.jolt, 0.12);
+      return;
+    }
+    U.uIgnite.value = Math.min(1, U.uIgnite.value + dt * 0.35);
+    if (!this.chew && !this.making.active) {
+      const { me } = this;
+      this.ui.button(me.carrying ? null : { label: me.stump || me.inWater ? words.slap : words.slapDry, icon: 'tail', charge: me.holding === null ? undefined : me.charge });
+    }
+  }
+
+  private shot(dt: number): Shot {
+    const { me, eye, stage } = this, tall = stage.camera.aspect < 0.8;
+    if (this.phase === 'gate') {
+      const b = 1 - this.strain * 0.12;
+      return { at: new Vector3(GATE.x, GATE.y + 1.3, GATE.z - (tall ? 3.3 : 3) * b), to: new Vector3(GATE.x, GATE.y + 0.66, GATE.z + 1.2), hold: 5 };
+    }
+    if (me.state === 'ride') {
+      const open = me.ride > RIDE_BURST - 2, back = V(rideAt(me.ride - (open ? 3.5 : 3.9)).at), front = V(rideAt(me.ride + (open ? 1.9 : 5)).at);
+      if (open) {
+        // Lean out, away from the trunk: the turns are about the town opening below, not the bark.
+        const out = new Vector3(me.at.x - TREE.x, 0, me.at.z - TREE.z).normalize();
+        front.addScaledVector(out, 1.5); back.addScaledVector(out, 0.35);
+      }
+      return { at: back.add(new Vector3(0, open ? 1.95 : 1.3, 0)), to: front.add(new Vector3(0, open ? 0.25 : 0.65, 0)), hold: 13, wide: open ? 22 : 8 };
+    }
+    if (this.firstFall) return { at: me.at.clone().add(new Vector3(1.5, 1.3, -3.3)), to: me.at.clone().add(new Vector3(-0.15, 0.2, 1.6)), hold: 14, wide: 18 };
+    if (this.chew) return this.chew.shot(me.at, me.yaw, tall);
+    if (this.making.shot) return this.making.shot;
+    if (this.stare && this.time < this.stare.until) return this.stare.shot();
+    this.stare = null;
+    if (me.sitting) { const s = eye.follow(me.at, this.town.walk, 0.8); return { ...s, hold: 2.5 }; }
+    // On a stump the pond frames itself: ring, victim, bell and tree in one line.
+    const near = this.phase === 'town' && this.pondSide();
+    if (near && this.input.sinceLook > 3.5) {
+      const south = near === 'A', z = south ? 1 : -1, lift = Math.max(0, me.at.y - 1.4) * 0.4;
+      eye.settle(south ? Math.PI : 0, dt, 1.6, 0.18);
+      return { at: new Vector3(me.at.x * 0.25, 3.7 + lift, z * (tall ? 17 : 14.6)), to: new Vector3(south ? 0.9 : 0, south ? 6.3 + lift * 1.4 : 4 + lift, south ? -20 : 18), hold: 3.4, wide: tall ? 0 : 5 };
+    }
+    if (this.input.sinceLook > 1.6 && me.speed > 1.5 && !me.inAir) eye.settle(me.yaw, dt, 1.15);
+    return eye.follow(me.at, this.town.walk);
+  }
+  /** Which end of the pond the beaver is playing from, if it is playing. */
+  private pondSide(): Stump | null {
+    const { at } = this.me;
+    if (!inPond(at.x, at.z, 0.4)) return null;
+    if (this.me.stump) return this.me.stump;
+    if (this.me.inAir || this.me.speed < 0.5) return at.z > 0 ? 'A' : 'B';
+    return null;
+  }
+
+  private drawMe(dt: number): void {
+    const { me, beaver } = this;
+    beaver.group.position.copy(me.at);
+    beaver.group.rotation.set(0, me.yaw, me.state === 'ride' ? -bankAt(me.ride) : 0);
+    if (this.phase === 'gate') me.mode = 'hold';
+    if (this.chew) { me.mode = 'chew'; this.chew.update(dt); }
+    this.carried?.update(dt);
+    beaver.update(dt, { mode: me.mode, speed: me.speed, vy: me.vel.y, charge: this.phase === 'gate' ? this.strain : this.chew ? this.chew.effort : me.charge, lean: me.lean, turn: me.turn, wet: me.wet, look: this.current ? this.current.at : null });
+  }
+
+  private drawLight(dt: number): void {
+    const { me, light } = this;
+    if (!light.group.visible) return;
+    const side = new Vector3(Math.cos(me.yaw) * -0.62, 1.52, Math.sin(me.yaw) * 0.62), home = me.at.clone().add(side);
+    let mood: 'rest' | 'curious' | 'lead' | 'think' | 'talk' | 'glad' | 'sleep' = 'rest';
+    if (this.lead) {
+      const d = new Vector3().subVectors(this.lead.to, me.at), far = Math.hypot(d.x, d.z);
+      if (far < 2.4 || this.time > this.lead.until) this.lead = null;
+      else { home.copy(me.at).addScaledVector(d.setY(0).normalize(), Math.min(3.4, far)).add(new Vector3(0, 1.7 + Math.max(0, this.lead.to.y - me.at.y) * 0.1, 0)); mood = 'lead'; }
+    } else if (this.agent.state === 'here' && this.making.waiting) mood = 'think';
+    else if (this.lightSays) mood = 'talk';
+    else if (this.current) { home.copy(this.current.at).add(new Vector3(0, 1.3, 0)); mood = 'curious'; }
+    else if (me.sitting) mood = 'sleep';
+    light.update(dt, { home, look: this.lead?.to ?? this.current?.at.clone().add(new Vector3(0, 0.9, 0)) ?? null, mood });
+    if (this.lightSays && this.lightSays.until < this.time) this.lightSays = null;
+  }
+
+  private rangAt = -9;
+  /** Anyone's head will do. */
+  private bells(): void {
+    if (this.time - this.rangAt < 1.2) return;
+    const near = (p: Vector3) => Math.abs(p.y + 1 - BELL.lip) < 0.8 && Math.hypot(p.x - BELL.x, p.z - BELL.z) < 1.35;
+    if ((this.me.inAir && this.me.vel.y > -2 && near(this.me.at)) || [...this.others.all.values()].some((o) => o.vy > -2 && near(o.at))) { this.rangAt = this.time; this.ring(0.9); this.note('bell'); }
+  }
+
+  private looks = '';
+  private gapsLook(): void {
+    if (!this.town.built) return;
+    const gaps = this.gaps(), key = JSON.stringify([gaps, !!this.carried]);
+    if (key === this.looks) return;
+    this.looks = key;
+    for (let s = 0; s < SLOTS; s++) { const g = gaps.find((x) => x.slot === s); this.town.pond.gap(s, !g || !this.carried ? 'none' : g.mine ? 'not-yours' : 'yours', 42); }
+  }
+
+  /** Three small things dropped at your feet. Which one you pick up says more than a form would. */
+  private question(): void {
+    const q = INTRO.find((x) => !this.save.done.includes(`intro-${x.id}`));
+    if (!q || this.pickups.length || !this.save.done.includes('light') || !this.save.done.includes('log') || this.phase !== 'town' || this.time < this.askAt || this.still < 2.5 || this.current || this.making.active || this.panel) return;
+    const { me } = this, f = new Vector3(Math.sin(me.yaw), 0, Math.cos(me.yaw)), r = new Vector3(f.z, 0, -f.x);
+    this.lightTalk(q.ask);
+    this.pickups = q.answers.map((a, i) => { const at = me.at.clone().addScaledVector(f, 1.5).addScaledVector(r, (i - 1) * 0.85), view = buildThing(a.thing); at.y = this.town.walk.floor(at.x, at.z, me.at.y + 0.3).y; view.group.position.copy(at); this.stage.scene.add(view.group); return { q, a, at, view }; });
+    this.askAt = this.time + 45;
+  }
+  private pickups: { q: (typeof INTRO)[number]; a: (typeof INTRO)[number]['answers'][number]; at: Vector3; view: ReturnType<typeof buildThing> }[] = [];
+  private askAt = 100;
+  private putAway(says: string): void { const q = this.pickups[0]?.q; for (const p of this.pickups) { p.view.group.removeFromParent(); p.view.dispose(); } this.pickups = []; if (q) this.done(`intro-${q.id}`); this.lightTalk(says); this.askAt = this.time + 240; }
+
+  private followPaw(): void {
+    if (!this.paw || this.paw.leading) return;
+    const o = this.others.all.get(this.paw.with);
+    if (!o || Math.hypot(...Object.values(this.input.axis)) > 0.4) { this.paw = null; return; }
+    const { me } = this, d = Math.hypot(o.at.x - me.at.x, o.at.z - me.at.z);
+    if (o.mode === 'ride' && me.state === 'free') { this.rideAgain(); this.go(); return; }
+    if (d > 14) { me.place(o.at.x - Math.sin(o.yaw) * 1.2, o.at.y + 0.1, o.at.z - Math.cos(o.yaw) * 1.2, o.yaw); return; }
+    if (d > 1.7 && me.state === 'free') { me.yaw = Math.atan2(o.at.x - me.at.x, o.at.z - me.at.z); me.at.x += Math.sin(me.yaw) * Math.min(d - 1.5, 5 * 0.016 * 1.1); me.at.z += Math.cos(me.yaw) * Math.min(d - 1.5, 5 * 0.016 * 1.1); }
+  }
+
+  private sendMove(): void {
+    if (this.time - this.sentAt < 0.08) return;
+    const { me } = this, r = (v: number) => Math.round(v * 100) / 100, m = { t: 'move' as const, at: [r(me.at.x), r(me.at.y), r(me.at.z)] as [number, number, number], yaw: r(me.yaw), mode: me.mode, vy: r(me.vel.y) };
+    const key = JSON.stringify(m);
+    if (key === this.sentKey && this.time - this.sentAt < 2) return;
+    this.sentAt = this.time; this.sentKey = key;
+    if (this.phase !== 'isle') this.link.send(m); else this.sailing.move(m);
+  }
+
+  private beds(): void {
+    // After the Big Wet, four beats of nothing at all, then one frog.
+    if (this.time - this.wetAt > 1.4 && this.time - this.wetAt < 4.6) { this.ears.beds({ water: 0, falls: 0, night: 0, wind: 0, ride: 0 }); return; }
+    const { me } = this, d = Math.hypot(me.at.x, me.at.z), riding = me.state === 'ride', night = U.uNight.value;
+    const falls = Math.max(0, 1 - Math.hypot(me.at.x - damPoint(-0.72, 38)[0], me.at.z - damPoint(-0.72, 38)[2]) / 26);
+    this.ears.beds({ water: this.phase === 'gate' ? 0.25 : Math.max(0.12, 0.5 - d * 0.012), falls: this.phase === 'gate' ? 0 : 0.15 + falls * 0.7, night: this.phase === 'gate' ? 0 : night, wind: Math.min(1, 0.15 + Math.max(0, me.at.y) * 0.05), ride: riding ? Math.min(1, me.speed / 8) : 0, under: this.lens > 0.75 ? 1 : 0, tunnel: riding && me.ride < RIDE_BURST ? 1 : 0 });
+  }
+
+  private hours(dt: number): void {
+    this.hourAt -= dt;
+    // Under the roof of the gatehouse and in the tunnel there is hardly any sky to light you.
+    const roof = this.phase === 'gate' ? 1 : this.me.state === 'ride' ? gloomAt(this.me.ride) : 0;
+    this.stage.hemi.intensity = this.sky * (1 - 0.8 * roof);
+    if (this.hourAt > 0 || this.phase === 'isle') return;
+    this.hourAt = 0.25;
+    const shared = (this.link.now % DAY) / DAY;
+    // A first visit always begins at dusk, then eases into the evening everyone else is having.
+    const own = this.save.visits === 1 ? Math.max(0, 1 - Math.max(0, this.time - 150) / 90) : 0;
+    let gap = shared - 0.5;
+    gap -= Math.round(gap);
+    this.stage.setHour((0.5 + gap * (1 - own) + 1) % 1);
+    this.sky = this.stage.hemi.intensity;
+  }
+
+  /** Offer whatever is beside you, once you have slowed down enough to mean it. */
+  private ask(): void {
+    if (this.phase === 'gate' || this.phase === 'ride' || this.chew || this.making.active || this.panel || this.ui.busy || !this.town.built) { if (this.current) this.show(null); return; }
+    if (this.current && this.pinned > this.time) { this.ui.prompt(this.promptOf(this.current)); return; }
+    const list = this.interests().filter((i) => (this.dismissed.get(i.id) ?? 0) < this.time);
+    const next = this.me.inAir || this.me.holding !== null || (this.me.speed > 3.2 && !this.current) ? null : nearest(list, this.me.at, this.current?.id ?? null);
+    // Playing the pond comes first: no tags over the water while a wave is out.
+    const busyPond = this.pondSide() && this.town.pond && this.time - this.landedAt < 25 && this.flights < 2;
+    if (!next || busyPond) { if (this.current) this.show(null); return; }
+    if (next.id !== this.current?.id) this.show(next); else { this.current = next; this.ui.prompt(this.promptOf(next)); }
+  }
+
+  /** Fixed in front of the eye for tests and pictures. */
+  look(from: [number, number, number], to: [number, number, number], seconds = 5): void { this.stare = { shot: () => ({ at: V(from), to: V(to), hold: 60 }), until: this.time + seconds }; }
+
+  screen(at: Vector3, up: number): { x: number; y: number } | null {
+    HAND.copy(at).setY(at.y + up).project(this.stage.camera);
+    return HAND.z > 1 || HAND.z < -1 ? null : { x: (HAND.x * 0.5 + 0.5) * innerWidth, y: (-HAND.y * 0.5 + 0.5) * innerHeight };
+  }
+  private drawTags(): void {
+    const tags: Tag[] = [], cam = this.stage.camera.position;
+    const add = (id: string, at: Vector3, up: number, name: string, kind: Tag['kind'], says?: string, live?: boolean, mine?: boolean) => {
+      const d = at.distanceTo(cam), s = d < 34 || says ? this.screen(at, up) : null;
+      if (s) tags.push({ id, x: s.x, y: s.y, near: Math.max(0, 1 - d / 34), name, kind, says, live, mine });
+    };
+    for (const o of this.others.all.values()) {
+      add(o.person.id, o.at, 1.55, o.person.name, 'person', o.says?.text);
+      const c = o.person.companion;
+      if (c && o.light) add(`${o.person.id}c`, o.light.group.position, 0.3, words.agent.of(c.name, o.person.name), 'companion', undefined, c.live);
+    }
+    if (this.says) { if (this.says.until < this.time) this.says = null; else add('me', this.me.at, 1.6, '', 'person', this.says.text, false, true); }
+    if (this.lightSays) add('light', this.light.group.position, 0.28, this.agent.state === 'here' ? this.agent.name ?? '' : '', 'companion', this.lightSays.text, this.agent.state === 'here', true);
+    this.ui.tags(tags);
+  }
+
+  p3(v: Vector3): [number, number, number] { return [v.x, v.y, v.z]; }
+  get dock(): [number, number, number] { return damPoint(PLACES.dock.angle, 42.8, DAM.crest); }
+  get islesOut(): Extract<ToYou, { t: 'isles' }>['isles'] { return this.isles; }
+  /** Back in town: everyone who is here needs drawing again. */
+  rejoin(): void { this.link.send({ t: 'hello', v: PROTOCOL, key: this.save.key, name: this.save.name, coat: this.save.coat, room: this.room || null }); }
+}
+const me_ride = (me: Me): number => (me.state === 'ride' ? me.ride : RIDE_LENGTH);
+export { BOOM, MODES, PACE, quality };

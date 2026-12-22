@@ -1,4 +1,5 @@
 import { DirectionalLight, HemisphereLight, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
+import type { Object3D } from 'three';
 import { Picture } from './post.ts';
 import { quality, tier } from './quality.ts';
 import { makeSky, setHour } from './sky.ts';
@@ -58,6 +59,15 @@ export class Stage {
   }
 
   onTick(fn: (dt: number, t: number) => void): void { this.ticks.push(fn); }
+
+  /** Let the graphics driver build shaders on its own threads, so nothing freezes the first time it is seen. */
+  async prepare(thing: Object3D): Promise<void> {
+    this.gl.debug.checkShaderErrors = false;
+    this.gl.setRenderTarget(this.picture.target);
+    const done = this.gl.compileAsync(thing, this.camera, this.scene);
+    this.gl.setRenderTarget(null);
+    await Promise.race([done, new Promise((ok) => { setTimeout(ok, 9000); })]);
+  }
 
   setHour(hour: number): void {
     this.hour = hour;

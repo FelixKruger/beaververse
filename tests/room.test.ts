@@ -1,0 +1,501 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { test } from 'node:test';
+import { plainIsle } from '../shared/isle.ts';
+import { plainLog } from '../shared/log.ts';
+import { SPOTS } from '../shared/plan.ts';
+import { CROSS, POND, SLOTS, facing, msOf, stumpAt } from '../shared/pond.ts';
+import { MODES, PHRASES, PROTOCOL } from '../shared/protocol.ts';
+import type { ToYou } from '../shared/protocol.ts';
+import { KeyValueStore, MemoryStore, NIGHT, Room, ledgerOf, looksFine, newId, readTown, sha256, thingSize, tooBig, writeTown } from '../shared/room.ts';
+import type { KeyValue, Store } from '../shared/room.ts';
+import type { Thing } from '../shared/thing.ts';
+import { friendlyName, hasBadWords, isFriendlyName, readName, withoutLinks } from '../shared/words.ts';
+
+const COAT = { fur: 2, scarf: '#c4473a', hat: null };
+const HELLO = { t: 'hello', v: PROTOCOL, key: null, name: null, coat: COAT, room: null };
+const LOG = plainLog(0);
+const stool = (name = 'A stool', more: Partial<Thing> = {}): Thing => ({ v: 1, kind: 'thing', name, parts: [{ s: 'rod', p: [0, 0.25, 0], z: [0.4, 0.5, 0.4], c: '#c9803a' }], habits: [], ...more });
+const hat = (name = 'A teapot'): Thing => stool(name, { kind: 'hat' });
+
+type Of<T extends ToYou['t']> = Extract<ToYou, { t: T }>;
+/** A town on a pretend clock. `heard` keeps what each client was told. */
+class Town {
+  ms = 1_800_000_000_000;
+  readonly heard = new Map<string, ToYou[]>();
+  readonly store: Store;
+  readonly rooms: Room[] = [];
+  constructor(store: Store = new MemoryStore()) { this.store = store; }
+  room(id = 'town', friends = false): Room {
+    const r = new Room({ id, friends, store: this.store, now: () => this.ms, send: (to, m) => { const list = this.heard.get(to) ?? []; list.push(structuredClone(m)); this.heard.set(to, list); }, random: () => 0.37 });
+    this.rooms.push(r);
+    return r;
+  }
+  come(r: Room, client: string, more: object = {}): Of<'welcome'> { assert.ok(r.join(client, { ...HELLO, ...more }), JSON.stringify(this.heard.get(client))); return this.last(client, 'welcome'); }
+  all<T extends ToYou['t']>(client: string, t: T): Of<T>[] { return (this.heard.get(client) ?? []).filter((m): m is Of<T> => m.t === t); }
+  last<T extends ToYou['t']>(client: string, t: T): Of<T> { const found = this.all(client, t).at(-1); assert.ok(found, `${client} never heard "${t}"`); return found; }
+  pass(ms: number): void { for (const end = this.ms + ms; this.ms < end;) { this.ms = Math.min(end, this.ms + 40); for (const r of this.rooms) r.tick(); } }
+  /** Puts somebody somewhere, past the speed limit, the way a first step does. */
+  put(r: Room, client: string, x: number, y: number, z: number, mode = 'stand'): void { const p = [...r.people.values()].find((q) => q.client === client)!; p.reach = Infinity; r.handle(client, { t: 'move', at: [x, y, z], yaw: 0, mode, vy: 0 }); }
+}
+const onStump = (t: Town, r: Room, client: string, stump: 'A' | 'B') => { const [x, z] = stumpAt(stump); t.put(r, client, x, POND.rim, z); };
+const quietly = async (work: () => unknown) => { const was = console.error; console.error = () => {}; try { await work(); } finally { console.error = was; } };
+
+test('SHA-256 agrees with the real one at every length that matters', () => {
+  for (let n = 0; n < 200; n++) { const s = 'é'.repeat(n % 7) + 'x'.repeat(n); assert.equal(sha256(s), createHash('sha256').update(s).digest('hex')); }
+});
+
+test('you arrive with a name, a key and the four logs that came with the tree', () => {
+  const t = new Town(), r = t.room(), w = t.come(r, 'a');
+  assert.ok(isFriendlyName(w.you.name));
+  assert.match(w.key, /^[\w-]{22}$/);
+  assert.deepEqual(w.rim.map((l) => l.slot).sort((a, b) => a - b), [1, 3, 9, 12]);
+  assert.ok(w.rim.every((l) => l.by === 'river' && l.maker === 'the river'));
+  assert.equal(w.logs, 4);
+  assert.equal(w.zero, r.zero);
+});
+
+test('your key brings you back, and only its hash is kept', () => {
+  const store = new MemoryStore(), t = new Town(store), r = t.room(), w = t.come(r, 'a', { name: 'Ana Lena' });
+  r.handle('a', { t: 'log', slot: 0, log: LOG });
+  r.leave('a');
+  assert.ok(!JSON.stringify(store.load()).includes(w.key));
+  assert.ok(JSON.stringify(store.load()).includes(sha256(w.key)));
+  const again = t.come(r, 'b', { key: w.key });
+  assert.equal(again.you.id, w.you.id);
+  assert.equal(again.you.name, 'Ana Lena');
+  assert.notEqual(t.come(r, 'c', { key: `${w.key.slice(0, 21)}${w.key.endsWith('A') ? 'Q' : 'A'}` }).you.id, w.you.id);
+});
+test('a visitor who only looked leaves nothing behind, and a dropped line still finds them again', () => {
+  const store = new MemoryStore(), t = new Town(store), r = t.room(), w = t.come(r, 'a');
+  r.leave('a');
+  assert.ok(!store.load().facts.some((f) => f.k === 'person'));
+  t.pass(5000);
+  assert.equal(t.come(r, 'b', { key: w.key }).you.id, w.you.id);
+});
+test('one person is in one place: a second window takes over from the first', () => {
+  const t = new Town(), r = t.room(), other = t.room('town-2'), w = t.come(r, 'a');
+  t.come(other, 'b', { key: w.key });
+  assert.equal(r.people.size, 0);
+  assert.match(t.last('a', 'no').why, /somewhere else/);
+});
+test('saying hello again on the same line comes back in by the front door', () => {
+  const t = new Town(), r = t.room(), w = t.come(r, 'a');
+  assert.equal(r.handle('a', { ...HELLO, key: w.key }), null);
+  assert.equal(t.all('a', 'welcome').length, 2);
+  assert.equal(t.last('a', 'welcome').you.id, w.you.id);
+  assert.equal(r.people.size, 1);
+});
+test('a room holds 24 and tells the 25th why', () => {
+  const t = new Town(), r = t.room();
+  for (let i = 0; i < 24; i++) t.come(r, `p${i}`);
+  assert.equal(r.join('late', HELLO), false);
+  assert.match(t.last('late', 'no').why, /full/);
+  assert.equal(r.join('old', { ...HELLO, v: 0 }), false);
+  assert.match(t.last('old', 'no').why, /Reload/);
+});
+
+test('names are screened, and innocent ones are not', () => {
+  for (const ok of ['Ana', 'Dickens', 'Jānis', 'Cockatoo', "O'Brien", 'Assam', '小林', 'Anna-Lena']) assert.ok(readName(ok).ok, ok);
+  for (const bad of ['', 'a', 'x'.repeat(21), 'sh1t', 'f u c k', 'fuuuck', 'Fück', 'Admin', 'Old Plonk', 'go evil.com', '123', '<b>hi</b>', null, 7, {}]) assert.ok(!readName(bad).ok, String(bad));
+  for (let i = 0; i < 500; i++) { const n = friendlyName(); assert.ok(readName(n).ok && !hasBadWords(n), n); }
+  assert.equal(withoutLinks('see https://a.b/c and evil.com/x. ok'), 'see [link] and [link] ok');
+  const t = new Town(), r = t.room();
+  t.come(r, 'a', { name: 'f u c k' });
+  assert.ok(isFriendlyName(t.last('a', 'welcome').you.name));
+  assert.equal(t.last('a', 'no').what, 'coat');
+});
+
+test('slaps are pulled to within 0.6 beats of the town clock', () => {
+  const t = new Town(), r = t.room();
+  t.come(r, 'a'); onStump(t, r, 'a', 'A');
+  t.pass(6000);
+  const now = r.beat();
+  r.handle('a', { t: 'slap', stump: 'A', x: 0, z: 7, beat: now + 500, hold: 0.9, off: 0 });
+  assert.ok(Math.abs(t.last('a', 'wave').wave.at - now) <= 0.75);
+});
+test('your first slap ever is full strength, however clumsy, and only the first', () => {
+  const t = new Town(), r = t.room(), w = t.come(r, 'a'), clumsy = () => ({ t: 'slap', stump: 'A', x: 0, z: 7, beat: r.beat(), hold: 0, off: 0.6 });
+  onStump(t, r, 'a', 'A');
+  r.handle('a', clumsy());
+  assert.equal(t.last('a', 'wave').wave.q, 1);
+  t.pass(1500);
+  r.handle('a', clumsy());
+  assert.ok(t.last('a', 'wave').wave.q < 0.5);
+  r.leave('a');
+  t.come(r, 'b', { key: w.key }); onStump(t, r, 'b', 'A');
+  r.handle('b', clumsy());
+  assert.ok(t.last('b', 'wave').wave.q < 0.5, 'and coming back does not make it new again');
+});
+test('an arrival says who was standing on the stump when it landed', () => {
+  const t = new Town(), r = t.room();
+  t.come(r, 'a'); onStump(t, r, 'a', 'A');
+  const b = t.come(r, 'b').you.id, c = t.come(r, 'c').you.id, d = t.come(r, 'd').you.id;
+  onStump(t, r, 'b', 'B'); t.put(r, 'c', 0.7, POND.rim, -POND.f); t.put(r, 'd', 0.8, POND.rim, -POND.f);
+  r.handle('a', { t: 'slap', stump: 'A', x: 0, z: 7, beat: r.beat(), hold: 0.9, off: 0 });
+  t.pass(msOf(CROSS) + 60);
+  assert.equal(t.all('a', 'arrive').length, 0, 'the water swells for a moment first');
+  t.put(r, 'b', 0, POND.rim, 0);
+  t.pass(400);
+  const { a, who } = t.last('a', 'arrive');
+  assert.equal(a.stump, 'B');
+  assert.deepEqual(who.sort(), [b, c].sort(), 'stepping off after it landed does not help');
+  assert.ok(!who.includes(d));
+});
+test('someone who joins mid-wave gets the wave, and lands with everyone else', () => {
+  const t = new Town(), r = t.room();
+  t.come(r, 'a'); onStump(t, r, 'a', 'A');
+  r.handle('a', { t: 'slap', stump: 'A', x: 0, z: 7, beat: r.beat(), hold: 0.9, off: 0 });
+  const { wave } = t.last('a', 'wave');
+  t.pass(2000);
+  const late = t.come(r, 'late');
+  assert.deepEqual(late.waves, [wave]);
+  const beat = ((late.now - late.zero) / 60000) * 100;
+  assert.ok(beat > wave.at + 3 && beat < wave.at + 4, 'and can tell where it has got to');
+  t.pass(3500);
+  assert.deepEqual(t.last('late', 'arrive').a, t.last('a', 'arrive').a);
+});
+test('a slap needs water, or a stump you are near', () => {
+  const t = new Town(), r = t.room();
+  t.come(r, 'a'); t.put(r, 'a', 20, 0, 20);
+  assert.match(r.handle('a', { t: 'slap', stump: 'A', x: 0, z: 7, beat: 0, hold: 1, off: 0 })!, /too far/);
+  assert.match(r.handle('a', { t: 'slap', stump: null, x: 20, z: 20, beat: 0, hold: 1, off: 0 })!, /water/);
+  t.put(r, 'a', 0, 0.7, 2);
+  assert.equal(r.handle('a', { t: 'slap', stump: null, x: 0, z: 2, beat: 0, hold: 1, off: 0 }), null);
+  assert.ok(t.last('a', 'ripple').ripple.q > 0.5);
+});
+
+test('nobody walks faster than a beaver can', () => {
+  const t = new Town(), r = t.room(), a = t.come(r, 'a').you.id;
+  t.come(r, 'b');
+  r.handle('a', { t: 'move', at: [10, 0, 10], yaw: 1, mode: 'walk', vy: 0 });
+  assert.deepEqual(r.person(a)!.me.at, [10, 0, 10], 'the first step says where you are');
+  for (let i = 0; i < 10; i++) { t.pass(100); r.handle('a', { t: 'move', at: [100, 0, 10], yaw: 1, mode: 'walk', vy: 0 }); }
+  const x = r.person(a)!.me.at[0];
+  assert.ok(x > 20 && x < 35, `went ${x - 10} m in a second`);
+});
+test('steps are sent in batches about twelve times a second, and nobody standing still is in them', () => {
+  const t = new Town(), r = t.room(), a = t.come(r, 'a').you.id;
+  t.come(r, 'b');
+  for (let i = 0; i < 40; i++) { r.handle('a', { t: 'move', at: [i * 0.1, 0, 10], yaw: 0, mode: 'walk', vy: 1.5 }); t.pass(25); }
+  const batches = t.all('b', 'moves');
+  assert.ok(batches.length >= 7 && batches.length <= 14, `${batches.length} batches in a second`);
+  assert.ok(batches.every(({ m }) => m.length === 1 && m[0]![0] === a && m[0]![5] === MODES.indexOf('walk') && m[0]![6] === 1.5));
+  t.pass(300);
+  const before = t.all('b', 'moves').length;
+  t.pass(2000);
+  assert.equal(t.all('b', 'moves').length, before);
+});
+
+test('two logs each, and never the one that sounds with yours', () => {
+  const t = new Town(), r = t.room(), a = t.come(r, 'a').you.id;
+  t.come(r, 'b');
+  assert.equal(r.handle('a', { t: 'log', slot: 0, log: LOG }), null);
+  const kept = t.last('a', 'kept');
+  assert.equal(t.last('b', 'rim').log.id, kept.id);
+  assert.equal(t.last('b', 'rim').log.by, a);
+  assert.equal(r.handle('a', { t: 'log', slot: facing(0), log: LOG }), 'That one sounds with yours. Someone else has to fill it.');
+  assert.equal(r.handle('b', { t: 'log', slot: facing(0), log: LOG }), null);
+  assert.match(t.last('a', 'news').news[0]!.text, /sound together/);
+  assert.match(r.handle('b', { t: 'log', slot: 0, log: LOG })!, /still in your paws/);
+  assert.equal(r.handle('a', { t: 'log', slot: 2, log: LOG }), null);
+  t.pass(3000);
+  assert.match(r.handle('a', { t: 'log', slot: 4, log: LOG })!, /two logs/);
+  assert.equal(r.sim.logs, 7);
+});
+test('two people racing for one slot, a hundred times: always one winner, and the other is told', () => {
+  for (let i = 0; i < 100; i++) {
+    const t = new Town(), r = t.room(), far = t.room('ABCDEF', true);
+    t.come(r, 'a'); t.come(far, 'b');
+    const go = [() => r.handle('a', { t: 'log', slot: 5, log: LOG }), () => far.handle('b', { t: 'log', slot: 5, log: LOG })];
+    if (i % 2) go.reverse();
+    const said = go.map((f) => f());
+    assert.equal(said.filter((w) => w === null).length, 1);
+    assert.equal(t.all('a', 'kept').length + t.all('b', 'kept').length, 1);
+    assert.match([...t.all('a', 'no'), ...t.all('b', 'no')][0]!.why, /still in your paws/);
+    assert.equal(ledgerOf(t.store).world.rim.filter((l) => l.slot === 5).length, 1);
+    assert.equal(t.last('a', 'rim').log.id, t.last('b', 'rim').log.id, 'both copies of the town show the same log');
+  }
+});
+function fill(t: Town, r: Room): string[] {
+  const makers: string[] = [], open = () => [...Array(SLOTS).keys()].filter((s) => !ledgerOf(t.store).world.rim.some((l) => l.slot === s));
+  for (let i = 0; open().length; i++) { const c = `f${makers.length}-${t.ms}`; t.come(r, c); makers.push(c); for (const s of open()) { r.handle(c, { t: 'log', slot: s, log: LOG }); } if (i > 20) throw new Error('never filled'); }
+  return makers;
+}
+test('a full ring goes up the tree after six seconds and a fresh one opens with two river logs', () => {
+  const t = new Town(), r = t.room(), other = t.room('ABCDEF', true);
+  t.come(other, 'friend');
+  const makers = fill(t, r);
+  assert.match(r.logRule('anyone', 0)!, /about to go up/);
+  t.pass(5500);
+  assert.equal(t.all('friend', 'raise').length, 0);
+  t.pass(700);
+  const { band, rim } = t.last('friend', 'raise');
+  assert.equal(band.n, 1);
+  assert.equal(band.logs.length, SLOTS);
+  assert.equal(rim.length, 2);
+  assert.ok(rim.every((l) => l.by === 'river'));
+  assert.notEqual(facing(rim[0]!.slot), rim[1]!.slot);
+  assert.ok(t.all(makers[0]!, 'news').some((n) => n.news[0]!.kind === 'raised'));
+  assert.equal(t.come(r, 'later').bands.length, 1);
+  assert.equal(t.last('later', 'welcome').logs, 16);
+});
+
+test('you can take back your own latest piece, for ten minutes', () => {
+  const t = new Town(), r = t.room();
+  t.come(r, 'a'); t.come(r, 'b');
+  r.handle('a', { t: 'log', slot: 0, log: LOG }); const first = t.last('a', 'kept').id;
+  t.pass(1000);
+  r.handle('a', { t: 'thing', spot: 'fire-side', thing: stool() }); const second = t.last('a', 'kept').id;
+  assert.match(r.handle('b', { t: 'undo', id: second })!, /made yourself/);
+  assert.match(r.handle('a', { t: 'undo', id: first })!, /last thing/);
+  assert.equal(r.handle('a', { t: 'undo', id: second }), null);
+  assert.equal(t.last('b', 'gone').id, second);
+  assert.equal(r.handle('a', { t: 'undo', id: first }), null);
+  assert.equal(t.last('b', 'gone').id, first);
+  assert.equal(r.handle('b', { t: 'log', slot: 0, log: LOG }), null, 'the slot is open again');
+  t.pass(11 * 60_000);
+  assert.match(r.handle('b', { t: 'undo', id: t.last('b', 'kept').id })!, /ten minutes/);
+});
+
+test('one thing to a spot; changing it keeps every maker, and taking it back brings the old one out again', () => {
+  const t = new Town(), r = t.room(), a = t.come(r, 'a').you.id, b = t.come(r, 'b').you.id;
+  t.come(r, 'c');
+  assert.equal(r.handle('a', { t: 'thing', spot: 'fire-side', thing: stool('One') }), null);
+  const one = t.last('c', 'thing').thing;
+  assert.match(r.handle('b', { t: 'thing', spot: 'fire-side', thing: stool('Two') })!, /stands there already/);
+  t.pass(1000);
+  assert.equal(r.handle('b', { t: 'thing', spot: 'fire-side', thing: stool('Two'), from: one.id }), null);
+  const two = t.last('c', 'thing').thing;
+  assert.deepEqual(two.rings.map((q) => q.by), [a]);
+  assert.equal(two.from, one.id);
+  assert.match(t.last('a', 'news').news[0]!.text, /carried on with your "One"/);
+  assert.match(r.handle('c', { t: 'thing', spot: 'fire-side', thing: stool('Three'), from: one.id })!, /while you were working/);
+  r.handle('c', { t: 'thing', spot: 'fire-side', thing: stool('Three'), from: two.id });
+  assert.deepEqual(t.last('a', 'thing').thing.rings.map((q) => q.by), [a, b]);
+  t.pass(1000);
+  assert.equal(r.handle('c', { t: 'undo', id: t.last('c', 'kept').id }), null);
+  assert.equal(t.last('a', 'thing').thing.id, two.id);
+  ledgerOf(t.store).record({ k: 'back', at: t.ms, id: one.id });
+  assert.equal(t.last('a', 'thing').thing.id, one.id, 'and any older version can be brought back');
+});
+test('things must fit their spot, turned the way they stand', () => {
+  const rod = (len: number, r?: [number, number, number]) => stool('Rod', { parts: [{ s: 'rod', p: [0, len / 2, 0], z: [0.1, len, 0.1], c: '#c9803a', ...(r ? { r } : {}) }] });
+  assert.equal(tooBig(rod(2), 'fire-side'), null);
+  assert.match(tooBig(rod(2, [0, 0, 90]), 'fire-side')!, /across/);
+  assert.match(tooBig(rod(3), 'fire-side')!, /tall/);
+  const { wide, tall } = thingSize(rod(2, [0, 0, 30]));
+  assert.ok(Math.abs(wide - (2 * Math.sin(Math.PI / 6) + 0.1 * Math.cos(Math.PI / 6))) < 1e-9 && Math.abs(tall - (2 * Math.cos(Math.PI / 6) + 0.1 * Math.sin(Math.PI / 6))) < 1e-9);
+  const t = new Town(), r = t.room();
+  t.come(r, 'a');
+  assert.match(r.handle('a', { t: 'thing', spot: 'nowhere', thing: stool() })!, /no such spot/);
+  assert.match(r.handle('a', { t: 'thing', spot: 'meadow', thing: hat() })!, /Hats go on heads/);
+  for (const s of SPOTS) assert.equal(tooBig(stool(), s.id), null, `${s.id} is too small for a stool`);
+});
+test('in public a doubtful thing waits for a look; among friends it shows at once', () => {
+  const t = new Town(), town = t.room(), friends = t.room('ABCDEF', true), rude = stool('Shit stool'), glary = stool('Lamp', { parts: Array.from({ length: 11 }, () => ({ s: 'ball', p: [0, 0.2, 0], z: [0.1, 0.1, 0.1], c: '#ffffff', m: 'glow' }) as const) });
+  assert.ok(looksFine(stool()) && !looksFine(rude) && !looksFine(glary) && !looksFine(stool('buy at evil.com')));
+  t.come(town, 'maker'); t.come(town, 'stranger'); t.come(friends, 'friend'); t.come(friends, 'host');
+  town.handle('maker', { t: 'thing', spot: 'meadow', thing: rude });
+  assert.equal(t.last('maker', 'thing').thing.state, 'waiting');
+  assert.equal(t.all('stranger', 'thing').length + t.all('friend', 'thing').length, 0);
+  friends.handle('host', { t: 'thing', spot: 'east-lawn', thing: glary });
+  assert.equal(t.last('friend', 'thing').thing.state, 'shown');
+  assert.equal(t.all('stranger', 'thing').length, 0);
+  ledgerOf(t.store).record({ k: 'review', at: t.ms, id: t.last('maker', 'kept').id, ok: true });
+  assert.equal(t.last('stranger', 'thing').thing.state, 'shown');
+  assert.equal(t.last('maker', 'news').news[0]!.kind, 'hung');
+});
+test('a report hides a piece for you at once, and for everyone after two people', () => {
+  const t = new Town(), r = t.room();
+  for (const c of ['a', 'b', 'c', 'd']) t.come(r, c);
+  r.handle('a', { t: 'thing', spot: 'meadow', thing: stool('Old') }); const old = t.last('a', 'kept').id;
+  t.pass(1000);
+  r.handle('b', { t: 'thing', spot: 'meadow', thing: stool('New'), from: old }); const { id } = t.last('b', 'kept');
+  assert.match(r.handle('b', { t: 'report', id })!, /yours/);
+  assert.equal(r.handle('c', { t: 'report', id }), null);
+  assert.equal(t.last('c', 'thing').thing.id, old, 'you see what stood there before');
+  assert.equal(t.all('d', 'gone').filter((g) => g.id === id).length, 0);
+  assert.match(r.handle('c', { t: 'report', id })!, /already/);
+  assert.equal(t.last('d', 'thing').thing.id, id);
+  assert.equal(r.handle('a', { t: 'report', id }), null);
+  assert.equal(t.last('d', 'thing').thing.id, old);
+  r.handle('a', { t: 'log', slot: 0, log: { ...LOG, cut: LOG.cut.map((_, i) => (i > 10 && i < 20 ? 40 : 100)) } }); const log = t.last('a', 'kept').id;
+  r.handle('c', { t: 'report', id: log });
+  assert.equal(t.last('c', 'rim').log.plain, true);
+  assert.ok(t.last('c', 'rim').log.log.cut.every((d) => d === 100));
+  assert.equal(t.last('d', 'rim').log.plain, undefined);
+  assert.match(r.handle('d', { t: 'report', id: t.last('d', 'welcome').rim[0]!.id })!, /river/);
+});
+test('Old Plonk wears the newest hat, and its maker hears how often it flew', () => {
+  const t = new Town(), r = t.room(), w = t.come(r, 'a');
+  t.come(r, 'b');
+  assert.match(r.handle('a', { t: 'plonk-hat', thing: stool() })!, /only wears hats/);
+  assert.equal(r.handle('a', { t: 'plonk-hat', thing: hat() }), null);
+  assert.equal(t.last('b', 'hat').hat.thing.name, 'A teapot');
+  r.leave('a');
+  onStump(t, r, 'b', 'A');
+  r.handle('b', { t: 'slap', stump: 'A', x: 0, z: 7, beat: r.beat(), hold: 0.9, off: 0 });
+  t.pass(65_000);
+  const [n] = t.come(r, 'c', { key: w.key }).news;
+  assert.equal(n!.kind, 'thrown');
+  assert.match(n!.text, /^Old Plonk was thrown at the bell (once|\d+ times) in your hat\.$/);
+  assert.equal(t.last('c', 'welcome').hat!.thing.name, 'A teapot');
+  r.leave('c');
+  t.pass(1000);
+  assert.equal(t.come(r, 'd', { key: w.key }).news.length, 0, 'news is told once');
+});
+
+test('wishes are kept, and strangers see only that one hangs there', () => {
+  const t = new Town(), r = t.room(), w = t.come(r, 'a');
+  t.come(r, 'b');
+  assert.equal(r.handle('a', { t: 'wish', spot: 'meadow', text: '  a whale \n that hums ' }), null);
+  assert.equal(t.last('a', 'wish').wish.text, 'a whale that hums');
+  assert.equal(t.last('b', 'wish').wish.text, '');
+  r.leave('a');
+  ledgerOf(t.store).record({ k: 'wish-is', at: t.ms + 5, id: t.last('b', 'wish').wish.id, state: 'built', by: NIGHT });
+  t.pass(1000);
+  const back = t.come(r, 'c', { key: w.key });
+  assert.equal(back.news[0]!.kind, 'built');
+  assert.equal(back.wishes[0]!.state, 'built');
+});
+test('strangers have phrases; friends can type', () => {
+  const t = new Town(), town = t.room(), friends = t.room('ABCDEF', true);
+  t.come(town, 'a'); t.come(town, 'b'); t.come(friends, 'c'); t.come(friends, 'd');
+  assert.match(town.handle('a', { t: 'say', text: 'hello' })!, /between friends/);
+  assert.equal(town.handle('a', { t: 'phrase', n: 2 }), null);
+  assert.equal(t.last('b', 'said').text, PHRASES[2]);
+  assert.equal(friends.handle('c', { t: 'say', text: 'it is\u202e me' }), null);
+  assert.equal(t.last('d', 'said').text, 'it is me');
+  assert.equal(t.all('b', 'said').length, 1);
+  assert.equal(town.handle('a', { t: 'paw', to: t.last('b', 'welcome').you.id }), null);
+  assert.equal(t.last('b', 'paw').from, t.last('a', 'welcome').you.id);
+});
+test('islands: your own comes back, open ones are lights on the lake, and quick saves are gathered up', () => {
+  const t = new Town(), r = t.room(), w = t.come(r, 'a');
+  t.come(r, 'b');
+  for (let i = 0; i < 12; i++) assert.equal(r.handle('a', { t: 'isle-save', isle: { ...plainIsle(3), name: `Isle ${i}`, door: 'open' } }), null);
+  assert.equal(t.last('b', 'isles').isles[0]!.name, 'Isle 5');
+  t.pass(100_000);
+  const [card] = t.last('b', 'isles').isles;
+  assert.equal(card!.name, 'Isle 11', 'the newest is written when there is room');
+  assert.equal(card!.what, 'a round island');
+  assert.equal(ledgerOf(t.store).isle(card!.id)!.name, 'Isle 11');
+  assert.match(r.handle('b', { t: 'isle-link', repo: 'javascript:alert(1)' })!, /somebody\/some-repository/);
+  assert.equal(r.handle('b', { t: 'isle-link', repo: 'some-body/my.island' }), null);
+  assert.equal(t.last('a', 'isles').isles.find((c) => c.repo)!.repo, 'some-body/my.island');
+  r.leave('a');
+  assert.equal(t.come(r, 'c', { key: w.key }).isle!.name, 'Isle 11');
+});
+test('alone on your device, asking for an agent is answered honestly', () => {
+  const t = new Town(), r = t.room('alone', true);
+  t.come(r, 'me');
+  assert.match(r.handle('me', { t: 'agent-invite' })!, /live town/);
+  assert.equal(t.last('me', 'agent').state, 'none');
+});
+
+/** A pretend localStorage, with as little room as a real one. */
+class Shelf implements KeyValue {
+  readonly kept = new Map<string, string>();
+  room = 5_000_000;
+  get(k: string): string | null { return this.kept.get(k) ?? null; }
+  set(k: string, v: string): void { let used = v.length; for (const [q, s] of this.kept) if (q !== k) used += q.length + s.length; if (used <= this.room) this.kept.set(k, v); }
+  remove(k: string): void { this.kept.delete(k); }
+}
+test('solo: a town in a browser tab survives a reload', () => {
+  const shelf = new Shelf(), t = new Town(new KeyValueStore(shelf, 'beaver.town')), r = t.room('alone', true), w = t.come(r, 'me');
+  r.handle('me', { t: 'log', slot: 0, log: LOG });
+  r.handle('me', { t: 'plonk-hat', thing: hat() });
+  for (let i = 0; i < 450; i++) { t.pass(4000); r.handle('me', { t: 'coat', coat: { ...COAT, fur: i % 6 }, name: null }); }
+  assert.ok(shelf.kept.size < 80, `${shelf.kept.size} keys: old facts are folded into a snapshot`);
+  const next = new Town(new KeyValueStore(shelf, 'beaver.town'));
+  next.ms = t.ms + 1000;
+  const back = next.come(next.room('alone', true), 'me', { key: w.key, coat: null });
+  assert.equal(back.you.id, w.you.id);
+  assert.ok(back.rim.some((l) => l.by === w.you.id));
+  assert.equal(back.hat!.thing.name, 'A teapot');
+  assert.equal(back.you.coat.fur, 449 % 6);
+});
+test('solo: two tabs on one shelf never overwrite each other', () => {
+  const shelf = new Shelf(), a = new Town(new KeyValueStore(shelf)), b = new Town(new KeyValueStore(shelf)), ra = a.room(), rb = b.room();
+  a.come(ra, 'a'); b.come(rb, 'b');
+  ra.handle('a', { t: 'log', slot: 0, log: LOG });
+  rb.handle('b', { t: 'log', slot: 2, log: LOG });
+  a.pass(2500); b.pass(2500);
+  for (const store of [a.store, b.store, new KeyValueStore(shelf)]) assert.deepEqual(ledgerOf(store).world.rim.map((l) => l.slot).filter((s) => s === 0 || s === 2).sort(), [0, 2]);
+});
+test('solo: with no room left it says so, and with no shelf at all it plays on from memory', async () => {
+  const shelf = new Shelf(), t = new Town(new KeyValueStore(shelf)), r = t.room();
+  t.come(r, 'me');
+  shelf.room = 0;
+  await quietly(() => assert.match(r.handle('me', { t: 'log', slot: 0, log: LOG })!, /could not keep/));
+  assert.equal(t.all('me', 'kept').length, 0, 'never "kept" when it was not');
+  assert.ok(!ledgerOf(t.store).world.rim.some((l) => l.slot === 0));
+  const none = new Town(new KeyValueStore({ get: () => null, set: () => {} })), rn = none.room();
+  none.come(rn, 'me');
+  assert.equal(rn.handle('me', { t: 'log', slot: 0, log: LOG }), null);
+});
+
+test('the town file holds no keys, no wish words and no names people did not choose, and a new town can start from it', () => {
+  const t = new Town(), r = t.room(), a = t.come(r, 'a', { name: 'Ana' }), b = t.come(r, 'b');
+  t.come(r, 'c', { name: 'Unseen' });
+  r.handle('a', { t: 'log', slot: 0, log: LOG }); r.handle('b', { t: 'thing', spot: 'meadow', thing: stool('Hello') });
+  r.handle('a', { t: 'thing', spot: 'east-lawn', thing: stool('Shit') });
+  r.handle('a', { t: 'wish', spot: null, text: 'a secret about my cat' });
+  fill(t, r); t.pass(7000);
+  const { world } = ledgerOf(t.store), file = writeTown(world, t.ms), text = JSON.stringify(file);
+  for (const secret of [a.key, b.key, sha256(a.key), 'secret about', b.you.name, 'Unseen', 'Shit']) assert.ok(!text.includes(secret), secret);
+  assert.deepEqual(file.makers, { [a.you.id]: 'Ana' });
+  assert.equal(file.wishes.waiting, 1);
+  const fresh = new Town(new MemoryStore(JSON.parse(text))), w = fresh.come(fresh.room(), 'x');
+  assert.equal(w.bands.length, 1);
+  assert.equal(w.rim.length, 2);
+  assert.equal(w.things[0]!.thing.name, 'Hello');
+  assert.equal(w.bands[0]!.logs.find((l) => l.by === a.you.id)!.maker, 'Ana');
+  assert.deepEqual(JSON.parse(JSON.stringify(writeTown(ledgerOf(fresh.store).world, t.ms))).bands, JSON.parse(text).bands);
+});
+test('a town file from a stranger is read with care', () => {
+  assert.equal(readTown(null, 1), null);
+  assert.equal(readTown({ v: 2 }, 1), null);
+  const nasty = readTown({ v: 1, ring: -4, rim: [{ slot: 99 }, { id: '__proto__', slot: 1, log: LOG, by: 'x' }, null], bands: 'no', things: [{ id: 'taaa', by: 'baaa', spot: 'meadow', thing: { v: 1 } }, 7], makers: { __proto__: 'x', baaa: 'fuck' } }, 1)!;
+  assert.deepEqual([nasty.ring, nasty.rim, nasty.bands, nasty.pieces, nasty.people], [1, [], [], [], []]);
+});
+
+test('nonsense of every kind is refused with a reason, and nothing breaks', () => {
+  const t = new Town(), r = t.room();
+  t.come(r, 'a'); t.come(r, 'b');
+  let seed = 7;
+  const dice = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }, pick = <T>(list: readonly T[]): T => list[Math.floor(dice() * list.length)]!;
+  const words = ['hello', 'move', 'slap', 'log', 'thing', 'plonk-hat', 'undo', 'wish', 'phrase', 'say', 'paw', 'coat', 'report', 'agent-invite', 'agent-mine', 'agent-home', 'agent-tell', 'agent-allow', 'offer-answer', 'isle-save', 'isle-link', 'ping', 'constructor', '__proto__', 'toString', ''];
+  const junk = (): unknown => pick([null, undefined, true, -1, 0, 1e308, NaN, Infinity, -0, 3.7, '', 'x'.repeat(5000), '\u0000', '__proto__', 'constructor', [], {}, [[[]]], [NaN, 1, 2], [1, 2, 3], { v: 1 }, { v: 1, cut: [], wood: 0 }, { v: 1, cut: Array(32).fill(NaN), wood: 0 }, stool(), hat(), LOG, 'meadow', 'A']);
+  const keys = ['at', 'yaw', 'mode', 'vy', 'stump', 'x', 'z', 'beat', 'hold', 'off', 'slot', 'log', 'spot', 'thing', 'from', 'id', 'text', 'n', 'to', 'yes', 'coat', 'name', 'key', 'room', 'v', 'meet', 'pointing', 'isle', 'repo'];
+  for (let i = 0; i < 20_000; i++) {
+    const m: Record<string, unknown> = { t: pick(words) };
+    for (let k = 0; k < 5; k++) m[pick(keys)] = junk();
+    const why = r.handle('a', dice() < 0.02 ? junk() : m);
+    assert.ok(why === null || (typeof why === 'string' && why.length > 8), String(why));
+    t.ms += 700;
+    if (i % 50 === 0) { r.tick(); if (!r.people.has('a')) t.come(r, 'a'); }
+  }
+  assert.ok(!t.all('a', 'no').some((n) => /could not keep/.test(n.why)), 'nothing threw');
+  for (const p of r.people.values()) assert.ok(p.me.at.every(Number.isFinite) && Number.isFinite(p.me.yaw));
+  assert.equal(Object.getPrototypeOf({}).polluted, undefined);
+  assert.doesNotThrow(() => JSON.stringify(ledgerOf(t.store).world));
+});
+test('too much of anything is slowed down, not punished', () => {
+  const t = new Town(), r = t.room();
+  t.come(r, 'a'); t.come(r, 'b');
+  let through = 0;
+  for (let i = 0; i < 100; i++) if (r.handle('a', { t: 'phrase', n: 0 }) === null) through++;
+  assert.equal(through, 4);
+  assert.equal(t.all('a', 'no').length, 1, 'and it is not answered a hundred times');
+  r.leave('a'); t.come(r, 'a', { key: t.last('a', 'welcome').key });
+  assert.notEqual(r.handle('a', { t: 'phrase', n: 0 }), null, 'coming back in does not reset it');
+  t.pass(4000);
+  assert.equal(r.handle('a', { t: 'phrase', n: 0 }), null);
+});
+test('ids are short, plain and never repeat', () => {
+  const seen = new Set(Array.from({ length: 20_000 }, () => newId('t')));
+  assert.equal(seen.size, 20_000);
+  assert.match([...seen][0]!, /^t[a-z2-9]{10}$/);
+});

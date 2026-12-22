@@ -113,7 +113,7 @@ vec3 air(vec3 col, vec3 wpos, vec3 cam) {
   float a = clamp(far + mist * (1.0 - far), 0.0, 1.0);
   float s = pow(max(dot(dir, uSunDir), 0.0), 6.0);
   vec3 f = mix(uFogCol, uGlowCol, s * 0.62 * (1.0 - 0.5 * uNight));
-  f = mix(f, skyColor(vec3(dir.x, max(dir.y, 0.02), dir.z)), smoothstep(0.55, 1.0, far));
+  f = mix(f, skyColor(vec3(dir.x, max(dir.y, 0.11), dir.z)), smoothstep(0.55, 1.0, far));
   return mix(col, f, a);
 }
 vec3 lampLight(vec3 p, vec3 n) {

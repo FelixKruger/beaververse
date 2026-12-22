@@ -34,7 +34,11 @@ export function pitchRatio(cut: readonly number[]): number {
 }
 
 /** The raw hum while you chew, as a MIDI number. An uncut log hums at D3. */
-export const humOf = (cut: readonly number[]): number => 50 + 12 * Math.log2(Math.max(0.2, pitchRatio(cut))) * 1.6;
+export function humOf(cut: readonly number[]): number {
+  const steps = 12 * Math.log2(Math.max(0.2, pitchRatio(cut)));
+  // Thinning the ends lifts a real bar only slightly. Ears want it to matter as much as thinning the middle.
+  return 50 + steps * (steps > 0 ? 12 : 1.6);
+}
 /** The note it settles on once it is part of the ring. */
 export function noteOf(cut: readonly number[]): number {
   const hum = humOf(cut);

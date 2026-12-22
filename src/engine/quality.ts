@@ -2,7 +2,7 @@
 export type Tier = 'low' | 'mid' | 'high';
 
 function pickTier(): Tier {
-  if (typeof location === 'undefined') return 'high';
+  if (typeof matchMedia === 'undefined') return 'high';
   const asked = new URLSearchParams(location.search).get('q');
   if (asked === 'low' || asked === 'mid' || asked === 'high') return asked;
   // Core counts say nothing useful about phones, so every phone starts light. A tablet or phone that proved

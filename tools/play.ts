@@ -1,0 +1,99 @@
+// Play the real thing: a real server and one or two real browsers, driven by a small script. Muted, headless, tidy.
+//   node tools/play.ts first        the opening, desktop, with pictures at every beat
+//   node tools/play.ts first --phone
+//   node tools/play.ts two          two people, one pond
+import { chromium } from 'playwright-core';
+import type { Page } from 'playwright-core';
+import { spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { bundle } from './build.ts';
+
+const root = resolve(import.meta.dirname, '..'), [scene = 'first', ...flags] = process.argv.slice(2), phone = flags.includes('--phone');
+const out = join(root, 'artifacts/play', phone ? `${scene}-phone` : scene), data = mkdtempSync(join(tmpdir(), 'beaver-play-'));
+mkdirSync(out, { recursive: true });
+await bundle();
+const port = 4300 + (process.pid % 500);
+const server = spawn(process.execPath, ['server/main.ts'], { cwd: root, env: { ...process.env, PORT: String(port), DATA_DIR: data }, stdio: ['ignore', 'pipe', 'pipe'] });
+server.stderr.on('data', (d) => process.stdout.write(`[server] ${d}`));
+for (let i = 0; i < 60; i++) { try { if ((await fetch(`http://127.0.0.1:${port}/health`)).ok) break; } catch { /* not up yet */ } await new Promise((ok) => setTimeout(ok, 100)); }
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=user-gesture-required'] });
+const problems: string[] = [], later: (() => void)[] = [];
+async function join_(name: string, query = ''): Promise<Page> {
+  const ctx = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true } : { viewport: { width: 1280, height: 720 } });
+  const p = await ctx.newPage();
+  p.on('pageerror', (e) => { problems.push(`${name}: ${e.message}`); console.log(`[${name} pageerror] ${(e.stack ?? e.message).slice(0, 900)}`); });
+  p.on('console', (m) => { if (m.type() === 'error' && !(scene === 'log' && /CONNECTION_REFUSED/.test(m.text()))) { problems.push(`${name}: ${m.text()}`); console.log(`[${name}] ${m.text().slice(0, 900)}`); } });
+  await p.goto(`http://127.0.0.1:${port}/?${query}`);
+  return p;
+}
+let n = 0;
+const snap = async (p: Page, name: string) => { const f = join(out, `${String(n++).padStart(2, '0')}-${name}.png`); await p.screenshot({ path: f }); console.log(f); };
+const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+const state = (p: Page) => p.evaluate(() => { const g = (window as never as { beaver: { phase: string; me: { mode: string; state: string; at: { x: number; y: number; z: number } }; rim: unknown[]; stage: { frameMs: number; gl: { info: { render: { calls: number; triangles: number } } } }; town: { built: boolean } } }).beaver; return { phase: g.phase, mode: g.me.mode, body: g.me.state, at: [g.me.at.x, g.me.at.y, g.me.at.z].map((v) => +v.toFixed(2)), rim: g.rim.length, built: g.town.built, ms: +g.stage.frameMs.toFixed(1) }; });
+const built = (p: Page) => p.waitForFunction(() => (window as never as { beaver?: { town: { built: boolean } } }).beaver?.town.built, undefined, { timeout: 60000 });
+
+try {
+  const t0 = performance.now(), a = await join_('a', flags.includes('--low') ? 'q=low' : '');
+  await a.waitForFunction(() => 'beaver' in window, undefined, { timeout: 30000 });
+  console.log('first script running after', Math.round(performance.now() - t0), 'ms');
+  await wait(500); await snap(a, 'gate');
+  await built(a);
+  console.log('town built after', Math.round(performance.now() - t0), 'ms');
+  if (scene === 'first') {
+    await a.keyboard.down('Space'); await wait(1100); await snap(a, 'strain'); await a.keyboard.up('Space');
+    for (const [ms, name] of [[250, 'open'], [1300, 'tunnel'], [1100, 'burst'], [1500, 'coil-1'], [2500, 'coil-2'], [3500, 'coil-3'], [3300, 'lip'], [900, 'air'], [900, 'splash'], [1300, 'surface'], [1400, 'ring'], [1700, 'plonk'], [1500, 'back'], [2400, 'thrown'], [2600, 'after']] as const) { await wait(ms); await snap(a, name); console.log(JSON.stringify(await state(a))); }
+  }
+  const quiet = async (p: Page) => { await p.keyboard.up('Space').catch(() => undefined); await p.evaluate(() => { const g = (window as never as { beaver: { slipIn(): void; phase: string } }).beaver; if (g.phase === 'gate') g.slipIn(); }); await wait(600); };
+  const run = <T>(p: Page, js: string) => p.evaluate(js) as Promise<T>;
+  if (scene === 'log') {
+    await run(a, 'beaver.flights=3'); await quiet(a);
+    await run(a, 'beaver.me.place(-2.6,0,11.2,Math.PI)'); await wait(1500); await snap(a, 'offered');
+    await a.keyboard.press('KeyE'); await wait(1200); await snap(a, 'chewing');
+    await a.mouse.move(560, 380); await a.mouse.down(); for (let i = 0; i < 60; i++) { await a.mouse.move(640 + Math.sin(i * 0.9) * 46, 380 + (i % 2) * 34); await wait(12); } await a.mouse.up();
+    await wait(400); await snap(a, 'bitten'); console.log('hum', await run(a, 'JSON.stringify({bites:beaver.chew?.bites, thin: Math.min(...beaver.chew.log.cut)})'));
+    await a.keyboard.press('Space'); await wait(700); await snap(a, 'carrying');
+    const slot = await run<number>(a, 'beaver.gaps().find(g=>g.ok).slot'); console.log('gap', slot);
+    await run(a, `(()=>{const p=beaver.town.pond.logPoint(${slot});const k=1+1.5/Math.hypot(p.x,p.z);beaver.me.place(p.x*k,0,p.z*k,Math.atan2(-p.x,-p.z));})()`); await wait(1200); await snap(a, 'at-gap');
+    await a.keyboard.press('KeyE'); await wait(900); await snap(a, 'seated'); await wait(2600); await snap(a, 'kept');
+    console.log('rim', await run(a, 'beaver.rim.length'), 'mine', await run(a, 'beaver.rim.filter(l=>l.by===beaver.myId).length'), 'gaps not mine to fill', await run(a, 'beaver.gaps().filter(g=>g.mine).length'));
+    // Pull the plug, start again, and look for the log.
+    const key = await run<string>(a, 'beaver.save.key'); server.kill('SIGKILL'); await wait(500);
+    const again = spawn(process.execPath, ['server/main.ts'], { cwd: root, env: { ...process.env, PORT: String(port), DATA_DIR: data }, stdio: 'ignore' });
+    later.push(() => again.kill());
+    await a.waitForFunction(() => (window as never as { beaver: { link: { state: string } } }).beaver.link.state === 'live', undefined, { timeout: 20000 }); await wait(700);
+    console.log('after SIGKILL and restart: rim', await run(a, 'beaver.rim.length'), 'mine', await run(a, 'beaver.rim.filter(l=>l.by===beaver.myId).length'), 'same person', key === await run<string>(a, 'beaver.save.key'));
+  }
+  if (scene === 'make') {
+    await quiet(a); await run(a, 'beaver.me.place(-10.4,0,8.6,2.4)'); await wait(1300); await snap(a, 'spot');
+    await a.keyboard.press('KeyE'); await wait(900); await snap(a, 'composer');
+    await a.keyboard.type('a grumpy teapot with legs that', { delay: 12 }); await wait(400); await snap(a, 'half-typed');
+    await a.keyboard.press('Tab'); await wait(200); await a.keyboard.press('Enter'); await wait(1800); await snap(a, 'sketch');
+    await a.getByText('Keep it', { exact: true }).first().click({ timeout: 5000 }); await wait(1500); await snap(a, 'kept');
+    console.log('things', await run(a, 'JSON.stringify(beaver.things.map(t=>[t.spot,t.thing.name,t.state]))'));
+    await run(a, 'beaver.me.place(-1.6,0.95,-9.6,0.2); beaver.dismissed.clear()'); await wait(900); await run(a, 'beaver.making.hat("a birthday cake with one candle")'); await wait(1900); await snap(a, 'hat');
+    await a.getByText('Keep it', { exact: true }).first().click({ timeout: 5000 }); await wait(1200); console.log('hat', await run(a, 'beaver.making.hatName')); await snap(a, 'hat-on');
+  }
+  if (scene === 'town') {
+    await quiet(a);
+    for (const [name, from, to] of [['square', [-6, 2.2, 13], [-16, 2.4, 0]], ['fire', [-8.6, 1.8, 8.4], [-14, 1.4, 1]], ['stair', [30, 7, -4], [18, 12, -28]], ['lake', [6, 16.4, -34], [-6, 14.4, -80]], ['crest-down', [12, 17.5, -36], [-4, 2, 6]], ['boom', [2, 14.6, -17], [0, 9, 0]], ['nook', [-24.5, 2, -24], [-10, 3, 0]], ['bridge', [14, 2, 21], [6, 1.6, 9]], ['far', [-3, 3.4, 34], [1, 14, -23]]] as const) { await run(a, `beaver.look(${JSON.stringify(from)}, ${JSON.stringify(to)}, 9)`); await wait(750); await snap(a, name); }
+  }
+  if (scene === 'two') {
+    const b = await join_('b');
+    await built(b);
+    for (const [p, stump] of [[a, 'A'], [b, 'B']] as const) await p.evaluate((s) => { const g = (window as never as { beaver: { slipIn(): void; me: { place(x: number, y: number, z: number, yaw: number): void } } }).beaver; g.slipIn(); g.me.place(0, 0.95, s === 'A' ? 7 : -7, s === 'A' ? Math.PI : 0); }, stump);
+    await wait(1500); await snap(a, 'facing');
+    await a.keyboard.down('Space'); await wait(900); await a.keyboard.up('Space');
+    for (const ms of [1200, 1800, 1900, 500, 500]) { await wait(ms); await snap(a, 'a-sees'); console.log('a', JSON.stringify(await state(a)), 'b', JSON.stringify(await state(b))); }
+    await snap(b, 'b-sees');
+  }
+  console.log(problems.length ? `PROBLEMS ${problems.length}\n${[...new Set(problems)].slice(0, 12).join('\n')}` : 'no page errors');
+} finally {
+  await browser.close();
+  server.kill();
+  for (const f of later) f();
+  await wait(500);
+  try { rmSync(data, { recursive: true, force: true }); } catch { /* the database file is still closing */ }
+}
+process.exit(problems.length ? 1 : 0);

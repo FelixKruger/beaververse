@@ -9,10 +9,16 @@
   "scripts": {
     "dev": "node tools/dev.ts",
     "build": "node tools/build.ts",
-    "start": "node server/main.ts",
+    "start": "node --disable-warning=ExperimentalWarning server/main.ts",
     "check": "tsc --noEmit",
     "test": "node --test --test-reporter=spec \"tests/**/*.test.ts\"",
-    "shot": "node tools/shot.ts"
+    "shot": "node tools/shot.ts",
+    "play": "node tools/play.ts",
+    "export": "node server/export.ts",
+    "steward": "node server/steward.ts",
+    "night": "node --disable-warning=ExperimentalWarning tools/night/run.ts",
+    "world": "node tools/night/check.ts",
+    "look": "node tools/night/look.ts"
   },
   "dependencies": { "three": "0.187.0", "ws": "8.23.4" },
   "devDependencies": {

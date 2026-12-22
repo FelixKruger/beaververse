@@ -16,11 +16,12 @@ export interface Person { id: string; name: string; coat: Coat; at: [number, num
 /** A flying light. `live` only while a real agent is connected. */
 export interface Companion { name: string; wings: number; hue: number; beat: number; live: boolean; owner: string }
 
-export interface RimLog { id: string; slot: number; log: LogShape; by: string; mark: number; at: number; plain?: boolean }
+/** `by` is always a person's id (or 'river'). `maker` is the name to show, filled in by the room, because the maker is often not here. */
+export interface RimLog { id: string; slot: number; log: LogShape; by: string; mark: number; at: number; plain?: boolean; maker?: string }
 /** A finished ring, hoisted up to splint the tree. */
 export interface Band { n: number; logs: RimLog[]; at: number }
 /** Something standing in an open spot in town. */
-export interface TownThing { id: string; spot: string; thing: Thing; by: string; mark: number; at: number; from?: string; rings: { by: string; mark: number }[]; state: 'shown' | 'waiting' }
+export interface TownThing { id: string; spot: string; thing: Thing; by: string; mark: number; at: number; from?: string; rings: { by: string; mark: number; maker?: string }[]; state: 'shown' | 'waiting'; maker?: string }
 export interface Wish { id: string; spot: string | null; text: string; by: string; at: number; state: 'waiting' | 'building' | 'built' | 'not-this-time'; note?: string }
 /** What an agent suggests to its own person. Nothing exists until they say yes. */
 export interface Offer { id: string; what: 'log' | 'thing' | 'hat' | 'isle'; slot?: number; spot?: string; log?: LogShape; thing?: Thing; isle?: Partial<Isle>; why: string }
@@ -78,5 +79,5 @@ export type ToYou =
   | { t: 'pong'; at: number; now: number };
 
 /** One light on the lake. */
-export interface IsleCard { id: string; name: string; by: string; hue: number; seed: number; what: string; repo?: string; door: 'link' | 'open' }
+export interface IsleCard { id: string; name: string; by: string; hue: number; seed: number; what: string; repo?: string; door: 'link' | 'open'; maker?: string }
 export type { Placed };

@@ -1,0 +1,123 @@
+// The glass over the world. Paper for people and words, wood for things you press, indigo cloth for what is yours alone.
+import type { CreateUi, PanelData, PanelKind, Ui } from './contract.ts';
+import { Composer, followKeyboard } from './compose.ts';
+import { cut, stockroom } from './cut.ts';
+import { h } from './dom.ts';
+import { Glass } from './glass.ts';
+import { Grip } from './grip.ts';
+import { icon } from './icons.ts';
+import { Notes } from './notes.ts';
+import { Panels } from './panels.ts';
+import { Stick } from './stick.ts';
+import { Tags } from './tags.ts';
+import type { Bounds } from './tags.ts';
+import { HUD } from './words.ts';
+
+export const createUi: CreateUi = (root, on) => {
+  const glass = new Glass(), tags = new Tags(), stick = new Stick(), notes = new Notes(on), composer = new Composer(on), panels = new Panels(on);
+  const dot = h('i', { class: 'dot', hidden: true });
+  const peg = (name: 'pack' | 'speech', label: string, kind: PanelKind) => cut(h('button', { type: 'button', class: `peg round-peg ${kind}`, 'aria-label': label, title: label, onclick: (e: MouseEvent) => { panels.ask(kind); if (e.detail) (e.currentTarget as HTMLElement).blur(); } }, icon(name, 24)), 'board', { bite: 9, seed: kind.length });
+  const menu = peg('pack', HUD.menu, 'menu'), say = peg('speech', HUD.say, 'say');
+  menu.append(dot);
+  const pegs = h('nav', { class: 'pegs late', hidden: true }, say, menu);
+  const shade = h('div', { class: 'shade late', hidden: true, onpointerdown: () => panels.close() });
+  const inset = h('i', { class: 'inset' });
+
+  root.prepend(stockroom(), glass.el, tags.el, stick.el);
+  const grip = new Grip(root, on);
+  root.append(tags.heard, notes.pinned, notes.low, pegs, shade, composer.el, panels.el, inset);
+  followKeyboard(root);
+
+  /* ---------- Where things may stand ---------- */
+  let area: Bounds = { l: 0, t: 0, r: 0, b: 0 }, keep: Bounds[] = [];
+  const measure = () => {
+    const s = getComputedStyle(inset), px = (v: string) => parseFloat(v) || 0;
+    area = { l: 10 + px(s.paddingLeft), t: 10 + px(s.paddingTop), r: innerWidth - 10 - px(s.paddingRight), b: innerHeight - 10 - px(s.paddingBottom) };
+    keep = [pegs, grip.el].filter((e) => !e.hidden && e.offsetParent !== null).map((e) => { const b = e.getBoundingClientRect(); return { l: b.left - 8, t: b.top - 8, r: b.right + 8, b: b.bottom + 8 }; });
+  };
+  const seen = new ResizeObserver(measure);
+  seen.observe(root); seen.observe(pegs); seen.observe(grip.el);
+  // Lines still have to be readable while you type, so they stand on top of the composer.
+  new ResizeObserver(() => root.style.setProperty('--over', composer.el.offsetHeight ? `${composer.el.offsetHeight + 34}px` : '0px')).observe(composer.el);
+
+  /* ---------- Fingers or keys ---------- */
+  const hand = (kind: 'touch' | 'keys') => { if (root.dataset.hand !== kind) root.dataset.hand = kind; };
+  hand(matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys');
+  addEventListener('pointerdown', (e) => hand(e.pointerType === 'touch' ? 'touch' : 'keys'), true);
+  root.addEventListener('contextmenu', (e) => { if (!(e.target as Element).closest('textarea, input, code, a')) e.preventDefault(); });
+
+  /* ---------- Keys. One that is used here goes no further. ---------- */
+  let news = 0, playing = false;
+  const typing = () => { const a = document.activeElement; return a instanceof HTMLTextAreaElement || a instanceof HTMLInputElement; };
+  const busy = () => composer.kind !== null || panels.kind !== null || typing();
+  const used = (e: KeyboardEvent) => { e.preventDefault(); e.stopImmediatePropagation(); };
+  // While you are busy getting somewhere, the pegs keep out of the way.
+  let still = 0;
+  const onTheMove = () => { root.classList.add('moving'); clearTimeout(still); still = window.setTimeout(() => root.classList.remove('moving'), 1800); };
+  stick.el.addEventListener('pointermove', onTheMove);
+  addEventListener('keydown', (e) => {
+    if (/^(Key[WASD]|Arrow)/.test(e.code) && !busy()) onTheMove();
+    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    if (e.key === 'Escape') {
+      if (panels.kind) { used(e); panels.close(); }
+      else if (composer.kind) { used(e); composer.close(); }
+      else if (notes.prompting) { used(e); notes.dismiss(); }
+      else if (notes.ghostText) { used(e); notes.take(false); }
+      return;
+    }
+    const at = document.activeElement, press = e.key === ' ' || e.key === 'Enter';
+    if (press && !busy() && (at === grip.el || (grip.atDoor && !(at instanceof HTMLButtonElement)))) { used(e); if (!e.repeat) grip.press(); return; }
+    // A focused button keeps its own Space and Enter, so the beaver does not slap as well.
+    if (press && at instanceof HTMLElement && at.closest('button, a') && root.contains(at)) { e.stopImmediatePropagation(); return; }
+    if (busy()) return;
+    if (e.key === 'Tab' && !e.shiftKey && notes.ghostText && (at === document.body || at === null || at instanceof HTMLCanvasElement)) { used(e); notes.take(true); return; }
+    const n = e.code === 'KeyE' ? 0 : /^Digit[1-9]$/.test(e.code) ? Number(e.code[5]) - 1 : -1;
+    if (n >= 0 && !e.repeat && notes.pick(n)) used(e);
+  }, true);
+  addEventListener('keyup', (e) => {
+    if ((e.key !== ' ' && e.key !== 'Enter') || !root.classList.contains('held') || (document.activeElement !== grip.el && !grip.atDoor)) return;
+    used(e);
+    grip.release();
+  }, true);
+  // Typed letters are for the line, not for the beaver's feet.
+  root.addEventListener('keydown', (e) => { if (busy()) e.stopPropagation(); });
+
+  panels.changed = (kind) => {
+    shade.hidden = !kind;
+    if (kind) stick.drop();
+    if (kind === 'news' && panels.data) { news = panels.data.news.length; dot.hidden = true; }
+  };
+
+  const take = (data: PanelData) => {
+    panels.data = data;
+    document.documentElement.classList.toggle('big-text', data.settings.bigText);
+    const waiting = data.news.length > news || data.agent.state === 'knocking';
+    dot.hidden = !waiting;
+    menu.setAttribute('aria-label', waiting ? `${HUD.menu}. ${HUD.news}` : HUD.menu);
+  };
+
+  const ui: Ui = {
+    button(look) { const was = grip.el.hidden; grip.look(look); if (was !== grip.el.hidden) measure(); },
+    prompt: (p) => notes.prompt(p, area, keep),
+    ghost: (text) => notes.ghost(text),
+    line: (text, seconds) => notes.line(text, seconds),
+    tags(list) { if (playing) tags.show(list, area, keep); },
+    compose(c) { composer.show(c); if (c) stick.drop(); root.classList.toggle('composing', c !== null); },
+    panel(kind, data) { if (data) take(data); panels.show(kind); },
+    data(data) { take(data); panels.refresh(); },
+    lens: (wet) => glass.lens(wet),
+    veil: (amount, tone) => glass.veil(amount, tone),
+    stick,
+    get busy() { return busy(); },
+    hud(show) {
+      playing = show;
+      if (show) grip.leaveDoor();
+      pegs.hidden = !show;
+      root.classList.toggle('hud', show);
+      if (!show) { tags.show([], area, keep); stick.drop(); }
+      measure();
+    },
+  };
+  measure();
+  return ui;
+};

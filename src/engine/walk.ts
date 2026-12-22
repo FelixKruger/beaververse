@@ -25,6 +25,11 @@ export class Walk {
     return { y: best, on };
   }
 
+  /** Is there a deck edge here too high to step onto and too low to duck under? */
+  ledge(x: number, z: number, y: number, step = 0.55, tall = 1.3): boolean {
+    return this.decks.some((d) => { const h = heightOn(d, x, z, y, tall); return h !== null && h > y + step && h < y + tall; });
+  }
+
   /** Push a round body out of anything solid at its height. */
   slide(x: number, z: number, y: number, r = 0.34, tall = 1.1): [number, number] {
     for (let pass = 0; pass < 2; pass++) for (const s of this.solids) {

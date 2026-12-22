@@ -18,7 +18,7 @@ export interface Hour {
 export const HOURS: Hour[] = [
   { at: 0.0, sun: [30, 62], sunCol: '#ffdca6', sunPower: 4.6, top: '#3d86cf', mid: '#9fd2e6', low: '#ffe9c0', fog: '#a5cfd6', glow: '#ffd592', density: 0.0044, mist: 0.18, up: '#a8d2ee', down: '#8a7a4c', ambient: 1.55, rim: '#c9e6f5', exposure: 0.92, night: 0.0, lamps: 0.55, shadowTint: '#2a5573', lightTint: '#ffe9c4' },
   { at: 0.3, sun: [17, 66], sunCol: '#ffbd6c', sunPower: 5.2, top: '#3f7fc4', mid: '#a8c6d0', low: '#ffcf8a', fog: '#b3bfb4', glow: '#ffac55', density: 0.0050, mist: 0.28, up: '#9cc0e4', down: '#8d6a44', ambient: 1.5, rim: '#ffd9ac', exposure: 1.06, night: 0.12, lamps: 0.95, shadowTint: '#31466f', lightTint: '#ffdba6' },
-  { at: 0.5, sun: [16, 70], sunCol: '#8f8fd8', sunPower: 1.35, top: '#1f3a72', mid: '#6a6ba4', low: '#e59a86', fog: '#56689a', glow: '#e08a7c', density: 0.0072, mist: 0.48, up: '#6e8fd0', down: '#4b4560', ambient: 1.3, rim: '#9db4f0', exposure: 1.12, night: 0.55, lamps: 1.35, shadowTint: '#1f2f62', lightTint: '#ffd3a8' },
+  { at: 0.5, sun: [16, 70], sunCol: '#a49ad6', sunPower: 1.5, top: '#17356f', mid: '#4a72ab', low: '#dba08a', fog: '#3f6590', glow: '#d0907c', density: 0.0066, mist: 0.40, up: '#6d97d6', down: '#4a4a5e', ambient: 1.3, rim: '#9db4f0', exposure: 1.12, night: 0.55, lamps: 1.35, shadowTint: '#1f2f62', lightTint: '#ffd3a8' },
   { at: 0.72, sun: [44, 40], sunCol: '#8fb2f2', sunPower: 1.15, top: '#0e1d47', mid: '#24427c', low: '#4a6ea6', fog: '#2b4a7d', glow: '#6d93c8', density: 0.0074, mist: 0.5, up: '#5a80c6', down: '#2b3450', ambient: 1.12, rim: '#8fb4f4', exposure: 1.2, night: 1.0, lamps: 1.5, shadowTint: '#16254f', lightTint: '#ffd9ac' },
   { at: 0.92, sun: [12, 20], sunCol: '#ffc4a2', sunPower: 2.6, top: '#4d7ec0', mid: '#c6c4da', low: '#ffd3bd', fog: '#aebdd2', glow: '#ffb796', density: 0.0072, mist: 0.6, up: '#9fbce6', down: '#776a66', ambient: 1.4, rim: '#ffe0cf', exposure: 1.0, night: 0.2, lamps: 0.8, shadowTint: '#3a4f7e', lightTint: '#ffe6d2' },
 ];
@@ -62,20 +62,34 @@ export function makeSky(): Mesh {
     fragmentShader: /* glsl */ `
       varying vec3 vDir;
       ${GLSL_WORLD}
+      float cloud(vec2 p, vec2 drift) {
+        vec2 q = p * 0.060 + drift;
+        vec2 w = texture2D(uDetail, q * 0.6 + 0.2).ra - 0.5;
+        q += w * 0.055;
+        float big = texture2D(uDetail, q).r, mid = texture2D(uDetail, q * 2.7 + 0.31).r, fine = texture2D(uDetail, q * 8.0 + 0.13 + drift * 2.0).r;
+        float puff = 1.0 - abs(mid * 2.0 - 1.0);
+        float billow = 1.0 - abs(texture2D(uDetail, q * 6.1 + 0.57).r * 2.0 - 1.0);
+        return big * 0.60 + puff * 0.15 + mid * 0.09 + billow * 0.075 + fine * 0.10;
+      }
       float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
       void main() {
         vec3 d = normalize(vDir);
         vec3 c = skyColor(d);
-        // Two sheets of brushed cloud, lit from the sun's side.
-        if (d.y > 0.015) {
-          vec2 p = d.xz / (d.y + 0.16);
-          vec2 q = p * 0.085 + uTime * vec2(0.0011, 0.0004);
-          float n = texture2D(uDetail, q).r * 0.55 + texture2D(uDetail, q * 2.3 + 0.31).r * 0.3 + texture2D(uDetail, q * vec2(2.0, 7.0) + 0.7).g * 0.22;
-          float lit = texture2D(uDetail, q + uSunDir.xz * 0.018).r * 0.55 + texture2D(uDetail, (q + uSunDir.xz * 0.018) * 2.3 + 0.31).r * 0.3 + 0.1;
-          float cover = smoothstep(0.53, 0.74, n) * smoothstep(0.015, 0.2, d.y);
-          vec3 shade = mix(uSkyMid * 0.86, uFogCol, 0.35);
-          vec3 bright = mix(uSkyLow, uGlowCol, 0.45) * mix(1.18, 0.5, uNight);
-          c = mix(c, mix(shade, bright, smoothstep(-0.02, 0.16, n - lit + 0.06)), cover * mix(0.86, 0.5, uNight));
+        // Banks of painted cloud: big soft masses, billowed edges, lit on the side that faces the sun.
+        if (d.y > 0.0) {
+          vec2 p = d.xz / (d.y + 0.34);
+          vec2 drift = uTime * vec2(0.0010, 0.0004);
+          float n = cloud(p, drift), toward = cloud(p + uSunDir.xz * 0.16, drift);
+          float bank = smoothstep(0.03, 0.16, d.y) * (1.0 - 0.45 * smoothstep(0.45, 0.95, d.y));
+          float cover = smoothstep(0.515, 0.555, n) * bank;
+          float body = smoothstep(0.515, 0.74, n);
+          float lit = clamp(0.5 + (n - toward) * 5.5, 0.0, 1.0);
+          vec3 shade = mix(uSkyMid * 0.74 + uSkyTop * 0.10, uFogCol * 0.9, 0.35);
+          vec3 bright = mix(uSkyLow, uGlowCol, 0.40) * mix(1.22, 0.42, uNight);
+          vec3 cl = mix(shade, bright, lit * (1.0 - 0.45 * body));
+          // Thin edges against the sun burn.
+          cl += uGlowCol * pow(max(dot(d, uSunDir), 0.0), 9.0) * (1.0 - body) * 0.75 * (1.0 - 0.7 * uNight);
+          c = mix(c, cl, cover * mix(0.92, 0.55, uNight));
         }
         if (uNight > 0.05) {
           vec3 a = d * 74.0; vec2 g = vec2(atan(d.z, d.x) * 62.0, d.y * 88.0);
@@ -84,8 +98,9 @@ export function makeSky(): Mesh {
           float star = smoothstep(0.10, 0.0, length(f)) * step(0.90, r) * (0.55 + 0.45 * sin(uTime * (1.0 + r * 3.0) + r * 40.0));
           c += vec3(0.85, 0.92, 1.0) * star * uNight * smoothstep(0.05, 0.4, d.y) * 1.3;
           // The river of stars runs the same way as the river below.
-          float band = exp(-pow((d.x * 0.62 - d.z * 0.35 + (texture2D(uDetail, d.xy * 0.7).r - 0.5) * 0.35) * 3.4, 2.0));
-          c += vec3(0.30, 0.38, 0.62) * band * uNight * 0.32 * smoothstep(0.08, 0.5, d.y) * (0.6 + 0.8 * texture2D(uDetail, d.xz * 1.7).r);
+          vec2 sk = vec2(atan(d.z, d.x) * 0.30, d.y * 0.62);
+          float band = exp(-pow((d.x * 0.62 - d.z * 0.35 + (texture2D(uDetail, sk).r - 0.5) * 0.4) * 3.4, 2.0));
+          c += vec3(0.30, 0.38, 0.62) * band * uNight * 0.32 * smoothstep(0.08, 0.5, d.y) * (0.35 + 1.1 * texture2D(uDetail, sk * 2.3 + 0.4).r);
         }
         float sun = dot(d, uSunDir);
         vec3 disc = mix(uSunCol * 1.5, vec3(1.5, 1.6, 1.75), smoothstep(0.35, 0.8, uNight));
