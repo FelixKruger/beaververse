@@ -1,4 +1,5 @@
 import type { Step } from '../../shared/pulse.ts';
+import { CHAT } from '../ui/words.ts';
 import type { Choice, TownSwitches } from '../../shared/ruling.ts';
 import { SOURCE } from '../ui/words.ts';
 
@@ -39,7 +40,7 @@ export const words = {
 /** The reason was written to whoever made it. On the desk somebody else is reading. */
 export const toOwner = (because: string): string => because.replace(/^Because you /, 'Because they ').replace(/\byour\b/g, 'their');
 export const switchLabels: Record<keyof TownSwitches, string> = {
-  architect: 'The Architect decides small things', doors: 'Doors open to strangers', pulse: 'Help the town learn',
+  chat: CHAT.title, architect: 'The Architect decides small things', doors: 'Doors open to strangers', pulse: 'Help the town learn',
 };
 export const choices: Record<Choice, string> = { yes: 'Let in', no: 'Held back', ask: 'Waiting', small: 'Small wish', bigger: 'Bigger wish', restore: 'Taken back' };
 export const steps: Partial<Record<Step, string>> = {

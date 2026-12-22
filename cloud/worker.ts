@@ -46,7 +46,11 @@ export class Town extends DurableObject<Env> {
     // Only the Cloudflare edge supplies this header in production. Local dev has one shared address.
     const address = addressGroup(request.cf && this.env.LOCAL !== 'true' ? request.headers.get('CF-Connecting-IP') ?? 'unknown' : 'local');
     if (oauthPath(path)) return this.town.oauth.handle(request,address);
-    if (deskPath(path)) return this.desk.handle(request, address);
+    if (deskPath(path)) {
+      const response = await this.desk.handle(request, address);
+      if (path === '/desk/api/chat') this.ctx.waitUntil(this.pulseAlarm());
+      return response;
+    }
     if (path === '/live') {
       if (request.method !== 'GET' || request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return json({ why: 'Use a socket.' },426);
       if (!this.town.admit(address)) return json({ why: 'Too many visitors from that address.' },429);
@@ -62,7 +66,7 @@ export class Town extends DurableObject<Env> {
         try { this.town.hear(line, message, event.data.length); } catch (error) { console.error(error); socket.close(1011,'Please return'); }
       });
       let gone = false;
-      const leave = () => { if (gone) return; gone = true; clearTimeout(late); this.town.disconnect(line); if (!this.town.lines.size) { if (this.timer) clearInterval(this.timer); this.timer = null; this.town.ledger.close(Date.now()); this.ctx.waitUntil(this.pulseAlarm()); } };
+      const leave = () => { if (gone) return; gone = true; clearTimeout(late); this.town.disconnect(line); if (!this.town.lines.size) { if (this.timer) clearInterval(this.timer); this.timer = null; this.town.chat.tick(true); this.town.ledger.close(Date.now()); this.ctx.waitUntil(this.pulseAlarm()); } };
       socket.addEventListener('close', leave); socket.addEventListener('error', leave);
       if (!this.timer) this.timer = setInterval(() => { this.town.tick(); if (Date.now() >= this.heartbeat) { this.heartbeat = Date.now()+20_000; for (const line of this.town.lines.values()) { if (!line.alive) line.socket.terminate(); line.alive = false; } } },40);
       return new Response(null, { status: 101, webSocket: client, headers: SECURITY });
@@ -80,10 +84,11 @@ export class Town extends DurableObject<Env> {
     return json({ why: 'There is nothing here.' },404);
   }
   private async pulseAlarm(): Promise<void> {
-    const next = this.town.pulse.nextAlarm();
-    if (next !== null && next !== await this.ctx.storage.getAlarm()) await this.ctx.storage.setAlarm(next);
+    const next = Math.min(this.town.pulse.nextAlarm() ?? Infinity, this.town.chat.nextAlarm());
+    if (Number.isFinite(next) && next !== await this.ctx.storage.getAlarm()) await this.ctx.storage.setAlarm(next);
   }
   async alarm(): Promise<void> {
+    this.town.chat.tick(true);
     this.town.pulse.tick();
     await this.pulseAlarm();
   }

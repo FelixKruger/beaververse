@@ -4,6 +4,7 @@ import { actor } from './crowd.ts';
 
 export async function meetScene(page: Page, url: string, phone: boolean, quiet: () => Promise<void>, snap: (p: Page, name: string) => Promise<void>): Promise<void> {
   await quiet();
+  const readyToType = Date.now() + 15_100;
   const press = async (label: string | RegExp) => {
     const button = page.getByRole('button', { name: label, exact: typeof label === 'string' });
     if (phone) await button.tap(); else await button.click();
@@ -43,6 +44,8 @@ export async function meetScene(page: Page, url: string, phone: boolean, quiet: 
     await waitFor(() => b.heard.some(m => m.t === 'paw'));
     b.say({ t: 'paw', to: waved.by, yes: true });
     await press('People \u00b7 2');
+    await page.getByRole('button', { name: 'I understand' }).click();
+    await page.waitForTimeout(Math.max(0, readyToType - Date.now()));
     await page.getByRole('textbox', { name: 'A line only for them' }).fill('The pond has good timber.');
     await press('Send');
     await waitFor(() => b.heard.some(m => m.t === 'said' && m.text === 'The pond has good timber.'));

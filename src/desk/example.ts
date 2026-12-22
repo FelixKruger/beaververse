@@ -21,7 +21,7 @@ export function exampleDesk(): DeskState {
   return {
     lake: [{ id: 'example-isle', name: 'Mostly mushrooms', maker: 'Sunny Kettle', hidden: false, reported: false }, { id: 'example-isle-2', name: 'Rain goes home', maker: 'Copper Reed', hidden: false, reported: false }],
     together: { theme: 'sounds', have: 2, makers: 2, because: 'Because 6 beavers want something like it.', owner: false, finished: [{ theme: 'seats', makers: 3, at }, { theme: 'lights', makers: 2, at: at - 86_400_000 }], wanted: { sounds: 6, houses: 3, water: 1 } },
-    here: 3, standing: 8, switches: { ...OPEN_TOWN }, reports: [], waitingCount: 2, historyBefore: null,
+    here: 3, standing: 8, chat: { written: 0, refused: 0, cards: [] }, switches: { ...OPEN_TOWN }, reports: [], waitingCount: 2, historyBefore: null,
     day: {
       ...quietDay(), visits: 48, phones: 29, returning: 11, together: 14, peak: 4, minutes: [7, 14, 11, 6],
       steps: { came: 48, 'reached-pond': 37, 'first-slap': 32, 'first-jump': 30, 'chewed-log': 14, 'set-log': 9, 'hung-wish': 5 },

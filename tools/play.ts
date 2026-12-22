@@ -13,6 +13,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { bundle } from './build.ts';
+import { chatScene } from './chat-scene.ts';
 import { meetScene } from './meet-scene.ts';
 import { hiveScene } from './hive-scene.ts';
 import { busyScene } from './busy-scene.ts';
@@ -24,7 +25,7 @@ const root = resolve(import.meta.dirname, '..'), [scene = 'first', ...flags] = p
 const out = join(root, 'artifacts/play', `${scene}${phone ? '-phone' : ''}${flags.includes('--low') ? '-low' : flags.includes('--high') ? '-high' : ''}`), data = mkdtempSync(join(tmpdir(), 'beaver-play-'));
 mkdirSync(out, { recursive: true });
 await bundle();
-const server = spawn(process.execPath, [scene === 'folk' ? 'tools/folk-server.ts' : 'server/main.ts'], { cwd: root, env: { ...process.env, ...(scene === 'desk' ? { OWNER_KEY: DESK_FIXTURE_KEY, ARCHITECT_BRAIN: 'none' } : {}), HOST: '127.0.0.1', PORT: '0', DATA_DIR: data }, stdio: ['ignore', 'pipe', 'pipe'] });
+const server = spawn(process.execPath, [scene === 'folk' ? 'tools/folk-server.ts' : 'server/main.ts'], { cwd: root, env: { ...process.env, ...(scene === 'desk' || scene === 'chat' ? { FOLK_BRAIN: 'none', OWNER_KEY: DESK_FIXTURE_KEY, ARCHITECT_BRAIN: 'none' } : {}), HOST: '127.0.0.1', PORT: '0', DATA_DIR: data }, stdio: ['ignore', 'pipe', 'pipe'] });
 server.stderr.on('data', (d) => process.stdout.write(`[server] ${d}`));
 // Wait for this child to bind its own port. Another checkout may be running the same scene.
 const port = await new Promise<number>((ok, fail) => {
@@ -74,6 +75,7 @@ try {
   }
   const quiet = async (p: Page) => { await p.waitForFunction('beaver.arrival.ready', undefined, {timeout:60000}); await p.keyboard.up('Space').catch(() => undefined); await p.evaluate(() => { const g = (window as never as { beaver: { slipIn(): void; phase: string } }).beaver; (g as unknown as { save: { done: string[] } }).save.done.push('looks'); if (g.phase === 'gate') g.slipIn(); }); await wait(600); };
   const run = <T>(p: Page, js: string) => p.evaluate(js) as Promise<T>;
+  if (scene === 'chat') await chatScene(a, await join_('b'), 'http://127.0.0.1:' + port, phone, quiet, snap);
   if (scene === 'meet') await meetScene(a, `http://127.0.0.1:${port}`, phone, () => quiet(a), snap);
   if (scene === 'gift') await giftScene(a,phone,snap);
   if (scene === 'flop') await flopScene(a, out, snap, () => join_('bank', phone ? 'q=low' : ''));

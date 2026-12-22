@@ -5,7 +5,8 @@ import { buildSheet } from './contributions.ts';
 import { peopleSheet } from './people.ts';
 import { NotebookUI, agentManagement } from './notebook.ts';
 import { currentTown } from '../net/town.ts';
-import { CONNECTION } from './words.ts';
+import { ChatView } from './chat.ts';
+import { CHAT, CONNECTION } from './words.ts';
 import type { Isle } from '../../shared/isle.ts';
 import { isleWords } from '../../shared/room.ts';
 import { friendlyName, readName } from '../../shared/words.ts';
@@ -17,7 +18,7 @@ import type { Stock } from './cut.ts';
 import { copy, h } from './dom.ts';
 import { icon } from './icons.ts';
 import type { IconName } from './icons.ts';
-import { ABOUT, AGENT, BEADS, BUILD, COMMON, CONTROLS, ISLE, LAKE, ME, MENU, NEWS, PANEL, SAY, SETTINGS, SOURCE, SUPPORT, WISHES, time } from './words.ts';
+import { ABOUT, AGENT, BEADS, BUILD, COMMON, CONTROLS, ISLE, LAKE, ME, MENU, NEWS, PANEL, SETTINGS, SOURCE, SUPPORT, WISHES, time } from './words.ts';
 
 /** The dyes the save file deals out to newcomers, in the order ME.scarves names them. */
 const SCARVES = ['#3c4a86', '#c4473a', '#d08a2e', '#4d7f57', '#8a4f7d', '#2f7f8c', '#d9899f', '#e8dfca', '#2c2b35'];
@@ -37,6 +38,7 @@ export function leftWords(seconds: number | undefined): string | null {
 }
 
 export class Panels {
+  readonly chat: ChatView;
   private notebookView: NotebookUI | null = null;
   notebook(): Node[] { return [(this.notebookView ??= new NotebookUI()).open()]; }
   readonly el = h('section', { class: 'sheet late', role: 'dialog', 'aria-modal': 'true' });
@@ -57,6 +59,7 @@ export class Panels {
 
   constructor(on: UiEvents) {
     this.on = on;
+    this.chat = new ChatView(on);
     this.back = h('button', { type: 'button', class: 'round', 'aria-label': COMMON.back, onclick: () => this.ask('menu') }, icon('back', 18));
     const close = h('button', { type: 'button', class: 'round', 'aria-label': COMMON.close, onclick: () => this.close() }, icon('close', 18));
     const head = h('header', {}, this.back, this.title, close);
@@ -105,6 +108,7 @@ export class Panels {
     this.el.hidden = false;
     this.body.scrollTop = 0;
     this.title.focus({ preventScroll: true });
+    if (kind === 'say') this.chat.focus();
   }
 
   close(): void { if (!this.kind) return; this.show(null); this.on.close(); }
@@ -114,14 +118,15 @@ export class Panels {
     const { kind, data } = this;
     if (!kind || !data) return;
     if (data.guessing !== undefined) this.guessing = data.guessing;
+    if (kind === 'say' && this.sig === String(this.chat.live)) return;
     if(kind === 'notebook' && this.sig)return;
     const { left, ...agent } = data.agent, sig = JSON.stringify([kind, kind === 'menu' || kind === 'agent' ? [agent, leftWords(left)] : kind === 'say' ? [agent.state, agent.name] : 0, this.pasting, this.guessing, this.deleting, kind === 'menu' ? { ...data, agent: 0 } : kind === 'agent' ? 0 : { ...data, agent: 0 }]);
     if (sig === this.sig) return;
     const again = this.sig !== '', active = this.body.contains(document.activeElement) ? document.activeElement : null, k = active?.getAttribute('data-k') ?? null, top = this.body.scrollTop;
     const typed = again ? [...this.body.querySelectorAll('textarea')].map((b) => b.value) : [], typing = active instanceof HTMLTextAreaElement ? [...this.body.querySelectorAll('textarea')].indexOf(active) : -1;
-    this.sig = sig;
-    this.title.textContent = PANEL[kind];
-    this.el.setAttribute('aria-label', PANEL[kind]);
+    this.sig = kind === 'say' ? String(this.chat.live) : sig;
+    this.title.textContent = kind === 'say' && this.chat.live && !data.me.friends ? CHAT.title : PANEL[kind];
+    this.el.setAttribute('aria-label', this.title.textContent);
     this.el.dataset.kind = kind;
     this.back.hidden = kind === 'menu';
     const kids = (this[kind] as () => (Node | null)[]).call(this);
@@ -288,8 +293,8 @@ export class Panels {
   say(): (Node | null)[] {
     const { phrases, me, agent } = this.data!, on = this.on;
     const talk = agent.state === 'here' ? press(AGENT.talk(agent.name || AGENT.someone), () => on.agent('talk'), 'board', { icon: 'light', key: 'talk', cls: 'big' }) : null;
-    const typing = me.friends ? this.field(SAY.field, [], SAY.go, (text) => { on.submit('chat', text); this.close(); }, 200) : null;
-    return [talk, words(me.friends ? SAY.friends : SAY.strangers, 'lead'), typing, h('div', { class: 'phrases' }, ...phrases.map((p, i) => press(p, () => { on.phrase(i); this.close(); }, 'card')))];
+    const lines = this.chat.live ? this.chat.sheet(me.friends, this.data!.settings.chat !== false) : [];
+    return [...lines, h('div', { class: 'phrases' }, ...phrases.map((p, i) => press(p, () => on.phrase(i), 'card'))), talk];
   }
 
   wishes(): Node[] {
@@ -322,7 +327,7 @@ export class Panels {
     const s = this.data!.settings;
     const flick = (key: 'sound' | 'quietPond' | 'steady' | 'tapToHold' | 'bigText') => this.toggle(SETTINGS[key][0], SETTINGS[key][1], s[key], (v) => this.set(key, v));
     const tiers = (['low', 'mid', 'high'] as const).map((q) => ({ on: s.quality === q, label: SETTINGS.qualities[q], fn: () => this.set('quality', q) }));
-    return [h('div', { class: 'keys' }, h('b', {}, CONTROLS.keys), h('dl', { class: 'keylist' }, ...CONTROLS.list.flatMap(([key, does]) => [h('dt', {}, h('kbd', {}, key)), h('dd', {}, does)]))), flick('sound'), flick('quietPond'), flick('steady'), flick('tapToHold'), flick('bigText'), this.toggle(...SETTINGS.pulse, s.pulse !== false, v => this.set('pulse', v)), section(SETTINGS.quality, this.oneOf(SETTINGS.quality, tiers), words(SETTINGS.qualityMore, 'dim'))];
+    return [h('div', { class: 'keys' }, h('b', {}, CONTROLS.keys), h('dl', { class: 'keylist' }, ...CONTROLS.list.flatMap(([key, does]) => [h('dt', {}, h('kbd', {}, key)), h('dd', {}, does)]))), flick('sound'), flick('quietPond'), flick('steady'), flick('tapToHold'), flick('bigText'), this.toggle(CHAT.setting, CHAT.hint, s.chat !== false, v => this.set('chat', v)), this.toggle(...SETTINGS.pulse, s.pulse !== false, v => this.set('pulse', v)), section(SETTINGS.quality, this.oneOf(SETTINGS.quality, tiers), words(SETTINGS.qualityMore, 'dim'))];
   }
   /** Shown at once; the game hears about it in the same breath. */
   private set<K extends keyof Settings>(key: K, value: Settings[K]): void {

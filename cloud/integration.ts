@@ -44,11 +44,20 @@ try {
   assert.equal((await a.hear('presence', m => m.count === 2)).count, 2);
   a.say({ t: 'paw', to: b.welcome.you.id }); await b.hear('paw');
   b.say({ t: 'paw', to: a.welcome.you.id, yes: true }); await a.hear('meet-pair');
+  // Nobody types before they have been here for a moment and taken a step.
+  a.say({ t: 'say', text: 'Too soon.' }); assert.equal((await a.hear('chat-note')).why, 'wait');
+  for (const [q, x] of [[a, -2], [b, -3]] as const) { for (let i = 0; i < 6; i++) { q.say({ t: 'move', at: [x, 0, 12.4 + i * 0.25], yaw: 0, mode: 'walk', vy: 0 }); await sleep(120); } }
+  await sleep(15_000);
   a.say({ t: 'say', to: b.welcome.you.id, text: 'The pond is quiet.' });
   assert.equal((await b.hear('said')).text, 'The pond is quiet.');
   b.say({ t: 'paw', to: a.welcome.you.id, letGo: true }); await a.hear('meet-pair', m => m.with === null);
   a.say({ t: 'say', to: b.welcome.you.id, text: 'More pond.' }); await a.hear('no', m => m.what === 'say');
   results.push('Presence and mutual-paw chat use the same rules in workerd.');
+  a.say({ t: 'say', text: 'Hello, whole town.' });
+  const line = await b.hear('said', m => m.text === 'Hello, whole town.'); assert.ok(line.line?.id);
+  a.say({ t: 'say', text: 'Call me on 0176 1234567' }); assert.equal((await a.hear('chat-note', m => m.why !== 'wait')).why, 'contact');
+  b.say({ t: 'chat-report', id: line.line.id }); assert.equal((await b.hear('chat-note')).why, 'reported');
+  results.push('Town chat in workerd: too early waits, a line reaches the other, a phone number does not, a line can be reported.');
   a.say({t:'log',slot:0,log:plainLog(0)}); const kept=await a.hear('kept'); assert.equal((await b.hear('rim')).log.id,kept.id); results.push('Two players share a room; log is kept and broadcast.');
   const [ax,az]=stumpAt('A'),[bx,bz]=stumpAt('B');
   a.say({t:'move',at:[ax,1,az],yaw:0,mode:'stand',vy:0});b.say({t:'move',at:[bx,1,bz],yaw:0,mode:'stand',vy:0});await sleep(100);

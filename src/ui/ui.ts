@@ -46,7 +46,7 @@ export const createUi: CreateUi = (root, on) => {
   light.addEventListener('pointercancel', () => { lightDown=null; });
   light.addEventListener('click', e => { if(!e.detail) on.light(); });
   root.append(jump, light, cards, ...markers);
-  root.append(tags.heard, notes.pinned, notes.low, pegs, shade, composer.el, panels.el, inset);
+  root.append(panels.chat.latest, panels.chat.heard, tags.heard, notes.pinned, notes.low, pegs, shade, composer.el, panels.el, inset);
   const host = elsewhere();
   if (host) root.append(h('p', { class: 'elsewhere', role: 'status' }, ELSEWHERE(host)));
   followKeyboard(root);
@@ -94,6 +94,7 @@ export const createUi: CreateUi = (root, on) => {
     // A focused button keeps its own Space and Enter, so the beaver does not slap as well.
     if (press && at instanceof HTMLElement && at.closest('button, a') && root.contains(at)) { e.stopImmediatePropagation(); return; }
     if (busy()) return;
+    if (e.key === 'Enter' && playing && panels.chat.live && !e.repeat && (at === document.body || at === null || at instanceof HTMLCanvasElement)) { used(e); panels.ask('say'); return; }
     if (e.key === 'Tab' && !e.shiftKey && notes.ghostText && (at === document.body || at === null || at instanceof HTMLCanvasElement)) { used(e); notes.take(true); return; }
     if (e.code === 'KeyV' && playing && !e.repeat) { used(e); on.meet('wave'); return; }
     if (!cards.hidden && /^Digit[0-9]$/.test(e.code) && !e.repeat) { used(e); on.meet('card', String(Number(e.code[5]) || 10)); return; }
@@ -128,6 +129,7 @@ export const createUi: CreateUi = (root, on) => {
   };
 
   const ui: Ui = {
+    chat: panels.chat,
     cards(show) { cards.hidden = !show; },
     markers(list) { markers.forEach((tag, i) => { const m = list[i]; tag.hidden = !m || !playing || busy(); if (m) { tag.textContent = m.label; tag.style.left = `${m.x}px`; tag.style.top = `${m.y}px`; } }); },
     lightTarget(at, name) { light.hidden = !at || !playing || busy(); if(at) { light.style.transform = `translate(${at.x}px,${at.y}px) translate(-50%,-50%)`; light.setAttribute('aria-label', name); light.querySelector('span')!.textContent = name; } },

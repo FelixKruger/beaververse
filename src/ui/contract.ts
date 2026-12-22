@@ -4,7 +4,7 @@ import type { Coat, IsleCard, News, Wish } from '../../shared/protocol.ts';
 export interface Choice { id: string; label: string; quiet?: boolean }
 /** A tag tied to something in the world. One at a time. Walking away is a full answer. */
 export interface Prompt { key: string; text: string; small?: string; choices: Choice[]; /** Screen position of the thing, or null to sit at the lower middle. */ at: { x: number; y: number } | null }
-export interface Tag { id: string; x: number; y: number; /** 0 far to 1 near */ near: number; name: string; kind: 'person' | 'companion' | 'town'; live?: boolean; says?: string; mine?: boolean }
+export interface Tag { id: string; x: number; y: number; /** 0 far to 1 near */ near: number; name: string; kind: 'person' | 'companion' | 'town'; live?: boolean; says?: string; mine?: boolean; announced?: boolean }
 
 export type ComposeKind = 'folk' | 'thing' | 'hat' | 'isle' | 'wish' | 'tell' | 'chat';
 export interface Compose {
@@ -21,7 +21,7 @@ export interface Compose {
 }
 export interface AgentCard { state: 'none' | 'invited' | 'knocking' | 'here' | 'quiet'; name?: string; code?: string; invitation?: string; match?: string; left?: number; hue?: number; meet: boolean; friends: boolean }
 export interface Bead { id: string; label: string; why: string; strength: number }
-export interface Settings { sound: boolean; quietPond: boolean; steady: boolean; tapToHold: boolean; quality: 'low' | 'mid' | 'high'; bigText: boolean; pulse?: boolean }
+export interface Settings { sound: boolean; quietPond: boolean; steady: boolean; tapToHold: boolean; quality: 'low' | 'mid' | 'high'; bigText: boolean; pulse?: boolean; chat?: boolean }
 export type IsleAction = 'start' | 'select' | 'list' | 'change' | 'rename' | 'copy' | 'delete' | 'restore' | 'go' | 'door-me' | 'door-link' | 'door-open' | 'save-file' | 'open-file' | 'link' | 'leave';
 export interface MyIsle { islands: (import('../../shared/protocol.ts').OwnIsle & { pending?: boolean })[]; removed: import('../../shared/protocol.ts').RemovedIsle | null; selected: string | null; here: string | null; fresh: boolean; exists: boolean; name: string; door: 'me' | 'link' | 'open'; repo: string | null; json: string | null }
 
@@ -64,6 +64,7 @@ export interface UiEvents {
   composeClose(kind: ComposeKind): void;
   open(panel: PanelKind): void;
   close(): void;
+  reportLine(line: import('../../shared/chat.ts').ChatLine): void;
   phrase(n: number): void;
   setting<K extends keyof Settings>(key: K, value: Settings[K]): void;
   dress(coat: Coat, name: string | null): void;
@@ -75,6 +76,7 @@ export interface UiEvents {
 }
 
 export interface Ui {
+  chat: import('./chat.ts').ChatView;
   /** The tail button, or the gate action before arriving. `label` changes with what a press would do; `charge` fills its ring; null hides it. */
   button(look: { label: string; icon: 'paw' | 'tail' | 'hop' | 'bite' | 'none'; charge?: number; small?: string } | null): void;
   cards(show: boolean): void;

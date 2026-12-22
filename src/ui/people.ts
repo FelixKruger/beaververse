@@ -1,5 +1,6 @@
 import type { Coat } from '../../shared/protocol.ts';
 import { FURS } from '../play/beaver.ts';
+import { beforeTyping } from './chat.ts';
 import { h } from './dom.ts';
 import { cut } from './cut.ts';
 import type { UiEvents } from './contract.ts';
@@ -34,8 +35,8 @@ function portrait(coat: Coat): HTMLElement {
 }
 
 function chat(id: string, on: UiEvents): HTMLElement {
-  const field = h('textarea', { maxlength: 240, rows: 2, 'aria-label': PEOPLE.privateLine, placeholder: PEOPLE.privateLine });
-  return h('form', { class: 'meet-chat', onsubmit: (e: SubmitEvent) => { e.preventDefault(); if (field.value.trim()) { on.meet('whisper', id, field.value); field.value = ''; } } }, field, h('button', { class: 'slip', type: 'submit' }, PEOPLE.send));
+  const field = h('textarea', { maxlength: 140, rows: 2, 'aria-label': PEOPLE.privateLine, placeholder: PEOPLE.privateLine });
+  return beforeTyping(h('form', { class: 'meet-chat', onsubmit: (e: SubmitEvent) => { e.preventDefault(); if (field.value.trim()) { on.meet('whisper', id, field.value); field.value = ''; } } }, field, h('button', { class: 'slip', type: 'submit' }, PEOPLE.send)));
 }
 
 /** Whose "More" is open. The sheet is drawn again whenever somebody walks, and must not snap shut under a thumb. */

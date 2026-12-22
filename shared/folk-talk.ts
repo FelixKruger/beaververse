@@ -11,11 +11,11 @@ export interface TalkAnswer { text: string; ai: boolean; action: FolkAction }
 export type TalkBrain = (visit: string, context: TalkContext) => Promise<TalkAnswer>;
 export interface TalkScene { logs: number; beside?: { name: string; maker: string } | null; memory?: string | null; beavers?: number; night?: boolean; before?: Exchange[] }
 
-const CONTACT = /[\w.%+-]+@[\w.-]+\.[a-z]{2,}|\b\d{1,3}(?:\.\d{1,3}){3}\b|(?:\+?\d[\d ()-]{6,}\d)|\b\d{1,5} [a-z]+ (?:street|road|lane|strasse)\b/i;
+export const CONTACT = /[\w.%+-]+@[\w.-]+\.[a-z]{2,}|\b\d{1,3}(?:\.\d{1,3}){3}\b|(?:\+?\d[\d ()-]{6,}\d)|\b\d{1,5} [a-z]+ (?:street|road|lane|strasse)\b/i;
 export const cleanQuestion = (raw: unknown): string | null => {
   const q = readLine(raw, 160); return q && !CONTACT.test(q) && !/\b(?:my name is|call me|i am called)\b/i.test(q) && !hasBadWords(q) && !hasLink(q) ? q : null;
 };
-const HURT = /\b(?:suicid\w*|kill(?:ing)? myself|end (?:my life|it all)|hurt(?:ing)? myself|self.?harm\w*|want to die|cut(?:ting)? myself|abus(?:ed|es|ing) me|hits me)\b/i;
+export const HURT = /\b(?:suicid\w*|kill(?:ing)? myself|end (?:my life|it all)|hurt(?:ing)? myself|self.?harm\w*|want to die|cut(?:ting)? myself|abus(?:ed|es|ing) me|hits me)\b/i;
 
 export function talkContext(question: string, scene: TalkScene): TalkContext {
   const { logs, beside = null, memory = null, before = [] } = scene, q = question.toLowerCase();

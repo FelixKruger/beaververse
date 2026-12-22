@@ -116,6 +116,7 @@ export class Desk {
     }
     if (path === '/desk/api/switch' && typeof input.key === 'string' && Object.hasOwn(architect.switches, input.key) && typeof input.yes === 'boolean') {
       architect.setSwitch(input.key as keyof typeof architect.switches, input.yes);
+      if (input.key === 'chat') this.town.chat.changed();
       if (!architect.switches.pulse) pulse.pause();
       return reply(this.state());
     }
@@ -125,6 +126,12 @@ export class Desk {
     }
     if (path === '/desk/api/together' && typeof input.theme === 'string') return architect.ownerTurnsTo(input.theme) ? reply(this.state()) : reply({ why: 'The town is on that one already.' }, 409);
     if (path === '/desk/api/isle' && typeof input.id === 'string' && typeof input.show === 'boolean') return this.isle(input.id, input.show) ? reply(this.state()) : reply({ why: 'That island is not on the lake any more.' }, 409);
+    if (path === '/desk/api/chat' && typeof input.stamp === 'string' && (input.action === 'allow' || input.action === 'hide' || input.action === 'week')) {
+      const id = this.town.chat.decide(input.stamp, input.action);
+      if (!id) return reply({ why: 'That report has moved on.' }, 409);
+      if (input.action === 'hide') this.town.hidePublic(id);
+      return reply(this.state());
+    }
     if (path === '/desk/api/report' && typeof input.id === 'string' && typeof input.newest === 'number' && typeof input.hide === 'boolean') {
       return this.town.reviewBeaver(input.id, input.newest, input.hide) ? reply(this.state()) : reply({ why: 'That report has moved on.' }, 409);
     }
@@ -168,7 +175,7 @@ export class Desk {
       lake,
       together: making && { theme: making.theme, have: got.length, makers: makersOf(got), because: making.because, owner: making.who === 'owner', finished: w.finished.slice(-12).reverse().map(({ theme, makers, at }) => ({ theme, makers, at })), wanted: Object.fromEntries(wanted(w)) },
       here: [...rooms.values()].filter(r => !r.friends).reduce((n, r) => n + r.people.size, 0),
-      day: pulse.totals.days[utcDay(now)] ?? quietDay(), switches: { ...architect.switches }, waiting, waitingCount, standing: up.length, reports: this.town.beaverReviews.waiting(),
+      day: pulse.totals.days[utcDay(now)] ?? quietDay(), switches: { ...architect.switches }, waiting, waitingCount, standing: up.length, reports: this.town.beaverReviews.waiting(), chat: this.town.chat.desk(),
       ...this.history(null),
       wishes: w.wishes.filter(q => q.state === 'waiting' && q.room === null).reverse().map(q => ({
         text: q.text, paws: q.votes?.length ?? 0, small: q.sharing === 'small', priority: q.sharing === 'small' && (q.votes?.length ?? 0) >= PAWS_TO_BUILD, ...(openWish(q) ? {} : { own: true }),

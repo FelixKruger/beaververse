@@ -1,4 +1,5 @@
 // Shared live-town policy; adapters only move bytes and identify callers.
+import { TownChat } from './chat.ts';
 import { TalkService } from './talk.ts';
 import type { TalkSettings } from './talk.ts';
 import type { ToYou } from '../shared/protocol.ts';
@@ -53,9 +54,12 @@ export function liveTown(store: Store, options: { waitMs?: number; spaceMs?: num
     socket.send(text);
   }
 
+  const chat = new TownChat(store, now, architect.switches, send);
+  ledger.beforeForget = id => chat.forget(id);
   function room(id: string, friends: boolean): Room {
     let r = rooms.get(id);
     if (!r) rooms.set(id, (r = new Room({ id, friends, store, now, send, door: agents, desk: true, brain: (owner,c) => talk.answer(owner,c) })));
+    r.chat ??= chat.say.bind(chat);
     return r;
   }
   room(TOWN, false);
@@ -88,12 +92,13 @@ export function liveTown(store: Store, options: { waitMs?: number; spaceMs?: num
   }
   const depart = (line: Line) => {
     pulse.depart(line.id);
+    chat.leave(line.id);
     const r = line.room;
     line.room = null;
     const owner = r?.people.get(line.id)?.me.id;
     if(owner) talk.forget(owner);
     r?.leave(line.id);
-    if (r && r.id !== TOWN && !r.people.size && ![...lines.values()].some((l) => l.room === r)) { r.close(); rooms.delete(r.id); }
+    if (r && r.id !== TOWN && !r.people.size && ![...lines.values()].some((l) => l.room === r)) { chat.closeRoom(r); r.close(); rooms.delete(r.id); }
   };
 
   function hear(line: Line, message: unknown, size: number): void {
@@ -117,6 +122,8 @@ export function liveTown(store: Store, options: { waitMs?: number; spaceMs?: num
     if (t !== 'hello') {
       // Once somebody has come in elsewhere with the same key, this line has nobody on it.
       if (line.room?.people.has(line.id)) {
+        if (t === 'chat-show') return chat.show(line.id, (m as { yes?: unknown }).yes);
+        if (t === 'chat-report') return chat.report(line.id, (m as { id?: unknown }).id);
         // One household may leave a good deal behind, but not a town's worth, however many beavers it sends in. Digging is gathered up and counted by the town itself.
         if (typeof t === 'string' && LASTS.has(t) && t !== 'isle-earth' && !paced(leaves, t === 'isle-save' ? `isles ${line.address}` : line.address, () => new Allowance(80, 1 / 20)).take(now())) { send(line.id, { t: 'no', what: t, why: 'A lot has been made from where you are. Let the town catch its breath for a minute.' }); return; }
         if (t === 'isle-link' && !paced(leaves, `links ${line.address}`, () => new Allowance(4, 4 / 86_400)).take(now())) { send(line.id, { t: 'no', what: t, why: 'That is enough links from where you are for one day.' }); return; }
@@ -140,23 +147,27 @@ export function liveTown(store: Store, options: { waitMs?: number; spaceMs?: num
     depart(line);
     const r = seat(m!.room);
     if (!r) { send(line.id, { t: 'no', what: 'hello', why: 'A friend’s room has a code of six letters. That was not one.', out: 'room' }); return; }
-    const returning = ledger.find(m!.key)?.keeper;
-    if (!r.friends && returning && beaverReviews.hidden(returning.id)) {
+    const returning = ledger.find(m!.key)?.keeper.id ?? ledger.visitorTag(m!.key);
+    if (!r.friends && returning && (beaverReviews.hidden(returning) || chat.hidden(returning))) {
       send(line.id, { t: 'no', what: 'hello', why: 'The public town is closed to you for a day. A friend’s room is still open.', out: 'shut' });
       return;
     }
     line.room = r;
     if (!r.join(line.id, message)) depart(line);
+    else chat.join(r, r.people.get(line.id)!, line.address, (m as { chat?: unknown }).chat !== false);
   }
 
-  return { ledger, agents, oauth, talk, architect, pulse, beaverReviews, lines, rooms, hear,
+  function hidePublic(id: string) {
+    const found = ledger.present.get(id), line = found && lines.get(found.client);
+    if (line && line.room && !line.room.friends) {
+      depart(line);
+      send(line.id, { t: 'no', what: 'hello', why: 'The public town is closed to you for a day. A friend\u2019s room is still open.', out: 'shut' });
+    }
+  }
+  return { ledger, agents, oauth, talk, architect, pulse, chat, beaverReviews, lines, rooms, hear, hidePublic,
     reviewBeaver(id: string, newest: number, hide: boolean): boolean {
       if (!beaverReviews.decide(id, newest, hide)) return false;
-      const found = ledger.present.get(id), line = found && lines.get(found.client);
-      if (hide && line && line.room && !line.room.friends) {
-        depart(line);
-        send(line.id, { t: 'no', what: 'hello', why: 'The public town is closed to you for a day. A friend’s room is still open.', out: 'shut' });
-      }
+      if (hide) hidePublic(id);
       return true;
     },
     admit(address: string, limit = 24): boolean {
@@ -176,8 +187,8 @@ export function liveTown(store: Store, options: { waitMs?: number; spaceMs?: num
       line.socket.close(4008, 'Too many messages'); return false;
     },
     disconnect(line: Line) { depart(line); lines.delete(line.id); },
-    tick() { for (const r of rooms.values()) r.tick(); agents.tick(); pulse.tick(); },
+    tick() { chat.tick(); for (const r of rooms.values()) r.tick(); agents.tick(); pulse.tick(); },
     health() { return { ok: true, people: [...rooms.values()].reduce((n,r) => n + r.people.size, 0), rooms: rooms.size, ring: ledger.world.ring, logs: ledger.world.rim.length, upSeconds: Math.round((now()-started)/1000) }; },
-    close() { talk.off(); architect.stop(); agents.close(); for (const line of lines.values()) { depart(line); line.socket.close(1001, 'The town is restarting'); } for (const r of rooms.values()) r.close(); pulse.tick(true); ledger.close(now()); }
+    close() { chat.tick(true); talk.off(); architect.stop(); agents.close(); for (const line of lines.values()) { depart(line); line.socket.close(1001, 'The town is restarting'); } for (const r of rooms.values()) r.close(); pulse.tick(true); ledger.close(now()); }
   };
 }

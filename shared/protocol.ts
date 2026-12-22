@@ -33,6 +33,8 @@ export interface Offer { id: string; what: 'log' | 'thing' | 'hat' | 'isle'; slo
 export interface News { kind: 'answered' | 'raised' | 'changed' | 'hung' | 'thrown' | 'built' | 'visited'; at: number; text: string; go?: [number, number, number] }
 
 export type ToRoom =
+  | { t: 'chat-show'; yes: boolean }
+  | { t: 'chat-report'; id: string }
   | { t: 'meet-hide'; id: string }
   | { t: 'meet-report'; id: string }
   | { t: 'meet-go'; to: string }
@@ -43,7 +45,7 @@ export type ToRoom =
   | { t: 'pulse-off' }
   | { t: 'wish-paw'; id: string }
   | { t: 'folk'; what: 'talk' | 'hide' | 'tag' | 'stop'; text?: string }
-  | { t: 'hello'; v: number; key: string | null; name: string | null; coat: Coat | null; room: string | null; hidden?: string[] }
+  | { t: 'hello'; v: number; key: string | null; name: string | null; coat: Coat | null; room: string | null; hidden?: string[]; chat?: boolean }
   | { t: 'move'; at: [number, number, number]; yaw: number; mode: Mode; vy: number; pitch?: number }
   | { t: 'slap'; stump: Stump | null; x: number; z: number; beat: number; hold: number; off: number }
   | { t: 'log'; slot: number; log: LogShape }
@@ -72,6 +74,7 @@ export type ToRoom =
   | { t: 'ping'; at: number };
 
 export type ToYou =
+  | import('./chat.ts').ChatUpdate
   | { t: 'made'; entries: import('./contributions.ts').Made[]; empty: string[] }
   | { t: 'meet-trip'; to: string; where: string | null; at: [number, number, number]; yaw: number; isle?: Isle }
   | { t: 'meet-pair'; with: string | null }
@@ -101,7 +104,7 @@ export type ToYou =
   | { t: 'kept'; id: string; what: string }
   /** `out` comes with a refused hello: you are in no room now. "room": that friends' room will not do. "old": this page is out of date. "moved": your beaver is in another window. "shut": not now. */
   | { t: 'no'; what: string; why: string; out?: 'room' | 'old' | 'moved' | 'shut' }
-  | { t: 'said'; by: string; text: string; from: 'person' | 'companion' }
+  | { t: 'said'; by: string; text: string; from: 'person' | 'companion'; line?: import('./chat.ts').ChatLine }
   | { t: 'paw'; from: string; yes?: boolean }
   | { t: 'coat'; id: string; coat: Coat; name: string }
   | { t: 'agent'; state: 'none' | 'invited' | 'knocking' | 'here' | 'quiet'; code?: string; invitation?: string; companion?: Companion; match?: string; left?: number }

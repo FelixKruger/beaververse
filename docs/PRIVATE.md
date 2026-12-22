@@ -1,5 +1,15 @@
 # Private memory and the agent door
 
+## Town chat
+
+In a live room, typed lines and quick phrases go to that copy of town or that friends' room. The server keeps the latest 30 room lines in memory for up to 20 minutes. A new arrival can see up to ten from the last ten minutes. Hidden beavers are filtered before delivery. Turning off **Show town chat** stops other people's typed lines in open rooms at the server, including speech bubbles. Quick phrases and friends' room chat still work. Private messages between two beavers holding paws never enter room history or report context. The browser saves the setting, hidden beaver tags and whether the first-use notice was read. It does not save the chat log. Chat is unavailable in solo play.
+
+The server checks typed lines locally. A possible self-harm message is withheld and only the writer sees the care reply. Word patterns can miss things and can refuse innocent lines. Three content or duplicate refusals in ten minutes pause typing for ten minutes. Waiting to move, pacing, care replies and an owner pause do not add strikes. The server keeps temporary pacing and repeat checks in memory. The desk shows today's UTC totals for typed lines accepted and refused, including friends' rooms and private paw messages. These are separate from optional play counts. No chat is sent to agents or to a model.
+
+Reporting hides the beaver. The private review row holds at most 100 reports for up to 14 days. Each can include the reported line and up to four preceding room lines, with beaver names, tags and times, the reporter's tag and time, and keyed hashes of both network address groups. Those hashes use a random server salt. The review row never contains raw addresses. Two different reporters from different address groups within 24 hours remove the reported lines and pause the writer's tag and address group for a day, including after a restart. This can also affect other people sharing the writer's network. The signed-in owner sees flagged excerpts, can allow typing again, pause it for a week or hide the beaver from public town for a day. A decision clears those reports. No other chat text is written to the database. Expired records are removed during operation, on startup and by the cloud alarm while idle.
+
+Forgetting removes that person's room lines and reports by or about them, and strips their earlier lines from other reports. An active address pause still expires on schedule. Other people may already have seen or copied a line.
+
 ## The town's pulse
 
 The browser setting **Help the town learn** covers public play. The town owner can turn collection off for the whole town. Do Not Track and Global Privacy Control also stop collection. Friends' rooms and offline play send no counts.

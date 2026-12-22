@@ -461,6 +461,7 @@ const thrownText = (n: number) => (n === 1 ? 'Old Plonk was thrown at the bell o
 /** Everything the town remembers. Every Room on the same Store shares one. */
 export class Ledger {
   readonly recorded = new Set<(fact: Fact) => void>();
+  beforeForget?: (id: string) => void;
   /** Changes made outside record(), after the entire batch or replacement snapshot is in place. */
   readonly reloaded = new Set<() => void>();
   /** Moments that change nothing in town but belong in somebody's diary. */
@@ -568,6 +569,12 @@ export class Ledger {
     const hash = sha256(key), recent = this.expected.get(hash), keeper = this.byHash.get(hash) ?? recent?.keeper;
     return keeper ? { keeper, allow: recent?.allow ?? new Map() } : null;
   }
+  /** A returning visitor can have a stable public tag even without a stored person row. */
+  visitorTag(key: unknown): string | null {
+    if (typeof key !== 'string' || !/^[A-Za-z0-9_-]{22}$/.test(key) || this.erased(key)) return null;
+    const hash = sha256(key), id = 'b' + BigInt('0x' + hash.slice(0, 13)).toString(36).padStart(10, '0').slice(-10);
+    return this.knows(id, hash) ? null : id;
+  }
   remember(key: string): Keeper | null {
     const found = this.find(key)?.keeper;
     if (!found || this.world.people[found.id]) return found ?? null;
@@ -584,6 +591,7 @@ export class Ledger {
     this.store.privateSet?.(`forgot:${sha256('erased:'+key)}`,'1');
     // First everything small that names them, so the clean-up below also wipes where it stood.
     forgetReports(this.store, owner);
+    this.beforeForget?.(owner);
     const next = forgotten(this.world, owner, take);
     this.store.erase(next, owner);
     Object.assign(this.world, next);
@@ -695,7 +703,7 @@ export function readTown(raw: unknown, now: number): Extract<Fact, { k: 'begin' 
 
 // ---------------------------------------------------------------- one copy of the town
 
-type Kind = Exclude<ToRoom['t'], 'pulse' | 'pulse-off' | 'wish-paw'>;
+type Kind = Exclude<ToRoom['t'], 'pulse' | 'pulse-off' | 'wish-paw' | 'chat-report' | 'chat-show'>;
 /** How often each kind of message may come from one person: this many at once, then this many a second. */
 const PACE_OF: Record<Kind, [most: number, perSecond: number]> = {
   'meet-hide': [24, 2], 'meet-report': [4, 0.01], 'meet-card': [4, 1], 'meet-slap': [5, 2], 'meet-wave': [4, 0.8], 'meet-go': [2, 0.2], folk: [4, 0.3], hello: [4, 0.2], move: [50, 30], slap: [4, 1.6], log: [6, 0.5], thing: [4, 0.1], 'plonk-hat': [3, 0.07], undo: [6, 0.5], wish: [3, 0.02], phrase: [4, 0.5], say: [6, 0.8], paw: [4, 0.5], coat: [5, 0.3], report: [4, 0.01],
@@ -730,6 +738,8 @@ export interface Here {
   isle?: Isle | null;
   movedAt: number;
   moved: boolean;
+  joined: number;
+  stepped: boolean;
   /** Metres a second, upwards. */
   vy: number;
   /** Where this person was last told each other person is. */
@@ -757,6 +767,7 @@ export interface RoomOptions {
 }
 
 export class Room {
+  chat?: (p: Here, raw: unknown, phrase: boolean, peer?: Here) => void;
   readonly id: string;
   readonly friends: boolean;
   /** Milliseconds at beat 0. */
@@ -829,9 +840,9 @@ export class Room {
     if (!keeper) {
       // A visitor who has kept nothing still returns as the same beaver after a server restart, without writing a visitor record.
       key = typeof h.key === 'string' && /^[A-Za-z0-9_-]{22}$/.test(h.key) && !this.ledger.erased(h.key) ? h.key : newKey();
-      const hash = sha256(key), wished = 'b' + BigInt('0x' + hash.slice(0, 13)).toString(36).padStart(10, '0').slice(-10);
+      const hash = sha256(key);
       // The tag is public and short, so a patient stranger could craft a key that lands on somebody else's. Then they get another.
-      const id = this.ledger.knows(wished, hash) ? newId('b') : wished;
+      const id = this.ledger.visitorTag(key) ?? newId('b');
       keeper = { id, hash, name: friendlyName(this.random), chosen: false, coat: PLAIN_COAT, mark: 1 + parseInt(hash.slice(13, 17), 16) % 999, slapped: false, seen: 0, logs: 0 };
     }
     const wanted = h.name === null || h.name === undefined || h.name === keeper.name ? null : readName(h.name), coat = readCoat(h.coat) ?? keeper.coat;
@@ -840,7 +851,7 @@ export class Room {
     else if ((name !== keeper.name || JSON.stringify(coat) !== JSON.stringify(keeper.coat)) && !this.ledger.full(now) && this.ledger.mayChange(keeper.id, now)) try { this.ledger.record({ k: 'coat', at: now, by: keeper.id, coat, name, chosen }); } catch (error) { console.error(error); }
 
     const me: Person = { id: keeper.id, name, coat, at: [GATE.x, GATE.y, GATE.z], yaw: GATE.yaw, mode: 'hold', companion: null };
-    const p: Here = { client, me, keeper, hidden: readHidden(h.hidden), held: null, heldOut: null, allow: known?.allow ?? new Map(), reach: Infinity, movedAt: now, moved: false, vy: 0, knows: new Map(), saw: new Map(), warned: 0, isleLater: new Map(), wrote: new Map() };
+    const p: Here = { client, me, keeper, hidden: readHidden(h.hidden), held: null, heldOut: null, allow: known?.allow ?? new Map(), reach: Infinity, joined: now, stepped: false, movedAt: now, moved: false, vy: 0, knows: new Map(), saw: new Map(), warned: 0, isleLater: new Map(), wrote: new Map() };
     this.people.set(client, p);
     this.ledger.present.set(me.id, { room: this, client });
     this.ledger.expect(keeper, p.allow, Infinity);
@@ -896,7 +907,7 @@ export class Room {
     const now = this.now();
     let allow = p.allow.get(t);
     if (!allow) p.allow.set(t, (allow = new Allowance(...PACE_OF[t])));
-    if (!(t === 'paw' && m.letGo === true) && !allow.take(now)) {
+    if (!(this.chat && t === 'say') && !(t === 'paw' && m.letGo === true) && !allow.take(now)) {
       // Islands are saved after every small change. Keep the newest and write it when there is room.
       if (t === 'isle-save' && m.id === undefined && p.me.place) m.id = p.me.place;
       if (t === 'isle-save' && (m.id === undefined || ownIsles(this.ledger.world, p.me.id).some((i) => i.id === m.id))) { p.isleLater.set(String(m.id ?? 'legacy'), m); return null; }
@@ -920,7 +931,7 @@ export class Room {
       case 'hello': this.leave(p.client); this.join(p.client, m); return null;
       case 'folk': void this.folk.handle(me, m.what, m.text, now).catch(() => this.no(p.client, 'folk', FOLK_WORDS.lost)); return null;
       case 'meet-hide': {
-        if (typeof m.id === 'string' && this.person(m.id) && m.id !== me && p.hidden.size < 240) p.hidden.add(m.id);
+        if (typeof m.id === 'string' && /^b[a-z0-9]{10}$/.test(m.id) && m.id !== me && p.hidden.size < 240) p.hidden.add(m.id);
         return null;
       }
       case 'meet-report': {
@@ -968,12 +979,14 @@ export class Room {
       case 'phrase': {
         const n = whole(m.n, 0, PHRASES.length - 1);
         if (n === null) return 'That is not one of the phrases.';
+        if (this.chat) { this.chat(p, PHRASES[n], true); return null; }
         this.everyone({ t: 'said', by: me, text: PHRASES[n]!, from: 'person' });
         return null;
       }
       case 'say': {
         const peer = typeof m.to === 'string' ? this.person(m.to) : null;
         if (m.to !== undefined && (!peer || p.held !== peer.me.id || peer.held !== me)) return 'Take each other\u2019s paw before typing.';
+        if (this.chat) { this.chat(p, m.text, false, peer ?? undefined); return null; }
         if (m.to === undefined && !this.friends) return 'Typing works between friends who came by a link or while you hold a paw.';
         const text = readLine(m.text, RULES.lineLetters);
         if (!text) return `A message is 1 to ${RULES.lineLetters} letters.`;
@@ -1100,6 +1113,7 @@ export class Room {
     p.movedAt = now;
     const far = Math.hypot(x - from[0], y - from[1], z - from[2]), part = far > p.reach ? p.reach / far : 1;
     p.reach = p.reach === Infinity ? top : p.reach - far * part;
+    if (far * part > 0.01) p.stepped = true;
     p.me.at = [round(from[0] + (x - from[0]) * part, 100), round(from[1] + (y - from[1]) * part, 100), round(from[2] + (z - from[2]) * part, 100)];
     p.me.yaw = round(Math.atan2(Math.sin(yaw), Math.cos(yaw)), 100); p.me.mode = mode;
     p.moved = true;

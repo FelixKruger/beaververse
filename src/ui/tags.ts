@@ -92,7 +92,7 @@ export class Tags {
     if (old && old.nodeType === Node.TEXT_NODE) old.remove();
     if (t.says) e.says.append(t.says);
     e.says.hidden = !t.says;
-    if (spoke && !(t.mine && t.kind === 'person')) this.heard.textContent = t.name ? `${t.name}: ${t.says}` : t.says!;
+    if (spoke && !t.announced && !(t.mine && t.kind === 'person')) this.heard.textContent = t.name ? `${t.name}: ${t.says}` : t.says!;
     e.w = e.el.offsetWidth;
     e.h = e.el.offsetHeight;
   }

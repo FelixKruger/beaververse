@@ -102,10 +102,12 @@ test('friends rooms: a fresh code, typing, and the same town underneath', async 
   assert.equal(w.friends, true);
   const [friend] = await come(url, { room: w.room.toLowerCase() }), [stranger, ws] = await come(url);
   assert.equal(ws.friends, false);
+  host.say({ t: 'move', at: [0, 1, 7], yaw: 0, mode: 'stand', vy: 0 });
+  await new Promise(done => setTimeout(done, 15_050));
   host.say({ t: 'say', text: 'over here' });
   assert.equal((await friend.hear('said')).text, 'over here');
   stranger.say({ t: 'say', text: 'me too' });
-  assert.match((await stranger.hear('no')).why, /between friends/);
+  assert.equal((await stranger.hear('chat-note')).why, 'wait');
   stranger.say({ t: 'log', slot: 6, log: LOG });
   assert.equal((await friend.hear('rim')).log.slot, 6);
   const lost = new Client(url);

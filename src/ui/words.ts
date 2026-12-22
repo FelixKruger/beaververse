@@ -371,7 +371,8 @@ export const ABOUT = {
     'In this browser: your key, your name and looks, your settings, your islands, your notebook, hidden beavers, and what your light has guessed.',
     'On the town’s server: your name and looks, what you made, wished for or reported, your islands, your notebook, agents you let in, and when you were last here.',
     'Tansy may use a small AI model. Her tag says AI then; her written answers work without one. Only you see your answers. Talk preferences last for this visit.',
-    'What you say out loud is passed on and not kept. No email address, no password, no adverts.',
+    'Each room keeps up to 30 chat lines in memory for 20 minutes. New arrivals can read up to 10 from the last 10 minutes. Private paw messages go only to the pair.',
+    'The owner can review reported lines and up to four earlier lines for 14 days. The town keeps up to 100 reports, counts written and refused lines, and uses coded network addresses for reports and typing pauses.',
     'If you help the town learn, it counts public play steps, phone or computer, new or returning visits, company, rough time bands, and eight-metre squares where people spend time and leave. The last 200 anonymous step lists last up to 14 days.',
     'The sketch can send a few words from a fixed building vocabulary. A word only stays after three visits use it. Play counts carry no name, key, chat, wish, or address. Do Not Track and Global Privacy Control turn them off.',
   ],
@@ -396,6 +397,26 @@ export const CONTROLS = {
   keys: 'Keys',
   list: [
     ['W A S D', 'walk'], ['Space', 'jump; hold to go higher'], ['F', 'slap your tail; hold for a bigger wave'], ['E', 'use what is in front of you'],
-    ['Q', 'talk to your light'], ['T', 'say something'], ['Tab', 'use the grey text'], ['Esc', 'close'],
+    ['Q', 'talk to your light'], ['Enter', 'open the chat'], ['Tab', 'use the grey text'], ['Esc', 'close'],
   ] as const,
+};
+
+export const CHAT = {
+  title: 'Town chat', friends: 'Friends in this room can read these lines.', public: 'Everyone in this town can read these lines.',
+  first: 'Everyone in town can read town chat. Be kind. No links or contact details. Only say what you would say in front of a child.',
+  agree: 'I understand', field: 'Write a line', send: 'Send', you: '(you)', more: 'More options for', hide: 'Hide this beaver', report: 'Report this line',
+  setting: 'Show town chat', hint: 'Turn off typed lines and speech bubbles from other beavers in the open town. Quick phrases still show.',
+  rest: 'Chat is resting. You can still use the phrases.', off: 'Town chat is off in Settings. You can still use the phrases.',
+  length: 'Write one line of up to 140 letters.', words: 'Please use kind words that are safe for children.',
+  link: 'Leave out links.', contact: 'Leave out contact details and invitations to other apps.',
+  personal: 'Please do not ask for ages, schools, addresses or pictures.', meeting: 'Please do not ask to meet in private or outside the game.',
+  duplicate: 'You sent that line in the last minute. Please wait or write something new.',
+  wait: 'Spend 15 seconds here and take a step before typing.', pace: 'Please wait a few seconds before sending another line.',
+  pause: (n: number) => 'Typing is paused for ' + n + (n === 1 ? ' more minute.' : ' more minutes.') + ' You can still use the phrases.',
+  reportWait: 'Hidden. Too many reports came from this network. The report was not sent.',
+  missing: 'That line is no longer available to report.', reported: 'Reported. You will no longer see this beaver.',
+  pair: 'This beaver is not receiving typed lines.',
+  reason: 'Two people in different places reported this beaver. It cannot type for a day.',
+  flagged: 'Reported line', allow: 'Allow again', week: 'Pause typing for a week',
+  today: (written: number, refused: number) => 'Today, ' + written + ' lines written and ' + refused + ' lines refused.',
 };

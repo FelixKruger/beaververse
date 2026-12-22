@@ -7,7 +7,7 @@ import type { Mode, Person, ToYou } from '../../shared/protocol.ts';
 
 interface Seen { at: number; p: [number, number, number]; yaw: number; mode: Mode; vy: number; pitch: number }
 /** Someone else's beaver, drawn a moment in the past so it always moves smoothly. */
-export interface Other { person: Person; beaver: Beaver; at: Vector3; yaw: number; mode: Mode; vy: number; seen: Seen[]; light: Caddis | null; speed: number; says: { text: string; until: number } | null; rang: number; waving: number; card: number; posed: number }
+export interface Other { person: Person; beaver: Beaver; at: Vector3; yaw: number; mode: Mode; vy: number; seen: Seen[]; light: Caddis | null; speed: number; says: { id?: string; text: string; until: number } | null; rang: number; waving: number; card: number; posed: number }
 
 const LATE = 0.13;
 
@@ -48,7 +48,7 @@ export class Others {
       if (o.seen.length > 12) o.seen.shift();
     }
   }
-  say(id: string, text: string, now: number): void { const o = this.all.get(id); if (o) o.says = { text, until: now + 3 + text.length * 0.06 }; }
+  say(id: string, text: string, now: number, line?: string): void { const o = this.all.get(id); if (o) o.says = { id: line, text, until: now + 3 + text.length * 0.06 }; }
 
   /** `here` is the island you are on, or null in town. Everyone somewhere else is out of sight. */
   update(dt: number, now: number, here: string | null, viewer: Vector3): void {

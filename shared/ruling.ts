@@ -27,8 +27,8 @@ export interface Ruling {
   wish?: string;
   pieceBefore?: PieceStatus; wishBefore?: Sharing; model?: true;
 }
-export interface TownSwitches { architect: boolean; doors: boolean; pulse: boolean }
-export const OPEN_TOWN: TownSwitches = { architect: true, doors: true, pulse: true };
+export interface TownSwitches { architect: boolean; doors: boolean; pulse: boolean; chat: boolean }
+export const OPEN_TOWN: TownSwitches = { architect: true, doors: true, pulse: true, chat: true };
 
 const MODEL_REASONS = ['fits', 'look', 'continuation'] as const;
 export function readModelRuling(raw: unknown): { choice: 'yes' | 'no' | 'ask'; reason: typeof MODEL_REASONS[number]; because: string } | null {

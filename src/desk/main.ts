@@ -1,3 +1,4 @@
+import { CHAT } from '../ui/words.ts';
 import { h } from '../ui/dom.ts';
 import { WAY_IN } from '../../shared/pulse.ts';
 import type { Step } from '../../shared/pulse.ts';
@@ -95,10 +96,21 @@ function answer(card: DeskCard, choice: 'yes' | 'no'): void {
 }
 
 function deck(): HTMLElement {
-  const top = state.waiting[0], report = state.reports[0], total = state.waitingCount + state.reports.length;
+  const chat = state.chat.cards[0], top = state.waiting[0], report = state.reports[0], total = state.waitingCount + state.reports.length + state.chat.cards.length;
   const head = h('div', { class: 'section-head' },
     h('h2', { tabindex: '-1', 'data-key': 'deck' }, titles.waiting),
     total ? h('small', {}, `${total} waiting`) : null);
+  if (chat) {
+    const decide = (action: 'allow' | 'week' | 'hide') => void act(async () => {
+      state = await api<DeskState>('chat', { stamp: chat.stamp, action });
+    });
+    return h('section', {}, head, h('article', { class: 'deck-info paper' }, h('h3', {}, CHAT.reason),
+      ...chat.samples.map(sample => h('div', { style: 'overflow-wrap:anywhere' }, ...sample.map((line, i) =>
+        h('p', {}, h('small', {}, new Date(line.at).toLocaleString()), h('br'),
+          i === sample.length - 1 ? h('strong', {}, CHAT.flagged + ' ') : null, h('b', {}, line.name + ' '), line.text)))),
+      h('div', { class: 'buttons' }, button(CHAT.allow, () => decide('allow')), button(CHAT.week, () => decide('week')),
+        button(words.hideBeaver, () => decide('hide')))));
+  }
   if (report) {
     const resolve = (hide: boolean) => void act(async () => {
       state = await api<DeskState>('report', { id: report.id, newest: report.newest, hide });
@@ -205,12 +217,13 @@ function switches(): HTMLElement {
       state = demo ? { ...state, switches: { ...state.switches, [name]: yes } } : await api<DeskState>('switch', { key: name, yes });
     }, name),
   }, h('span', {}, switchLabels[name]), h('b', { 'aria-hidden': 'true' }, state.switches[name] ? 'On' : 'Off'));
-  return group(titles.switches, h('div', { class: 'switches paper' }, flick('architect'), flick('doors'), flick('pulse')),
+  return group(titles.switches, h('div', { class: 'switches paper' }, flick('architect'), flick('doors'), flick('pulse'), flick('chat')),
+    paragraph(CHAT.today(state.chat.written, state.chat.refused)),
     demo ? null : button(words.signOut, async () => { try { await api('sign-out', {}); signIn(); } catch (e) { showNotice((e as Error).message); } }, 'signout'));
 }
 function render(): void {
   const loss = biggestGap();
-  const loop = [[state.day.visits, 'Visits today'], [state.day.steps['hung-wish'] ?? 0, 'Wishes today'], [state.waitingCount + state.reports.length, 'Waiting'], [state.standing, 'Standing']] as const;
+  const loop = [[state.day.visits, 'Visits today'], [state.day.steps['hung-wish'] ?? 0, 'Wishes today'], [state.waitingCount + state.reports.length + state.chat.cards.length, 'Waiting'], [state.standing, 'Standing']] as const;
   root.replaceChildren(paragraph(words.today(state.here, state.day.visits, state.day.returning), 'now'), deck(), ...[together()].filter(n => n !== null), done(), ...[lake()].filter(n => n !== null), activity(loss), wants(), learned(loss),
     group(titles.loop, h('div', { class: 'paper' }, h('ol', { class: 'loop' }, ...loop.map(([n, label]) => h('li', {}, h('b', {}, String(n)), h('small', {}, label)))), paragraph(words.loopBack, 'loop-return'))), switches());
   root.removeAttribute('aria-busy');
