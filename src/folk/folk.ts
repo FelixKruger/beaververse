@@ -43,8 +43,9 @@ export class FolkDraw {
     if(f.job !== 'hide')return true;
     return at.distanceTo(new Vector3(...f.at))<2.5 && folkSees([at.x,at.y+0.8,at.z],[f.at[0],f.at[1]+0.65,f.at[2]]);
   }
+  /** They wander, so they give way: whatever you walked up to on purpose keeps the key. A tap on one of them still works. */
   interests(game: Game): Interest[] {
-    return this.views.filter(f=>(f.id===2 || f.id===5) && (f.job!=='hide' || this.canSee(f,game.me.at))).map(f=>({id:`folk-${f.id}`,at:this.bodies[f.id]?.group.position??new Vector3(...f.at),r:2.5,kind:'townsfolk',weight:0.15,
+    return this.views.filter(f=>(f.id===2 || f.id===5) && (f.job!=='hide' || this.canSee(f,game.me.at))).map(f=>({id:`folk-${f.id}`,at:this.bodies[f.id]?.group.position??new Vector3(...f.at),r:2.3,kind:'townsfolk',weight:-0.4,
       text:`${W.names[f.id]}, ${W.kinds[f.id]}`,small:f.line,
       choices:f.id===5?[{id:'talk',label:W.talk}]:f.id===2?[{id:'hide',label:W.hide},{id:'tag',label:W.tag},{id:'stop',label:W.stop,quiet:true}]:[],
       pick:choice=>{if(choice==='talk')game.ui.compose({kind:'folk',title:W.ask,note:W.talkNote,ghosts:[...W.ghosts]});else game.link.send({t:'folk',what:choice as 'hide'|'tag'|'stop'});},

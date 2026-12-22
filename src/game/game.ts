@@ -1193,7 +1193,7 @@ export class Game {
       const gap=b.group.position.distanceTo(this.me.at);
       if(f.job==='hide' && !this.folk.canSee(f,this.me.at))continue;
       if(!privateAnswer && (gap>4 || !this.folk.canSee(f,this.me.at)))continue;
-      add(`folk-${f.id}`,b.group.position,f.id===0?2.2:1.25,`${FOLK_WORDS.names[f.id]}${privateAnswer?.ai?' - AI':''}`,'town',privateAnswer?.text ?? (this.current?.id===`folk-${f.id}`?f.line:undefined));
+      add(`folk-${f.id}`,b.group.position,f.id===0?2.2:1.25,`${FOLK_WORDS.names[f.id]}${privateAnswer?.ai?' - AI':''}`,'town',privateAnswer?.text);
     }
     this.ui.tags(tags);
   }
