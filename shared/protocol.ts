@@ -43,7 +43,7 @@ export type ToRoom =
   | { t: 'pulse-off' }
   | { t: 'wish-paw'; id: string }
   | { t: 'folk'; what: 'talk' | 'hide' | 'tag' | 'stop'; text?: string }
-  | { t: 'hello'; v: number; key: string | null; name: string | null; coat: Coat; room: string | null; hidden?: string[] }
+  | { t: 'hello'; v: number; key: string | null; name: string | null; coat: Coat | null; room: string | null; hidden?: string[] }
   | { t: 'move'; at: [number, number, number]; yaw: number; mode: Mode; vy: number; pitch?: number }
   | { t: 'slap'; stump: Stump | null; x: number; z: number; beat: number; hold: number; off: number }
   | { t: 'log'; slot: number; log: LogShape }

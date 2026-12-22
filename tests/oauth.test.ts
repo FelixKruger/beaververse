@@ -95,9 +95,9 @@ test('a yes that is never collected leaves nothing behind, and the same program 
 test('forgetting one person leaves everybody else’s news alone', () => {
   const store = new MemoryStore(), ledger = ledgerOf(store), w = structuredClone(ledger.world), person = (id: string, name: string) => ({ id, hash: id, name, chosen: true, coat: { fur: 0, scarf: '#ffffff', hat: null }, mark: 1, slapped: true, seen: 0, logs: 0 });
   w.people = { ann: person('ann', 'Ann'), bob: person('bob', 'Bob') } as typeof w.people;
-  w.news = { bob: [{ kind: 'changed', at: 1, text: 'Ann changed your stool.' }, { kind: 'raised', at: 2, text: 'Your log went up the tree.' }], ann: [{ kind: 'raised', at: 3, text: 'Up it went.' }] } as typeof w.news;
+  w.news = { bob: [{ kind: 'changed', at: 1, text: 'Ann carried on with your "Stool". Your mark is still on it.' }, { kind: 'changed', at: 1, who: 'ann', text: 'Somebody carried on.' }, { kind: 'visited', at: 1, text: 'Ann is a word in this line.' }, { kind: 'raised', at: 2, text: 'Your log went up the tree.' }], ann: [{ kind: 'raised', at: 3, text: 'Up it went.' }] } as typeof w.news;
   const after = forgotten(w, 'ann', false);
-  assert.deepEqual(after.news.bob!.map((n) => n.text), ['Your log went up the tree.']);
+  assert.deepEqual(after.news.bob!.map((n) => n.text), ['Ann is a word in this line.', 'Your log went up the tree.'], 'found by who it is about, not by a word');
   assert.equal(after.news.ann, undefined);
 });
 test('the diary writes true moments once, and changing an island is not a new one', async () => {

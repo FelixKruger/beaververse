@@ -175,7 +175,7 @@ export class Agents implements Door {
     if (offer.what === 'thing') return { t: 'thing', spot: offer.spot!, thing: offer.thing!, ...(from ? { from } : {}) };
     const here = this.rooms.get(person)?.person(person)?.me.place;
     const mine = ownIsles(this.ledger.world, person).find((i) => i.id === offer.island && i.id === here);
-    return { t: 'isle-save', id: mine?.id ?? 'gone', isle: blend(mine?.isle ?? plainIsle(1), offer.isle as Fields)! };
+    return { t: 'isle-save', id: mine?.id ?? 'gone', isle: { ...blend(mine?.isle ?? plainIsle(1), offer.isle as Fields)!, door: mine?.isle.door ?? 'me' } };
   }
 
   arrived(room: Room, person: string): void {
@@ -257,8 +257,13 @@ export class Agents implements Door {
   private returned(p: Remembered, live = true): Grant {
     let g = this.grants.get(p.owner);
     if (g?.persistent === p.id) return g;
+    // Somebody was invited by hand and is here now. They are not sent away because another one knocks.
+    if (g && !g.persistent && g.companion.live) return refuse(409, 'Another agent is your person’s light just now. Come back when it has gone home.');
+    const invite = this.invites.get(p.owner);
     this.home(p.owner);
-    g = { owner:p.owner, seenPlace:this.rooms.get(p.owner)?.person(p.owner)?.me.place??null, hash:digest(''), persistent:p.id, companion:{name:p.name,...(p.form ?? { wings: 4, hue: 45, beat: 3 }),live,owner:p.owner}, match:'', confirmed:true, until:Number.MAX_SAFE_INTEGER, asked:this.now(), away:this.rooms.has(p.owner)?null:this.now(), words:[], offers:[], stirred:true, waiter:null, allow:new Map() };
+    // An agent coming back must not spoil an invitation that is still waiting for another one.
+    if (invite) this.invites.set(p.owner, invite);
+    g = { owner:p.owner, seenPlace:this.rooms.get(p.owner)?.person(p.owner)?.me.place??null, hash:digest(''), persistent:p.id, companion:{name:agentName(p.name),...(p.form ?? { wings: 4, hue: 45, beat: 3 }),live,owner:p.owner}, match:'', confirmed:true, until:Number.MAX_SAFE_INTEGER, asked:this.now(), away:this.rooms.has(p.owner)?null:this.now(), words:[], offers:[], stirred:true, waiter:null, allow:new Map() };
     this.grants.set(p.owner,g); const room = this.rooms.get(p.owner); room?.companion(p.owner,g.companion); this.show(g); return g;
   }
   /** Checks a grant still stands, and that it is not asking too often. */
@@ -332,6 +337,11 @@ export class Agents implements Door {
     }
   }
 
+  /** Their person's own island by its number, any other in the town's own words: a stranger chose what that one is called. */
+  private placeWords(place: string | null, owner: string): string | null {
+    if (place === null) return null;
+    return ownIsles(this.ledger.world, owner).some((i) => i.id === place) ? place : 'another island';
+  }
   private offer(g: Grant, body: Fields): unknown {
     const room = this.place(g), why = readLine(body.why, 160), { what } = body;
     if (!why) return refuse(400, 'Say why in up to 160 letters: {"why": "..."}. Your person sees it beside the outline.');
@@ -356,8 +366,8 @@ export class Agents implements Door {
       const here = room.person(g.owner)?.me.place, island = ownIsles(this.ledger.world, g.owner).find((i) => i.id === here);
       if (!island) return refuse(409, 'Your person must stand on their island before you suggest a change.');
       offer.island = island.id;
-      const part = fields(body.isle), mine = island.isle, next = blend(mine, part), keys = Object.keys(part).filter((k) => k in mine && k !== 'v');
-      if (!next || !keys.length) return refuse(400, `"isle" holds only the parts to change: ${Object.keys(mine).filter((k) => k !== 'v').join(', ')}.`);
+      const part = fields(body.isle), mine = island.isle, next = blend(mine, part), keys = Object.keys(part).filter((k) => k in mine && k !== 'v' && k !== 'door');
+      if (!next || !keys.length) return refuse(400, `"isle" holds only the parts to change: ${Object.keys(mine).filter((k) => k !== 'v' && k !== 'door').join(', ')}. The door is your person's.`);
       Object.assign(offer, { what, isle: Object.fromEntries(keys.map((k) => [k, next[k as keyof Isle]])) });
     } else return refuse(400, '"what" is "log", "thing", "hat" or "isle".');
     g.offers.push(offered);
@@ -440,7 +450,7 @@ export class Agents implements Door {
     const leaks = SPOTS.filter((s) => !room.standing(s.id, g.owner)).map((s) => ({ spot: s.id, asks: s.asks, size: s.size, metres: metres(p.me.at, s.at) })).sort((a, b) => a.metres - b.metres);
     return {
       you, beat: { now: near(beat, 100), perMinute: BPM }, said, answers,
-      person: { doing: p.me.mode, where: whereIs(p.me.at), place:p.me.place??null, at: p.me.at.map((v) => near(v)) },
+      person: { doing: p.me.mode, where: whereIs(p.me.at), place: this.placeWords(p.me.place ?? null, g.owner), at: p.me.at.map((v) => near(v)) },
       within10m: nearby(room, g.owner).filter((q) => (q.metres as number) <= 10).slice(0, 16),
       lastFlop: room.flops.last.get(g.owner) ?? null,
       ring: ringFacts(room, g.owner),
@@ -539,13 +549,19 @@ export class Agents implements Door {
       this.mayAsk(address);
       const fresh = newKey(24), asked = String(params.protocolVersion);
       this.sessions.set(digest(fresh).toString('hex'), { grant: authorized, at: this.now() });
-      if (this.sessions.size > AGENT.sessions) this.sessions.delete(this.sessions.keys().next().value!);
+      if (this.sessions.size > AGENT.sessions) {
+        // Empty ones first, then the one that has been quiet the longest. Never simply the one that came first.
+        const spare = [...this.sessions].sort(([, a], [, b]) => Number(!!a.grant) - Number(!!b.grant) || a.at - b.at).find(([k]) => k !== digest(fresh).toString('hex'));
+        if (spare) this.sessions.delete(spare[0]);
+      }
       res.setHeader('Mcp-Session-Id', fresh);
       rpc(res, key, { result: { protocolVersion: MCP_VERSIONS.includes(asked) ? asked : MCP_VERSIONS[0], capabilities: { tools: {} }, serverInfo: { name: 'nearly', title: 'Nearly, a town in the Beaververse', version: '1' }, instructions: `${authorized?'Your person already let you in. Start with look; use note_search if they permit it.':'Start with "join" and the six-letter code your person was given.'} ${RULES}` } });
       return;
     }
     if (method === 'ping') { rpc(res, key, { result: {} }); return; }
     if (!session) { rpc(res, key, { error: { code: -32001, message: 'This session is over. Initialize again.' } }, 404); return; }
+    // The same agent may have been away and come back with a fresh light. It is still the same agent.
+    if (session.grant?.persistent && authorized?.persistent === session.grant.persistent) session.grant = authorized;
     if (session.grant?.persistent && !session.grant.rememberedKey && session.grant !== authorized) { send(res,403,{why:NO_KEY}); return; }
     session.at = this.now();
     if (method === 'tools/list') { rpc(res, key, { result: { tools: TOOLS.map(({ what: _, ...tool }) => tool) } }); return; }
@@ -607,13 +623,22 @@ function spotFacts(room: Room, owner: string, id: string): Fields | null {
   if (piece) return thingFacts(room, owner, piece);
   return spot ? { what: 'open leak', spot: id, asks: spot.asks, size: spot.size, ...(spot.hangs ? { hangs: true } : {}) } : null;
 }
+/** What a program calls itself, cut down to what may hang over a head in town. */
+export function agentName(label: string): string {
+  const name = readName([...label.replace(/[^\p{L}\p{M}' .-]+/gu, ' ').replace(/\s+/g, ' ').trim()].slice(0, 20).join('').replace(/[^\p{L}]+$/u, ''));
+  return name.ok && name.name.toLowerCase() !== 'nearly' ? name.name : 'An agent';
+}
 function nearby(room: Room, owner: string): Fields[] {
   const me = room.person(owner)!.me, out: Fields[] = [], add = (at: P3, facts: Fields | null) => { if (facts) out.push({ ...facts, metres: metres(me.at, at) }); };
-  for (const l of LANDMARKS) add(l.at, { what: l.what, id: l.id });
-  for (let slot = 0; slot < SLOTS; slot++) { const { x, z } = slotAt(slot); add([x, POND.rim, z], slotFacts(room, owner, slot)); }
-  for (const s of SPOTS) add(s.at, spotFacts(room, owner, s.id));
-  add([0, POND.rim, -POND.f], spotFacts(room, owner, PLONK));
-  for (const { me: other } of room.people.values()) if (other.id !== owner) add(other.at, { what: 'another beaver', id: other.id, doing: other.mode, ...(other.companion ? { hasCompanion: true } : {}) });
+  // Islands use the same numbers as the town, so only what is in the same place is really near.
+  const place = me.place ?? null;
+  if (place === null) {
+    for (const l of LANDMARKS) add(l.at, { what: l.what, id: l.id });
+    for (let slot = 0; slot < SLOTS; slot++) { const { x, z } = slotAt(slot); add([x, POND.rim, z], slotFacts(room, owner, slot)); }
+    for (const s of SPOTS) add(s.at, spotFacts(room, owner, s.id));
+    add([0, POND.rim, -POND.f], spotFacts(room, owner, PLONK));
+  }
+  for (const { me: other } of room.people.values()) if (other.id !== owner && (other.place ?? null) === place) add(other.at, { what: 'another beaver', id: other.id, doing: other.mode, ...(other.companion ? { hasCompanion: true } : {}) });
   return out.sort((a, b) => (a.metres as number) - (b.metres as number));
 }
 /** The two logs of a pair always sound together, so the ring is seven moments, not fourteen logs. */

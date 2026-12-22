@@ -57,6 +57,12 @@ export async function open(settings: Settings): Promise<Running> {
   let closing = false, exported = '', exportAt = 0;
   live.oauth.erased=owner=>{live.beaverReviews.forget(owner);exported='';exportAt=0;};
   const originOf = (req: IncomingMessage): string => publicOrigin ?? `${String(req.headers['x-forwarded-proto'] ?? 'http').split(',')[0]}://${req.headers.host ?? `${host}:${port}`}`;
+  /** A town on your own computer answers to your own computer only. Otherwise a web page could give itself this address and walk in. */
+  const knownHost = (req: IncomingMessage): boolean => {
+    const name = String(req.headers.host ?? '');
+    if (!/^[\w.:[\]-]{1,255}$/.test(name) || !URL.canParse(`http://${name}`)) return false;
+    return !!publicOrigin || !['127.0.0.1', 'localhost', '::1'].includes(host) || !!req.headers['x-forwarded-for'] || ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(`http://${name}`).hostname);
+  };
   /** Browsers say which page is calling. Only our own pages may. Programs that are not browsers say nothing. */
   function mayCall(req: IncomingMessage): boolean {
     return originAllowed(req.headers.origin, `http://${req.headers.host}`, [...(settings.allowedOrigins ?? []), ...(publicOrigin ? [publicOrigin] : [])]);
@@ -68,9 +74,12 @@ export async function open(settings: Settings): Promise<Running> {
     const answer = (status: number, body: unknown) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(`${JSON.stringify(body)}\n`); };
     const failed = (error: unknown) => { console.error(error); if (!res.headersSent) answer(500, { why: 'Something broke on our side.' }); else res.end(); };
     if (!url) { answer(400, { why: 'That address makes no sense.' }); return; }
+    if (!['GET', 'HEAD', 'POST', 'DELETE', 'OPTIONS'].includes(req.method ?? '')) { answer(405, { why: 'This town does not do that.' }); return; }
+    if (!knownHost(req)) { answer(421, { why: 'This town answers to another name.' }); return; }
     if (oauthPath(path) || deskPath(path)) {
       const init: RequestInit & {duplex?: string} = { method:req.method, headers:Object.entries(req.headers).flatMap(([k,v]) => typeof v === 'string' ? [[k,v]] : []), ...(req.method === 'GET' || req.method === 'HEAD' ? {} : { body:Readable.toWeb(req) as ReadableStream<Uint8Array>, duplex:'half' }) };
-      const request = new Request(originOf(req)+(req.url ?? '/'),init);
+      let request: Request;
+      try { request = new Request(originOf(req)+(req.url ?? '/'),init); } catch { answer(400, { why: 'That address makes no sense.' }); return; }
       const work = deskPath(path) ? desk.handle(request, addressOf(req)) : live.oauth.handle(request, addressOf(req));
       void work.then(async out => { res.writeHead(out.status,Object.fromEntries(out.headers)); if(out.body) for await(const chunk of out.body) res.write(chunk); res.end(); }).catch(() => { if(!res.headersSent) answer(500,{why:'The town could not answer.'}); else res.end(); });
       return;
@@ -96,7 +105,7 @@ export async function open(settings: Settings): Promise<Running> {
     socket.on('error', () => socket.destroy());
     const address = addressOf(req);
     if (closing || (req.url ?? '').split('?')[0] !== '/live') return turnAway(socket, '404 Not Found');
-    if (!mayCall(req)) return turnAway(socket, '403 Forbidden');
+    if (!knownHost(req) || !mayCall(req)) return turnAway(socket, '403 Forbidden');
     if (!live.admit(address, perAddress)) return turnAway(socket, '429 Too Many Requests');
     const headers = new Headers(Object.entries(req.headers).flatMap(([k,v]) => typeof v === 'string' ? [[k,v]] : []));
     sockets.handleUpgrade(req, socket, head, (ws) => welcome(ws, address, originOf(req), respectsPrivacy(headers)));

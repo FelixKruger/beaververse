@@ -31,6 +31,7 @@ export const lines = {
   raised: 'Fourteen logs, a full ring. Up they go to hold the tree.',
 
   gap: {
+    offer: (n: string, slot: number) => `${n} made a log for gap ${slot}. Set it in the song?`, offerKeep: 'Set it',
     open: 'Water is getting out.',
     shove: 'Shove it in',
     yours: 'This gap plays with your log across the pond. Someone else must plug it.',

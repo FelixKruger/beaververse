@@ -287,6 +287,12 @@ export const ME = {
   key: 'Your private beaver link',
   keyMore: 'Open this link on another device to keep your beaver. Anyone with it becomes you, so do not share it.',
   keyGo: 'Copy private link',
+  others: 'Other beavers in this browser', othersMore: 'Nobody is lost when you switch. Each keeps their own islands and notebook.',
+  be: (name: string) => (name ? `Be ${name}` : 'Be the other one'),
+  /** When a link brings a whole beaver along. It may be your own from another device, or somebody's trick. */
+  linked: 'This link brings a beaver with it.', linkedMore: 'Only say yes if it is your own, from your other device. Whoever made the link can be that beaver too, and read its notebook.',
+  linkedMine: (name: string) => (name ? `${name} stays in this browser either way.` : 'Your beaver stays in this browser either way.'),
+  linkedYes: 'It is mine', linkedNo: 'Leave it',
 };
 
 /* ---------- Say something ---------- */

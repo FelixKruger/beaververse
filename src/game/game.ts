@@ -54,6 +54,7 @@ import { CROSS, facing, inPond, other, PACE, POND, rippleBeat, slotAt, slotBeat,
 import type { Arrival, Stump, Wave } from '../../shared/pond.ts';
 import { MODES, PHRASES, PROTOCOL } from '../../shared/protocol.ts';
 import { AWAY } from '../../shared/room.ts';
+import { askSwitch } from '../ui/switch.ts';
 import type { Band, IsleCard, News, Offer, RimLog, ToYou, TownThing, Wish } from '../../shared/protocol.ts';
 
 const V = (p: readonly [number, number, number]) => new Vector3(...p);
@@ -173,6 +174,7 @@ export class Game {
 
     performance.measure('opening-beaver-light', {start:buildAt,end:performance.now()}); buildAt=performance.now();
     this.ui = createUi(root, {
+      swap: (n) => { const other = this.save.others?.[n]; if (other) this.become(other.key); },
       build: (what, id) => this.contributions.act(what, id),
       meet: (what, id, text) => this.meeting.act(what, id, text),
       jump: () => this.jump(), jumpRelease: () => this.me.jumpRelease(), use: () => this.use(), light: () => this.openLight(),
@@ -222,10 +224,12 @@ export class Game {
     this.sign = new SignBoard();
     this.flopJudges = new FlopJudges();
     this.town.group.add(this.flopJudges.board.group);
-    this.link = new Link({ key: this.keyFromLink() ?? this.save.key, name: this.save.name, coat: this.save.coat, room: new URLSearchParams(location.search).get('meet'), hidden: [...this.meeting.hidden] }, (m) => this.hear(m), (state) => { if (state === 'lost') { this.meeting.lost(); this.others.clear(); this.ui.data(this.data()); } });
+    const linked = this.keyFromLink();
+    if (linked && linked !== this.save.key) askSwitch(root, this.save.key ? this.save.name ?? '' : null, () => this.become(linked));
+    this.link = new Link({ key: this.save.key, name: this.save.name, coat: this.save.borrowed ? null : this.save.coat, room: new URLSearchParams(location.search).get('meet'), hidden: [...this.meeting.hidden] }, (m) => this.hear(m), (state) => { if (state === 'lost') { this.meeting.lost(); this.others.clear(); this.ui.data(this.data()); } });
     this.pulse = new GamePulse(m => this.link.pulse(m), () => this.save.settings.pulse !== false && !this.forgotten, this.save.visits > 1, this.save.last);
     this.link.sent = m => this.pulse.sent(m);
-    window.addEventListener('beaver-forgotten',()=>{this.forgotten=true;this.morning.privacy('forget-all');this.link.forget();});
+    window.addEventListener('beaver-forgotten',()=>{this.forgotten=true;this.morning.privacy('forget-all');this.sailing.forgetShelf(this.myId);this.link.forget();});
 
     U.uIgnite.value = 0;
     this.stage.setHour(0.5);
@@ -498,7 +502,10 @@ export class Game {
       case 'folk-answer': this.folk.reply(m.who,m.text,m.ai); if(!this.folk.bodies[m.who] || this.folk.bodies[m.who]!.group.position.distanceTo(this.me.at)>6)this.ui.line(m.text,9); break;
       case 'welcome': {
         this.myId = m.you.id; this.name = m.you.name; this.room = m.room; this.friends = m.friends; this.rim = m.rim; this.bands = m.bands; this.things = m.things; this.wishes = m.wishes; this.isles = [...TOWN_ISLES, ...m.isles]; this.news = m.news; this.logs = m.logs;
-        this.save.key = m.key; this.sailing.belongTo(m.you.id); this.morning.welcome(); this.keep();
+        this.save.key = m.key;
+        // They arrive looking the way the town remembers them, not the way this browser was dressed.
+        if (this.save.borrowed) { this.save.coat = m.you.coat; this.save.name = m.you.name; delete this.save.borrowed; this.beaver.dress({ fur: m.you.coat.fur, scarf: m.you.coat.scarf }); }
+        this.sailing.belongTo(m.you.id); this.morning.welcome(); this.keep();
         this.agent.friends = m.friends;
         this.others.clear();
         for (const p of m.people) if (p.id !== this.myId) this.others.join(p);
@@ -762,6 +769,13 @@ export class Game {
     this.taste.saw('invite');
   }
   friendLink(): string { const u = new URL(location.origin + location.pathname); if (currentTown() && currentTown() !== usualTown()) u.searchParams.set('server',currentTown()!); if (this.room) u.searchParams.set('meet', this.room); return u.href; }
+  /** Another beaver comes to this browser. The one who was here waits in My beaver. */
+  private become(key: string): void {
+    const { save } = this, others = (save.others ?? []).filter((o) => o.key !== key && o.key !== save.key);
+    if (save.key) others.unshift({ key: save.key, name: this.name || save.name || '' });
+    save.others = others.slice(0, 6); save.key = key; save.name = null; save.borrowed = true;
+    this.keep(); location.reload();
+  }
   private keyFromLink(): string | null {
     const key = linkedKey(location.href, currentTown(), usualTown());
     if (location.hash.startsWith('#beaver=')) history.replaceState(null, '', location.pathname + location.search);
@@ -840,6 +854,7 @@ export class Game {
   /** Leaving without answering is a no. */
   dropQuestion(): void { const q = this.asking; if (!q) return; if (this.current === q) this.show(null); q.pick('back'); }
   private asking: Interest | null = null;
+  get askingNow(): boolean { return this.asking !== null; }
 
   // ---- grey words -----------------------------------------------------------------------------------------------
 
@@ -895,7 +910,7 @@ export class Game {
     const n = this.others.all.size;
     return {
       agent: this.agent, beads: this.taste.beads(), guessing: this.taste.on, settings: this.save.settings,
-      me: { name: this.name, coat: this.save.coat, keyLink: beaverLink(this.save.key ?? ''), friendLink: this.friendLink(), friends: this.friends },
+      me: { name: this.name, coat: this.save.coat, keyLink: beaverLink(this.save.key ?? ''), friendLink: this.friendLink(), friends: this.friends, others: (this.save.others ?? []).map((o) => o.name) },
       isle: this.sailing.card(), isles: this.isles, news: this.news, wishes: this.wishes, phrases: PHRASES,
       people: this.meeting.data(this.isles), made: this.contributions.data,
       company: this.link?.state === 'alone' ? words.company.alone : this.link?.state === 'lost' ? words.company.lost : n === 0 ? words.company.justYou : words.company.others(n),

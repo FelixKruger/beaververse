@@ -9,7 +9,7 @@ export async function privateCall(path: string, body?: unknown): Promise<Respons
 }
 interface Local { book: Notebook; pending: NoteEdit[] }
 export class Notes {
-  book = emptyNotebook(); pending = false;
+  book = emptyNotebook(); pending = false; private gone = false;
   /** One drawer for each beaver who has used this browser. */
   private get slot(): string {
     const key = privateKey(), plain = saveKey()+':notes';
@@ -25,7 +25,7 @@ export class Notes {
   private write(local: Local): void { const text=JSON.stringify(local),changed=text!==localStorage.getItem(this.slot);localStorage.setItem(this.slot,text);this.book=local.book;this.pending=!!local.pending.length;if(changed)this.changed(); }
   private async lock(run: () => Promise<void> | void): Promise<void> { if(navigator.locks) await navigator.locks.request(this.slot,run);else await run(); }
   /** Everything this browser holds of this beaver's notes. Call it while their key is still known. */
-  wipe(): void { localStorage.removeItem(this.slot); this.book = emptyNotebook(); this.pending = false; }
+  wipe(): void { this.gone = true; localStorage.removeItem(this.slot); this.book = emptyNotebook(); this.pending = false; }
   async edit(op: NoteEdit): Promise<void> {
     await this.lock(() => {
       const local=this.read(),book=editNotebook(local.book,op,'You',Date.now(),newId('n')),earlier=local.pending.find(q=>q.id===op.id);
@@ -37,12 +37,15 @@ export class Notes {
   async allow(yes: boolean): Promise<void> { const r=await privateCall('/me/notebook',{action:'allow',yes});if(!r.ok)throw new Error();await this.sync(); }
   async sync(): Promise<void> {
     if(!privateKey() || !navigator.onLine)return;
+    const slot = this.slot, mine = () => this.slot === slot && !this.gone;
     await this.lock(async()=>{
+      // Somebody else may be playing in this browser by the time the town answers, or this beaver may have been forgotten.
+      if(!mine())return;
       const local=this.read();
       try {
         const r=await privateCall('/me/notebook');if(!r.ok)return;
-        let book=await r.json() as Notebook;checkNotebook(book);
-        while(local.pending.length){const op=local.pending[0]!,kept=await privateCall('/me/notebook',op);if(!kept.ok)throw new Error();book=await kept.json() as Notebook;local.pending.shift();this.write({book:local.pending.length?local.book:book,pending:local.pending});}
+        let book=await r.json() as Notebook;checkNotebook(book);if(!mine())return;
+        while(local.pending.length){const op=local.pending[0]!,kept=await privateCall('/me/notebook',op);if(!kept.ok)throw new Error();book=await kept.json() as Notebook;if(!mine())return;local.pending.shift();this.write({book:local.pending.length?local.book:book,pending:local.pending});}
         this.write({book,pending:[]});
       }catch{/* The local copy and queue remain. */}
     });

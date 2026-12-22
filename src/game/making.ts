@@ -20,7 +20,7 @@ import type { Offer, TownThing } from '../../shared/protocol.ts';
 
 type View = ReturnType<typeof buildThing>;
 export interface Place { at: Vector3; yaw: number; size: number; spot: string | null; asks: string }
-interface Draft { kind: 'thing' | 'hat'; words: string; sketch: Sketch | null; thing: Thing; seed: number; view: View; from?: string; offer?: boolean }
+interface Draft { kind: 'thing' | 'hat'; words: string; sketch: Sketch | null; thing: Thing; seed: number; view: View; from?: string; /** The number of an agent's suggestion. */ offer?: string; /** You changed it, so it is yours now. */ mine?: boolean }
 
 const HAT: Place = { at: new Vector3(0, 2.1, -7), yaw: 0, size: 0.55, spot: null, asks: '' };
 const TALK = ['what would you change here?', 'how does this work?', 'pick a gap and offer me a log for it', 'make me a hat that glows at night', 'tell me the oddest thing you can see'];
@@ -228,14 +228,14 @@ export class Making {
   private chalk = 1;
 
   /** Stand a pale version in place and ask what they think. */
-  private look(thing: Thing, kind: 'thing' | 'hat', words: string, found: Sketch | null, seed = 1, offer = false): void {
+  private look(thing: Thing, kind: 'thing' | 'hat', words: string, found: Sketch | null, seed = 1, offer?: string, mine = false): void {
     const { game } = this;
     if (this.draft) this.takeDown(this.draft.view);
     const view = this.stand(thing, this.place, true);
     this.chalk = 0;
     view.fill(0);
     if (kind === 'hat') { view.group.removeFromParent(); game.town.plonk.crown.add(view.group); view.group.position.set(0, 0, 0); view.group.rotation.set(0, 0, 0); if (this.hatView) this.hatView.group.visible = false; }
-    this.draft = { kind, words, sketch: found, thing, seed, view, offer, ...(this.changing ? { from: this.changing.id } : {}) };
+    this.draft = { kind, words, sketch: found, thing, seed, view, ...(offer ? { offer, mine } : {}), ...(this.changing ? { from: this.changing.id } : {}) };
     const old = this.changing && this.views.get(this.changing.id);
     if (old) old.view.group.visible = false;
     for (const on of ['touch', 'wave'] as const) view.hear(on, this.beat + 0.5);
@@ -253,12 +253,14 @@ export class Making {
 
   choose(kind: ComposeKind, choice: string): void {
     const { game } = this, d = this.draft;
-    if (choice === 'drop') { if (d?.offer) game.answerOffer(false); this.close(); return; }
+    if (choice === 'drop') { this.close(); return; }
     if (choice === 'night') { const text = d?.words || this.words, spot = this.place.spot; this.close(); if (text) this.wish(spot, text); return; }
     if (choice === 'ask') { this.waiting = true; game.tell(d?.words || this.words || 'What would you put here?'); game.ui.line(lines.make.asked, 6); return; }
     if (!d) return;
     if (choice === 'keep') {
-      if (d.offer) { game.answerOffer(true); this.finish(); return; }
+      const { offer } = d;
+      // What you changed is not what they suggested. Then it goes up as your own, and the suggestion is answered with a no.
+      if (offer) { delete d.offer; game.answerOffer(!d.mine, offer); if (!d.mine) { this.finish(); return; } }
       if (kind === 'hat') game.link.send({ t: 'plonk-hat', thing: d.thing });
       else if (this.place.spot) game.link.send({ t: 'thing', spot: this.place.spot, thing: d.thing, ...(d.from ? { from: d.from } : {}) });
       else { game.sailing.keepThing(d.thing, this.place); this.finish(); }
@@ -266,7 +268,7 @@ export class Making {
     }
     const seed = d.seed + 1;
     const next = choice === 'another' && d.sketch ? vary(d.sketch, seed) : { thing: tweak(d.thing, choice === 'bigger' ? 'bigger' : choice === 'wonkier' ? 'wonkier' : 'add glow'), got: d.sketch?.got ?? [], missed: d.sketch?.missed ?? [] };
-    if (next) this.look(next.thing, d.kind, d.words, next, seed, d.offer);
+    if (next) this.look(next.thing, d.kind, d.words, next, seed, d.offer, true);
   }
 
   /** Something an agent wrote, pasted by hand. */
@@ -283,11 +285,18 @@ export class Making {
   }
   offered(o: Offer): void {
     this.waiting = false;
+    // One thing at a time. The next suggestion waits until you have answered this one.
+    if (this.active || this.game.askingNow) { if (this.later.length < 6) this.later.push(o); return; }
+    if (o.what === 'log') {
+      this.game.lightTalk(o.why);
+      this.game.putQuestion({ id: `offer${o.id}`, kind: 'gap', at: this.game.me.at, r: 60, text: lines.gap.offer(this.game.agentName, (o.slot ?? 0) + 1), choices: [{ id: 'keep', label: lines.gap.offerKeep }, { id: 'back', label: lines.notNow, quiet: true }], pick: (c) => { this.game.answerOffer(c === 'keep', o.id); this.nextOffer(); } });
+      return;
+    }
     if (o.what === 'isle') { this.game.sailing.offered(o); return; }
-    if (!o.thing) { this.game.lightTalk(o.why); return; }
+    if (!o.thing) { this.game.answerOffer(false, o.id); return; }
     this.place = o.what === 'hat' ? HAT : (o.spot ? placeOf(o.spot) : null) ?? this.openSpot() ?? HAT;
     this.active = true;
-    this.look(o.thing, o.what === 'hat' ? 'hat' : 'thing', '', null, 1, true);
+    this.look(o.thing, o.what === 'hat' ? 'hat' : 'thing', '', null, 1, o.id);
     this.game.lightTalk(o.why);
   }
 
@@ -297,14 +306,17 @@ export class Making {
   close(): void {
     const old = this.changing && this.views.get(this.changing.id);
     if (old) old.view.group.visible = true;
-    if (this.draft?.offer) this.game.answerOffer(false);
+    if (this.draft?.offer) this.game.answerOffer(false, this.draft.offer);
     this.finish();
   }
+  private readonly later: Offer[] = [];
+  nextOffer(): void { const o = this.later.shift(); if (o) setTimeout(() => this.offered(o), 900); }
   private finish(): void {
     if (this.draft) this.takeDown(this.draft.view);
     this.draft = null; this.changing = null; this.active = false; this.waiting = false; this.talking = false;
     if (this.hatView) this.hatView.group.visible = true;
     this.game.ui.compose(null);
+    this.nextOffer();
   }
 
   get shot(): Shot | null {

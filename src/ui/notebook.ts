@@ -57,7 +57,7 @@ export class NotebookUI {
   private forget():void{
     const take=h('input',{type:'checkbox'}),why=h('p',{role:'alert'});
     const archive=button(W.archive,()=>{void privateCall('/me/archive').then(async r=>{if(!r.ok)throw Error();const a=h('a',{download:'Nearly-creations.json',href:URL.createObjectURL(new Blob([await r.text()],{type:'application/json'}))});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}).catch(()=>{why.textContent=W.failed;});});
-    this.el.replaceChildren(h('h3',{},W.forget),h('p',{},W.forgetMore),button(W.export,()=>this.download()),archive,h('label',{},take,' ',W.take),why,button(W.confirm,()=>{void privateCall('/me/forget',{confirm:'forget',take:take.checked}).then(async r=>{if(!r.ok)throw Error();window.dispatchEvent(new Event('beaver-forgotten'));notebook().wipe();localStorage.removeItem(saveKey());localStorage.removeItem('beaver.save');this.el.replaceChildren(h('p',{},W.forgotten));}).catch(()=>{why.textContent=W.failed;});}),button(W.cancel,()=>this.render()));
+    this.el.replaceChildren(h('h3',{},W.forget),h('p',{},W.forgetMore),button(W.export,()=>this.download()),archive,h('label',{},take,' ',W.take),why,button(W.confirm,()=>{void privateCall('/me/forget',{confirm:'forget',take:take.checked}).then(async r=>{if(!r.ok)throw Error();window.dispatchEvent(new Event('beaver-forgotten'));notebook().wipe();const others=JSON.parse(localStorage.getItem(saveKey())??'{}').others;if(others?.length)localStorage.setItem(saveKey(),JSON.stringify({others}));else localStorage.removeItem(saveKey());localStorage.removeItem('beaver.save');this.el.replaceChildren(h('p',{},W.forgotten));}).catch(()=>{why.textContent=W.failed;});}),button(W.cancel,()=>this.render()));
   }
 }
 export function agentManagement():HTMLElement{

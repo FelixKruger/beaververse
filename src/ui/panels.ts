@@ -279,7 +279,8 @@ export class Panels {
       swatches(ME.fur, FURS.map((f) => f.name), FURS.map((f) => f.coat), me.coat.fur, (fur) => on.dress({ ...this.data!.me.coat, fur }, null), 'fur'),
       swatches(ME.scarf, ME.scarves, SCARVES, SCARVES.indexOf(me.coat.scarf.toLowerCase()), (i) => on.dress({ ...this.data!.me.coat, scarf: SCARVES[i]! }, null), 'scarf'),
       cut(h('div', { class: 'secret' }, icon('key', 34), h('div', {}, h('b', {}, ME.key), words(ME.keyMore), this.copier(ME.keyGo, 'key', () => me.keyLink, 'cloth'))), 'cloth', { stitch: true, bite: 12 }),
-    ];
+      me.others?.length ? section(ME.others, words(ME.othersMore), h('div', { class: 'choices' }, ...me.others.map((name, i) => press(ME.be(name), () => on.swap(i), 'card', { key: `be-${i}` })))) : null!,
+    ].filter(Boolean);
   }
 
   say(): (Node | null)[] {

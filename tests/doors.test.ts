@@ -5,10 +5,12 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { cloudStore } from '../cloud/store.ts';
 import { agentFetch } from '../cloud/http.ts';
-import { Agents } from '../server/agents.ts';
+import { Agents, agentName } from '../server/agents.ts';
 import { liveTown } from '../server/live.ts';
 import { OAuth } from '../server/oauth.ts';
 import { plainIsle } from '../shared/isle.ts';
+import { editNotebook, emptyNotebook } from '../shared/notes.ts';
+import { SLOTS } from '../shared/pond.ts';
 import { plainLog } from '../shared/log.ts';
 import { PROTOCOL } from '../shared/protocol.ts';
 import type { ToYou } from '../shared/protocol.ts';
@@ -237,7 +239,7 @@ test('two beavers in one browser each have their own notebook and their own isla
 test('an agent’s idea for your island is shown, and kept only when you say so', () => {
   const isle = plainIsle(1), said: string[] = [], shown: string[] = [];
   let choose: (c: string) => void = () => {};
-  const game = { save: { islands: [{ id: 'home', isle, at: 1 }], pendingIslands: [] }, me: { at: null }, agentName: 'Fern', keep() {}, refresh() {}, lightTalk() {}, link: { send(m: { t: string }) { said.push(m.t); } }, answerOffer(yes: boolean) { said.push(yes ? 'yes' : 'no'); }, putQuestion(q: { pick(c: string): void }) { choose = (c) => q.pick(c); } };
+  const game = { save: { islands: [{ id: 'home', isle, at: 1 }], pendingIslands: [] }, me: { at: null }, agentName: 'Fern', keep() {}, refresh() {}, lightTalk() {}, link: { send(m: { t: string }) { said.push(m.t); } }, making: { nextOffer() {} }, answerOffer(yes: boolean) { said.push(yes ? 'yes' : 'no'); }, putQuestion(q: { pick(c: string): void }) { choose = (c) => q.pick(c); } };
   const s = Object.assign(Object.create(Sailing.prototype), { game, mine: true, where: 'home', isle, view: { patch(i: { name: string }) { shown.push(i.name); } } }) as Pick<Sailing, 'offered'>;
   const idea = { what: 'isle' as const, id: 'a', island: 'home', isle: { name: 'New garden', door: 'open' as const }, why: 'A spare name' };
   s.offered(idea);
@@ -256,4 +258,97 @@ test('something that never stops shouting is shown out, and its address with it 
   for (let i = 0; i < 2000 && !closed.length; i++) live.mayHear(line);
   assert.deepEqual(closed, [4008]);
   assert.ok(!live.admit('loud house') && live.admit('next door'));
+});
+
+// ---- found by the second review, the evening before opening
+
+test('an agent can never open your door, whatever it slips into a suggestion', async () => {
+  const store = new MemoryStore(), ledger = ledgerOf(store), oauth = new OAuth(store, ledger), heard: Told[] = [];
+  const agents = new Agents({ ledger, oauth, now: Date.now, origin: () => '' });
+  const room = new Room({ id: 'town', friends: false, store, now: Date.now, door: agents, send: (to, m) => { heard.push({ ...structuredClone(m), to } as Told); } });
+  assert.ok(room.join('a', hello));
+  const me = (heard.find((m) => m.t === 'welcome') as Extract<ToYou, { t: 'welcome' }>).you.id;
+  room.handle('a', { t: 'isle-act', action: 'new', isle: { ...plainIsle(3), door: 'me' } });
+  const { id } = ownIsles(ledger.world, me)[0]!;
+  room.handle('a', { t: 'place', where: id });
+  const { key } = oauth.remember(me, 'Moth');
+  const ask = async (method: string, path: string, body?: unknown) => (await agentFetch(agents, new Request('https://town.invalid' + path, { method, headers: { Authorization: `Bearer ${key}` }, ...(body ? { body: JSON.stringify(body) } : {}) }), 'x')).json() as Promise<{ id: string }>;
+  await ask('GET', '/a/look');
+  const offer = await ask('POST', '/a/offer', { what: 'isle', isle: { sky: { stars: 1 }, door: 'open' }, why: 'More stars' });
+  assert.ok(!JSON.stringify(heard.filter((m) => m.t === 'offer')).includes('"door"'));
+  assert.equal(room.handle('a', { t: 'offer-answer', id: offer.id, yes: true }), null);
+  const kept = ownIsles(ledger.world, me)[0]!.isle;
+  assert.deepEqual([kept.sky.stars, kept.door], [1, 'me']);
+});
+test('a full ring always goes up, also when somebody leaves town in that very moment', () => {
+  const f = fixture(), who = Array.from({ length: 7 }, (_, i) => f.join(f.town, `p${i}`));
+  let turn = 0;
+  for (let slot = 0; slot < SLOTS; slot++) for (let k = 0; k < 7 && !f.ledger.world.rim.some((l) => l.slot === slot); k++) { f.clock.now += 5000; f.town.handle(`p${turn++ % 7}`, { t: 'log', slot, log: plainLog(0) }); }
+  const bystander = f.join(f.town, 'by');
+  assert.equal(f.ledger.world.rim.length, SLOTS);
+  f.town.handle('by', { t: 'wish', spot: null, text: 'a place to go' });
+  f.ledger.forget(bystander.you.id, true, bystander.key);
+  assert.notEqual(f.ledger.world.full, null);
+  f.ledger.tick(f.clock.now + 60_000);
+  assert.equal(f.ledger.world.ring, 2);
+  assert.ok(who.length);
+});
+test('what a program calls itself is screened before it hangs over a beaver', () => {
+  assert.equal(agentName('Claude Code'), 'Claude Code');
+  assert.equal(agentName('codex_mcp_client 0.9'), 'codex mcp client');
+  for (const label of ['free coins at www.evil-example.com', 'Nearly', 'town owner', '!!!', 'x'.repeat(80) + ' official']) assert.ok(['An agent', 'x'.repeat(20)].includes(agentName(label)), label);
+});
+test('looking costs the town nothing, and saving counts against the household and the day', async () => {
+  const f = fixture(), oauth = new OAuth(f.store, f.ledger, () => f.clock.now), base = 'https://town.example';
+  const me = (key: string, body?: unknown) => oauth.handle(new Request(`${base}/me/${body ? 'notebook' : 'identity'}`, { method: body ? 'POST' : 'GET', headers: { Origin: base, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) }), 'one house');
+  const people = () => Object.keys(f.ledger.world.people).length, before = people();
+  const keys = Array.from({ length: 12 }, (_, i) => f.join(f.town, `k${i}`).key);
+  for (const key of keys) assert.equal((await me(key)).status, 200);
+  for (const c of [...f.town.people.keys()]) f.town.handle(c, { t: 'slap', stump: null, x: 0, z: 0, beat: 0, hold: 0.9, off: 0 });
+  assert.equal(people(), before, 'nobody is written down for looking or slapping');
+  // Coming and going in ever new clothes: one household, one known beaver.
+  f.town.handle('k0', { t: 'wish', spot: null, text: 'a coat hook' });
+  const spent = () => (f.ledger as unknown as { spent: { facts: number } }).spent.facts, start = spent();
+  for (let i = 0; i < 300; i++) { f.town.leave('k0'); f.clock.now += 200; f.join(f.town, 'k0', { key: keys[0], coat: { fur: i % 5, scarf: '#112233', hat: null } }); }
+  assert.ok(spent() - start < 8, String(spent() - start));
+  let kept = 0, refused = 0;
+  for (let i = 0; i < 90; i++) { const r = await me(keys[i % 12]!, { action: 'put', id: `n${i}`, title: `Note ${i}`, text: 'x', base: 0 }); if (r.status === 200) kept++; else refused++; }
+  assert.ok(kept >= 55 && kept <= 65 && refused > 20, `${kept} kept, ${refused} refused`);
+});
+test('long registrations make room for sign-ins, and pestering the way out keeps nobody in', async () => {
+  const f = await signIn(), far = 'https://c.example/' + 'x'.repeat(480), inside = await (await f.swap(await f.code())).json() as { refresh_token: string };
+  for (let i = 0; i < 700; i++) { f.clock.now += 10_000; const r = await f.call('/oauth/register', { client_name: 'Long', redirect_uris: [`${far}1`, `${far}2`, `${far}3`, `${far}4`] }); assert.equal(r.status, 201, String(i)); }
+  assert.ok(f.store.privateGet!('oauth')!.length < 1_200_000);
+  assert.equal((await f.refresh(inside.refresh_token)).status, 200, 'an agent already let in carries on');
+  assert.equal((await f.swap(await f.code())).status, 200, 'and may be let in again');
+  const leaver = f.join(f.town, 'z', { name: 'Zed' }), way = (key: string, body: unknown, from: string) => f.oauth.handle(new Request('https://town.example/me/forget', { method: 'POST', headers: { Origin: 'https://town.example', Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), from);
+  const pest = f.join(f.town, 'y');
+  for (let i = 0; i < 40; i++) await way(pest.key, { confirm: 'no' }, 'pest');
+  assert.equal((await way(leaver.key, { confirm: 'forget', take: true }, 'home')).status, 200);
+});
+test('two renewals in the same moment both stay good', async () => {
+  const f = await signIn(), first = await (await f.swap(await f.code())).json() as { refresh_token: string };
+  const [a, b] = await Promise.all([f.refresh(first.refresh_token), f.refresh(first.refresh_token)]);
+  const one = await a!.json() as { refresh_token: string };
+  assert.equal(b!.status, 200);
+  f.clock.now += 120_000;
+  assert.equal((await f.refresh(one.refresh_token)).status, 200, 'the first answer’s ticket works too');
+});
+test('however often an agent rewrites a note, its person’s own words can be brought back', () => {
+  let b = editNotebook(emptyNotebook(), { action: 'put', id: 'n', title: 'Six months', text: 'mine', base: 0 }, 'Ana', 1, 'c');
+  for (let i = 0; i < 12; i++) b = editNotebook(b, { action: 'put', id: 'n', title: 'Six months', text: `agent ${i}`, base: b.notes[0]!.rev }, 'Moth', 2, 'c', true);
+  let steps = 0;
+  while (b.notes[0]!.text !== 'mine' && steps++ < 20) b = editNotebook(b, { action: 'undo', id: 'n', base: b.notes[0]!.rev }, 'Ana', 3, 'c');
+  assert.equal(b.notes[0]!.text, 'mine');
+  assert.ok(steps <= 9);
+});
+test('a step is told only to those in the same place', () => {
+  const f = fixture(), a = f.join(f.town, 'a');
+  f.join(f.town, 'b');
+  const id = island(f, f.town, 'a', a.you.id, 'me');
+  f.town.handle('a', { t: 'place', where: id });
+  f.heard.length = 0;
+  f.clock.now += 1000; f.town.handle('a', { t: 'move', at: [1, 1, 8], yaw: 0, mode: 'sit', vy: 0 }); f.town.tick();
+  assert.ok(!f.heard.some((m) => m.t === 'moves' && m.to === 'b'));
+  assert.ok(f.heard.some((m) => m.t === 'moves' && m.to === 'a'));
 });

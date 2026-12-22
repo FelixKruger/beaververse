@@ -75,7 +75,10 @@ export class Sailing implements Ground {
     let mine: unknown = null;
     try { mine = JSON.parse(localStorage.getItem(shelf(id)) ?? 'null'); } catch { /* nothing readable waits */ }
     Object.assign(save, empty, mine ?? {}); this.selected = null;
+    this.forgetShelf(id);
   }
+  /** Taken back, or gone for good: either way nothing of theirs stays on the shelf. */
+  forgetShelf(id: string): void { try { localStorage.removeItem(`${saveKey()}:isles:${id}`); } catch { /* nothing kept there */ } }
   sync(own: OwnIsle[], removed: RemovedIsle | null, reconnect = false): void {
     const { game } = this;
     const local = game.save.islands;
@@ -310,7 +313,7 @@ export class Sailing implements Ground {
       // Whatever you dug or placed while looking at it stays, either way.
       const kept = c === 'keep' && this.where === here && this.view === view ? made() : null;
       if (kept) { this.isle = kept; view.patch(kept); this.keepMine(kept); } else if (this.view === view && this.isle) view.patch(this.isle);
-      game.answerOffer(!!kept, o.id);
+      game.answerOffer(!!kept, o.id); game.making.nextOffer();
     } });
   }
 

@@ -466,6 +466,7 @@ export class Ledger {
     if (base) Object.assign(this.world, base);
     for (const f of facts) change(this.world, f);
     this.since = facts.length;
+    if (this.world.rim.length === SLOTS && this.world.full === null) this.world.full = now;
     for (const i of [...Object.values(this.world.isles), ...Object.values(this.world.removed)]) this.heavy.set(i.id, JSON.stringify(i.isle).length);
     try { const kept = JSON.parse(store.privateGet?.('spent') ?? 'null') as { day: number; facts: number } | null; if (kept && Number.isSafeInteger(kept.day) && Number.isSafeInteger(kept.facts)) this.spent = kept; } catch { /* counted afresh */ }
     for (const k of Object.values(this.world.people)) if (k.hash) this.byHash.set(k.hash, k);
@@ -512,10 +513,17 @@ export class Ledger {
     return this.heavy.size >= RULES.isles || letters > RULES.isleLetters ? 'The lake is full just now. Save your island as a file, and it will fit when there is room again.' : null;
   }
 
-  private count(fact: Fact): void {
+  /** Every lasting write counts towards the day, also those that are not facts of the town, like a page of somebody's notebook. */
+  wrote(): void {
     const day = dayOf(Date.now());
     this.spent = { day, facts: (this.spent.day === day ? this.spent.facts : 0) + 1 };
     if (this.spent.facts % 100 === 0) this.store.privateSet?.('spent', JSON.stringify(this.spent));
+  }
+  /** New clothes at the door: a few times, then now and then. */
+  mayChange(id: string, now: number): boolean { return paced(this.dressing, id, () => new Allowance(3, 1 / 300)).take(now); }
+  private readonly dressing = new Map<string, Allowance>();
+  private count(fact: Fact): void {
+    this.wrote();
     for (const listen of this.recorded) listen(fact);
     // Islands are heavy, and a browser tab only has about 5 MB to keep a town in.
     this.weight += fact.k === 'isle' || fact.k === 'isle-put' || fact.k === 'isle-earth' ? JSON.stringify(fact).length : 500;
@@ -538,8 +546,10 @@ export class Ledger {
   }
   remember(key: string): Keeper | null {
     const found = this.find(key)?.keeper;
-    if (found && !this.world.people[found.id]) this.record({ k: 'person', at: Date.now(), keeper: found });
-    return found ?? null;
+    if (!found || this.world.people[found.id]) return found ?? null;
+    if (this.full(Date.now()) || Object.keys(this.world.people).length >= RULES.beavers) return null;
+    this.record({ k: 'person', at: Date.now(), keeper: found });
+    return found;
   }
   forget(owner: string, take: boolean, key: string): void {
     if (!this.store.erase) throw new Error('This store cannot erase a person.');
@@ -548,12 +558,13 @@ export class Ledger {
     // A dig still waiting to be written would put them back in the town's memory a moment later.
     this.digging.delete(owner);
     this.store.privateSet?.(`forgot:${sha256('erased:'+key)}`,'1');
+    // First everything small that names them, so the clean-up below also wipes where it stood.
+    forgetReports(this.store, owner);
     const next = forgotten(this.world, owner, take);
     this.store.erase(next, owner);
     Object.assign(this.world, next);
     for (const [hash, p] of this.byHash) if (p.id === owner) this.byHash.delete(hash);
     for (const [hash, p] of this.expected) if (p.keeper.id === owner) this.expected.delete(hash);
-    forgetReports(this.store, owner);
     for (const hat of this.thrown.keys()) if (!next.people[pieceById(next, hat)?.by ?? '']) this.thrown.delete(hat);
     this.heavy.clear(); for (const i of [...Object.values(next.isles), ...Object.values(next.removed)]) this.heavy.set(i.id, JSON.stringify(i.isle).length);
     for (const room of this.rooms) room.erased(owner);
@@ -797,7 +808,7 @@ export class Room {
     const wanted = h.name === null || h.name === undefined || h.name === keeper.name ? null : readName(h.name), coat = readCoat(h.coat) ?? keeper.coat;
     const name = wanted?.ok ? wanted.name : keeper.name, chosen = wanted?.ok ? !isFriendlyName(name) : keeper.chosen;
     if (!this.known(keeper)) Object.assign(keeper, { name, chosen, coat });
-    else if (name !== keeper.name || JSON.stringify(coat) !== JSON.stringify(keeper.coat)) try { this.ledger.record({ k: 'coat', at: now, by: keeper.id, coat, name, chosen }); } catch (error) { console.error(error); }
+    else if ((name !== keeper.name || JSON.stringify(coat) !== JSON.stringify(keeper.coat)) && !this.ledger.full(now) && this.ledger.mayChange(keeper.id, now)) try { this.ledger.record({ k: 'coat', at: now, by: keeper.id, coat, name, chosen }); } catch (error) { console.error(error); }
 
     const me: Person = { id: keeper.id, name, coat, at: [GATE.x, GATE.y, GATE.z], yaw: GATE.yaw, mode: 'hold', companion: null };
     const p: Here = { client, me, keeper, hidden: readHidden(h.hidden), held: null, heldOut: null, allow: known?.allow ?? new Map(), reach: Infinity, movedAt: now, moved: false, vy: 0, knows: new Map(), saw: new Map(), warned: 0, isleLater: new Map(), wrote: new Map() };
@@ -839,7 +850,9 @@ export class Room {
     this.everyone({ t: 'leave', id: p.me.id });
     this.lastLeft = Math.floor(this.now() / 3_600_000) * 3_600_000;
     this.presence();
-    if (this.known(p.keeper)) try { this.ledger.record({ k: 'seen', at: this.now(), by: p.me.id }); } catch (error) { console.error(error); }
+    // Written down only when it clears some news, or when the last time is long ago.
+    const { seen } = this.ledger.world.people[p.me.id] ?? { seen: Infinity }, news = this.ledger.world.news[p.me.id]?.length;
+    if (this.known(p.keeper) && (news || this.now() - seen > 6 * 3_600_000) && !this.ledger.full(this.now())) try { this.ledger.record({ k: 'seen', at: this.now(), by: p.me.id }); } catch (error) { console.error(error); }
     this.door?.left(this, p.me.id);
   }
 
@@ -1094,9 +1107,9 @@ export class Room {
     this.folk.sim.fright(x, z);
     this.everyone({ t: 'wave', wave });
     if (first) {
+      // A slap alone is no reason to write a visitor down. If they keep nothing, their next first slap is a first again.
       p.keeper.slapped = true;
-      const now = this.now();
-      if (this.known(p.keeper)) this.ledger.record({ k: 'slapped', at: now, by: p.me.id }); else this.remember(p, now);
+      if (this.known(p.keeper) && !this.ledger.full(this.now())) this.ledger.record({ k: 'slapped', at: this.now(), by: p.me.id });
     }
     return null;
   }
@@ -1145,7 +1158,10 @@ export class Room {
     const moved = [...this.people.values()].filter((p) => p.moved);
     if (!moved.length) return;
     this.lastMoves = now;
-    this.everyone({ t: 'moves', m: moved.map(({ me, vy }) => [me.id, ...me.at, me.yaw, MODES.indexOf(me.mode), vy, this.pitches.get(me.id) ?? 0]) });
+    // Town and islands use the same numbers, so a step is only told to those who are in the same place.
+    const steps = new Map<string | null, Extract<ToYou, { t: 'moves' }>>();
+    for (const { me, vy } of moved) { const place = me.place ?? null; let s = steps.get(place); if (!s) steps.set(place, s = { t: 'moves', m: [] }); s.m.push([me.id, ...me.at, me.yaw, MODES.indexOf(me.mode), vy, this.pitches.get(me.id) ?? 0]); }
+    for (const p of this.people.values()) { const s = steps.get(p.me.place ?? null); if (s) this.send(p.client, s); }
     for (const p of moved) p.moved = false;
   }
   private releasePaw(p: Here): void {

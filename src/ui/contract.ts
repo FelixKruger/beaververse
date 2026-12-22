@@ -31,7 +31,7 @@ export interface PanelData {
   beads: Bead[];
   guessing?: boolean;
   settings: Settings;
-  me: { name: string; coat: Coat; keyLink: string; friendLink: string; friends: boolean };
+  me: { name: string; coat: Coat; keyLink: string; friendLink: string; friends: boolean; /** Names of the other beavers this browser knows. */ others?: string[] };
   isle: MyIsle;
   isles: IsleCard[];
   news: News[];
@@ -46,6 +46,8 @@ export interface PanelData {
 /** Everything the player can do through the screen. */
 export interface UiEvents {
   build(what: string, id?: string): void;
+  /** Be another of the beavers this browser knows. */
+  swap(n: number): void;
   meet(what: 'invite' | 'watch' | 'wave' | 'go' | 'card' | 'paw' | 'release' | 'hide' | 'report' | 'whisper', id?: string, text?: string): void;
   jump(): void;
   jumpRelease(): void;

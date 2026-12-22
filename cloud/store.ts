@@ -9,7 +9,7 @@ export function cloudStore(storage: Storage, seed?: unknown): Store {
   sql.exec('CREATE TABLE IF NOT EXISTS private (key TEXT PRIMARY KEY, body TEXT NOT NULL)');
   function put(key: string, value: string | null): void {
     sql.exec("UPDATE private SET body = printf('%*s', length(CAST(body AS BLOB)), '') WHERE key = ?", key);
-    if (value === null) sql.exec('DELETE FROM private WHERE key = ?', key);
+    if (value === null) { sql.exec("UPDATE private SET key = printf('%*s', length(key), '') WHERE key = ?", key); sql.exec("DELETE FROM private WHERE key LIKE ' %'"); }
     else sql.exec('INSERT INTO private VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET body=excluded.body', key, value);
   }
   return {
@@ -23,7 +23,7 @@ export function cloudStore(storage: Storage, seed?: unknown): Store {
         sql.exec("UPDATE events SET body = printf('%*s', length(CAST(body AS BLOB)), '')");
         sql.exec("UPDATE picture SET body = printf('%*s', length(CAST(body AS BLOB)), '')");
         sql.exec("UPDATE private SET body = printf('%*s', length(CAST(body AS BLOB)), '') WHERE key = ?", `notes:${owner}`);
-        sql.exec('DELETE FROM events'); sql.exec('DELETE FROM picture'); sql.exec('DELETE FROM private WHERE key = ?', `notes:${owner}`);
+        sql.exec('DELETE FROM events'); sql.exec('DELETE FROM picture'); sql.exec("UPDATE private SET key = printf('%*s', length(key), '') WHERE key = ?", `notes:${owner}`); sql.exec("DELETE FROM private WHERE key LIKE ' %'");
         const body = JSON.stringify(world);
         for (let at = 0, part = 0; at < body.length; part++) { let end = Math.min(body.length, at + 128_000); const c = body.charCodeAt(end - 1); if (end < body.length && c >= 0xd800 && c <= 0xdbff) end--; sql.exec('INSERT INTO picture VALUES (?,0,?)', part, body.slice(at, end)); at = end; }
       });
