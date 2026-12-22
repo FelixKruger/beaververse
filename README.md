@@ -40,7 +40,7 @@ You come down a flume and land by a pond with two stumps. Slap your tail on one.
 
 Chew a log and its shape becomes a note. Put it in the rim and every ring that passes plays it. It's only half a chord though, and you can't play the other half yourself. Somebody else has to fill the gap across the water.
 
-If somebody's around, wave, or hold out a paw. If nobody is, try the Dusk Bell, every day at 08:00 and 20:00 UTC. It's there so people who want to meet can pick the same moment.
+If somebody's around, wave, or say hello in the town chat (press Enter). If nobody is, try the Dusk Bell, every day at 08:00 and 20:00 UTC. It's there so people who want to meet can pick the same moment.
 
 ## Your own island, on your own GitHub
 
