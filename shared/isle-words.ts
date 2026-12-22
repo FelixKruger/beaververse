@@ -2,6 +2,7 @@
 import { plainIsle, readIsle } from './isle.ts';
 import type { Isle, Placed } from './isle.ts';
 import { COLOURS, dice, measure, meant, shift, sketch } from './sketch.ts';
+import { withSpring } from './spring.ts';
 
 export interface Dream { isle: Isle; got: string[]; missed: string[]; surprise: string }
 
@@ -291,6 +292,8 @@ function nameFrom(words: string, fallback: string): string {
  * are never touched. It always takes one small liberty of its own and says which in `surprise`.
  */
 export function dream(words: string, seed: number, from?: Isle): Dream {
+  const running = /\b(?:streams?|waterfalls?|springs?(?: on the hill)?|river through the middle)\b/i.exec(words);
+  if (running) words = words.replace(running[0], '');
   const said = words.slice(0, 400), r = dice(seed), fresh = !from, start = from ? readIsle(JSON.parse(JSON.stringify(from))) ?? plainIsle(seed) : plainIsle(Math.floor(seed) % 2 ** 31 || 1);
   const m: Making = { isle: start, r, set: new Set(), fresh, bare: false, added: new Set() }, got: string[] = [], missed: string[] = [];
   if (fresh) {
@@ -357,7 +360,9 @@ export function dream(words: string, seed: number, from?: Isle): Dream {
     surprise = n?.line ?? (got.length ? 'Done, and I touched nothing else.' : 'I could not find a place or a weather in that.');
     m.isle.keep = from!.keep.map((k) => [...k] as [number, number]);
   }
-  const isle = readIsle(m.isle) ?? plainIsle(seed);
+  let isle = readIsle(m.isle) ?? plainIsle(seed);
+  if (running) { isle = withSpring(isle, !/^spring/i.test(running[0])); got.push(running[0]); }
+  else if (fresh && !m.bare && isle.land.shape === 'round' && isle.land.height >= 5 && seed % 4 === 0) isle = withSpring(isle, false);
   isle.keep = m.isle.keep.map((k) => [k[0], k[1]]);
   return { isle, got, missed: [...new Set(missed)], surprise };
 }

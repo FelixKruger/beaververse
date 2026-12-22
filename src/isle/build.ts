@@ -25,6 +25,9 @@ import type { Tones } from './tones.ts';
 import { Grove, WAIST } from './trees.ts';
 import { IsleWater } from './water.ts';
 import { Puffs, Weather } from './weather.ts';
+import { Stream } from './stream.ts';
+import type { EarthPatch } from '../../shared/earth.ts';
+import { rooted } from './roots.ts';
 
 export { makeLeafBoat } from './boat.ts';
 export type { LeafBoat } from './boat.ts';
@@ -54,6 +57,8 @@ export interface IsleView extends Part {
   hear(on: Hears, at: P3, reach?: number): void;
   /** Set this to give the things here a voice. `inBeats` is how far off the note is. */
   onNote: ((midi: number, at: P3, inBeats: number) => void) | null;
+  stream: Stream;
+  sculpt(patch: EarthPatch): void;
   dispose(): void;
 }
 
@@ -61,7 +66,7 @@ const CHANGE = 1.5;
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const LAMPS = 30, SOLIDS = 220, RIBBONS = 14, DISCS = 64;
 
-interface Stood { spec: Placed; holder: Group; view: ThingView | null; from: Vector3; to: Vector3; size: number; gone: boolean; age: number }
+interface Stood { spec: Placed; holder: Group; view: ThingView | null; from: Vector3; to: Vector3; drift: Vector3; size: number; gone: boolean; age: number }
 /** Bits of an older island on their way out, or a newer one on its way in. */
 interface Moving { object: Object3D; from: number; to: number; done?: () => void }
 
@@ -72,6 +77,8 @@ export function buildIsle(first: Isle, stage: Stage): IsleView {
   setTones(u, tones);
   u.uSnow.value = snowOn(isle);
   let ground = new IsleGround(shape, u, null);
+  let stream = new Stream(isle, u);
+  if (isle.earth?.dig) ground.sculpt((x, z) => stream.earth.difference(x, z));
   const grass = isleGrass(u), board = nameBoard(isle.name), ridges = horizon(isle);
   let change = 1, wide = { land: false, level: isle.water.level, was: isle.water.level };
   const floor = (x: number, z: number) => ground.height(x, z, blend());
@@ -91,35 +98,41 @@ export function buildIsle(first: Isle, stage: Stage): IsleView {
   const discPool: Extract<Deck, { kind: 'disc' }>[] = Array.from({ length: DISCS }, () => ({ kind: 'disc', x: 0, y: 0, z: 0, r: -1 }));
   const things = new Map<string, Stood>();
   const moving: Moving[] = [];
-  let ribbon: Mesh | null = null, kept = -1, props: Props, before: { wind: number; wx: number; wz: number; fogY: number } | null = null, gone = false;
+  let ribbon: Mesh | null = null, kept = -1, props: Props, roots: () => void = () => {}, before: { wind: number; wx: number; wz: number; fogY: number } | null = null, gone = false;
   const hourBefore = stage.hour;
   const skyNow = { hour: isle.sky.hour, tint: new Color(isle.sky.tint), wind: isle.air.wind, mist: isle.air.mist }, skyWas = { ...skyNow, tint: skyNow.tint.clone() };
   let tonesWas = tones, snowWas = u.uSnow.value;
 
   const boatOut: Boat = Object.assign(new Group(), { update: boat.update, seat: boat.seat });
   boatOut.add(boat.group);
-  group.add(ground.mesh, grass, water.lake, ...high, ridges, boatOut);
+  group.add(ground.mesh, grass, water.lake, ...high, ridges, boatOut, stream.group);
   if (water.bed) group.add(water.bed);
   if (billows) group.add(billows.mesh);
 
   const view: IsleView = {
     group, lamps: [...lampPool, ...weather.lamps, boat.lamp], solids: solidPool, decks: [...ribbonPool, ...discPool], unmirrored: [], floor,
     water(x, z) {
+      const running = stream.water(x, z);
       const pool = shape.pool(x, z);
-      if (pool !== null && blend() > 0.9 && pool > u.uWaterY.value) return pool;
+      if (pool !== null && blend() > 0.9 && pool > u.uWaterY.value) return Math.max(pool, running ?? -Infinity);
+      if (running !== null && running > u.uWaterY.value) return running;
       return floor(x, z) < u.uWaterY.value - 0.02 ? u.uWaterY.value : null;
     },
     spawn: { at: [0, 0, 0], yaw: 0 }, gravity: isle.air.gravity, hour: isle.sky.hour, trees: [], boat: boatOut, onNote: null,
-    patch, tick,
+    patch, tick, stream,
+    sculpt(p) {
+      stream.patch(p); isle.earth = stream.earth.earth;
+      if (p.cells.length) { ground.sculpt((x, z) => stream.earth.difference(x, z)); roots(); for (const g of groves) g.place(floor); for (const s of things.values()) { s.to.copy(seat(s.spec)); s.from.copy(s.to); } pools(); }
+    },
     drawMirror() { water.drawMirror(stage, [grass, ...view.unmirrored]); },
-    splash(x, z, strength = 1) { water.splash(x, z, strength); },
+    splash(x, z, strength = 1) { water.splash(x, z, strength); stream.splash(x, z, strength); },
     hear(on, at, reach = 9) { const beat = beatNow(); for (const s of things.values()) if (s.view && Math.hypot(s.holder.position.x - at[0], s.holder.position.z - at[2]) < reach + s.view.radius) s.view.hear(on, beat); },
     dispose() {
       gone = true;
       if (before) { U.uWind.value.set(before.wx, before.wz, before.wind, U.uWind.value.w); U.uFog.value.y = before.fogY; stage.setHour(hourBefore); }
       for (const s of things.values()) { s.view?.dispose(); s.holder.removeFromParent(); }
       for (const m of moving) m.done?.();
-      ground.dispose(); water.dispose(); weather.dispose(); billows?.dispose(); groves.forEach((g) => g.dispose()); board.dispose();
+      ground.dispose(); stream.dispose(); water.dispose(); weather.dispose(); billows?.dispose(); groves.forEach((g) => g.dispose()); board.dispose();
       group.traverse((o) => { if (o instanceof Mesh) o.geometry.dispose(); });
       group.removeFromParent();
     },
@@ -127,7 +140,8 @@ export function buildIsle(first: Isle, stage: Stage): IsleView {
 
   growTrees(null);
   for (const g of groves) { g.step(1); g.place(floor); }
-  props = dressIsle(isle, shape, (x, z) => ground.field.at(x, z), tones, allPlants(), board.face);
+  props = dressIsle(isle, shape, (x, z) => ground.natural(x, z), tones, allPlants(), board.face);
+  roots = rooted(props, stream.earth); roots();
   group.add(props.group);
   settle(); place(isle.things, true); pools();
   return view;
@@ -185,7 +199,7 @@ export function buildIsle(first: Isle, stage: Stage): IsleView {
       const to = seat(spec), old = things.get(spec.id);
       if (old) { old.spec = spec; old.from.copy(old.holder.position); old.to.copy(to); old.age = 0; old.holder.rotation.y = spec.yaw; continue; }
       const holder = new Group(); holder.position.copy(to); holder.rotation.y = spec.yaw; holder.scale.setScalar(atOnce ? 1 : 0.001);
-      const s: Stood = { spec, holder, view: null, from: to.clone(), to, size: 1, gone: false, age: atOnce ? 9 : 0 };
+      const s: Stood = { spec, holder, view: null, from: to.clone(), to, drift: new Vector3(), size: 1, gone: false, age: atOnce ? 9 : 0 };
       things.set(spec.id, s); group.add(holder);
       void import('../make/build.ts').then((make) => {
         if (gone || s.gone) return;
@@ -213,6 +227,8 @@ export function buildIsle(first: Isle, stage: Stage): IsleView {
     if (next.name !== was.name) board.write(next.name);
     const land = !same(was.land, next.land) && (was.land.shape !== next.land.shape || was.land.size !== next.land.size || was.land.height !== next.land.height) || was.seed !== next.seed, level = was.water.level !== next.water.level;
     wide = { land, level: next.water.level, was: u.uWaterY.value };
+    if (land || level) { stream.dispose(); stream = new Stream(next, u); group.add(stream.group); view.stream = stream; }
+    else if (!same(was.earth, next.earth)) stream.load(next.earth ?? { v: 1, dig: '', springs: [], dams: [] });
     if (land) {
       const old = ground, cloudy = (was.land.shape === 'cloud') !== (next.land.shape === 'cloud'), floats = next.land.shape === 'cloud' || was.land.shape === 'cloud';
       shape = makeShape(next);
@@ -225,11 +241,13 @@ export function buildIsle(first: Isle, stage: Stage): IsleView {
       for (const h of high) { group.add(h); moving.push({ object: h, from: -4, to: 0 }); }
       const mist = billows; billows = billow(shape, next); if (mist) moving.push({ object: mist.mesh, from: 0, to: -6, done: () => { mist.mesh.removeFromParent(); mist.dispose(); } }); if (billows) group.add(billows.mesh);
     }
+    if (next.earth?.dig || was.earth?.dig) { ground.sculpt((x, z) => stream.earth.difference(x, z)); if (!land && !level) roots(); }
     const replant = land || kindOrLeaf(was) !== kindOrLeaf(next) || was.trees.count !== next.trees.count || !same(was.keep, next.keep) || was.air.gravity !== next.air.gravity;
     if (replant) growTrees(groves[groves.length - 1] ?? null);
     if (land || level || replant || was.land.color !== next.land.color || !same(was.things, next.things) || (was.falls.what === 'snow') !== (next.falls.what === 'snow') || was.air.gravity !== next.air.gravity) {
       const old = props; board.face.removeFromParent();
-      props = dressIsle(next, shape, (x, z) => ground.field.at(x, z), tones, allPlants(), board.face);
+      props = dressIsle(next, shape, (x, z) => ground.natural(x, z), tones, allPlants(), board.face);
+      roots = rooted(props, stream.earth); roots();
       group.add(props.group);
       // Only a change of land or water sends the stones under and brings new ones up. Otherwise they swap where they stand.
       if (land || level) moving.push({ object: old.group, from: 0, to: -5 - next.land.height * 0.4, done: () => drop(old.group) }, { object: props.group, from: -5 - next.land.height * 0.4, to: 0 }); else drop(old.group);
@@ -266,6 +284,7 @@ export function buildIsle(first: Isle, stage: Stage): IsleView {
   function tick(dt: number, time: number): void {
     before ??= { wind: U.uWind.value.z, wx: U.uWind.value.x, wz: U.uWind.value.y, fogY: U.uFog.value.y };
     step(dt);
+    stream.tick(dt);
     paintSky();
     weather.setTint(skyNow.tint);
     weather.tick(dt, U.uTime.value, stage.camera, stage.focus, surface);
@@ -280,8 +299,16 @@ export function buildIsle(first: Isle, stage: Stage): IsleView {
       if (s.holder.scale.x !== 1) s.holder.scale.setScalar(k >= 1 ? 1 : Math.max(0.001, Math.max(s.holder.scale.x >= 1 ? 1 : 0, pop)));
       s.holder.position.lerpVectors(s.from, s.to, ease(0, 1, s.age / CHANGE));
       if (!s.view) continue;
+      const light = s.view.radius < 1.1 && s.spec.thing.parts.every(p => ['wood', 'bark', 'leaf', 'cloth'].includes(p.m ?? 'wood'));
+      if (light) {
+        s.holder.position.add(s.drift);
+        const waterY = stream.water(s.holder.position.x, s.holder.position.z);
+        if (waterY !== null && waterY > s.holder.position.y + 0.1) { const [vx, vz] = stream.current(s.holder.position.x, s.holder.position.z); s.drift.x += vx * dt * 0.3; s.drift.z += vz * dt * 0.3; s.holder.position.y = waterY + 0.03; s.holder.rotation.z = Math.sin(time * 2 + s.to.x) * 0.08; }
+      }
       const d = Math.hypot(player.x - s.holder.position.x, player.z - s.holder.position.z);
       if (d < s.view.radius + 2.4) s.view.hear('near', beat);
+      const flowing = stream.current(s.holder.position.x, s.holder.position.z);
+      if (Math.hypot(...flowing) > 0.3 && stream.water(s.to.x, s.to.z) !== null) s.view.hear('wave', beat);
       if (d < 70) s.view.update(dt, beat);
       for (const l of s.view.lamps) near.push({ d, l });
     }

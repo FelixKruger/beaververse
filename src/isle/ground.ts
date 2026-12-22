@@ -19,7 +19,7 @@ const SEEN = -2.9;
 export function isleUniforms() {
   const c = () => ({ value: new Color() });
   return {
-    uLandMap: { value: null as DataTexture | null }, uCoverMap: { value: null as DataTexture | null }, uLandHalf: { value: 1 }, uWaterY: { value: 0 },
+    uLandMap: { value: null as DataTexture | null }, uCoverMap: { value: null as DataTexture | null }, uMudMap: { value: null as DataTexture | null }, uLandHalf: { value: 1 }, uWaterY: { value: 0 },
     uTone: { value: [new Color(), new Color(), new Color(), new Color()] },
     uShore: c(), uEarth: c(), uEarthDark: c(), uRock: c(), uRockDark: c(), uBed: c(), uShallow: c(), uDeepCol: c(), uSnow: { value: 0 },
   };
@@ -39,8 +39,8 @@ export class Field {
     const h = (this.half = shape.half), step = (h * 2) / CELLS;
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) this.H[j * N + i] = shape.height(-h + i * step, -h + j * step);
   }
-  at(x: number, z: number): number {
-    const { half, H } = this, step = (half * 2) / CELLS;
+  at(x: number, z: number, H: Float32Array = this.H): number {
+    const { half } = this, step = (half * 2) / CELLS;
     if (Math.abs(x) >= half || Math.abs(z) >= half) return DEEP;
     const u = Math.min(CELLS - 0.001, (x + half) / step), v = Math.min(CELLS - 0.001, (z + half) / step), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, o = j * N + i;
     return (H[o]! * (1 - a) + H[o + 1]! * a) * (1 - b) + (H[o + N]! * (1 - a) + H[o + N + 1]! * a) * b;
@@ -48,7 +48,7 @@ export class Field {
 }
 
 const GROUND_GLSL = /* glsl */ `
-uniform sampler2D uLandMap, uCoverMap; uniform float uLandHalf, uWaterY, uSnow;
+uniform sampler2D uLandMap, uCoverMap, uMudMap; uniform float uLandHalf, uWaterY, uSnow;
 uniform vec3 uTone[4]; uniform vec3 uShore, uEarth, uEarthDark, uRock, uRockDark, uBed;
 vec2 landUv(vec2 xz) { return ((xz + uLandHalf) / (2.0 * uLandHalf) * ${CELLS.toFixed(1)} + 0.5) / ${N.toFixed(1)}; }`;
 const TONE_GLSL = /* glsl */ `vec3 grassTone(vec2 xz) {
@@ -104,7 +104,7 @@ function groundMaterial(u: IsleUniforms): MeshLambertMaterial {
           c = mix(c, uBed * (0.6 + 0.6 * fine.r), smoothstep(0.0, 2.6, -up) * 0.75);
           vec4 dent = WALLN(vec2(0.36), vec2(0.0)), ledge = WALLN(vec2(0.045, 0.17), wob * 0.35); vec3 cut = (mix(vec3(0.0, 0.0, 1.0), vec3(1.0, 0.0, 0.0), turn) * (dent.x - 0.5) * 0.9 + vec3(0.0, (dent.y - 0.5) * 0.9 + (ledge.w - 0.5) * 0.55, 0.0)) * steep;
           gN = normalize(n0 - vec3(tilt.x, 0.0, tilt.y) * near - cut * (0.35 + 0.65 * near));
-          return c;
+          return c * (1.0 - 0.38 * texture2D(uMudMap, (p + uLandHalf) / (uLandHalf * 2.0)).r);
         }`)
       .replace('#include <lights_lambert_pars_fragment>', `
         varying vec3 vViewPosition; struct LambertMaterial { vec3 diffuseColor; float specularStrength; };
@@ -140,6 +140,8 @@ const texture = (data: Uint16Array<ArrayBuffer> | Uint8Array<ArrayBuffer>): Data
 export class IsleGround {
   readonly mesh: Mesh;
   readonly field: Field;
+  private readonly generated: Float32Array;
+  private readonly offsets: Float32Array;
   private readonly from: Field | null;
   private readonly u: IsleUniforms;
   private readonly map = new Uint16Array(N * N * 4);
@@ -150,9 +152,12 @@ export class IsleGround {
 
   constructor(shape: Shape, u: IsleUniforms, from: Field | null) {
     this.field = new Field(shape); this.from = from; this.u = u;
+    this.generated = this.field.H.slice();
     this.maps = texture(this.map);
     this.cover = texture(this.bakeCover(shape));
     this.mesh = new Mesh(shape.chunks.length ? floating(shape) : this.sheet(), groundMaterial(u));
+    const vertices = this.mesh.geometry.getAttribute('position');
+    this.offsets = Float32Array.from({ length: vertices.count }, (_, i) => vertices.getY(i) - this.field.at(vertices.getX(i), vertices.getZ(i)));
     this.mesh.receiveShadow = true; this.mesh.castShadow = true; this.mesh.name = 'isle ground';
     if (from && !shape.chunks.length) {
       const P = this.mesh.geometry.getAttribute('position') as BufferAttribute, to = Float32Array.from({ length: P.count }, (_, i) => P.getY(i));
@@ -163,6 +168,15 @@ export class IsleGround {
   }
 
   height(x: number, z: number, k = 1): number { return k < 1 && this.from ? lerp(this.from.at(x, z), this.field.at(x, z), k) : this.field.at(x, z); }
+  natural(x: number, z: number): number { return this.field.at(x, z, this.generated); }
+
+  sculpt(difference: (x: number, z: number) => number): void {
+    const { half, H } = this.field, step = half * 2 / CELLS;
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) H[j * N + i] = this.generated[j * N + i]! + difference(-half + i * step, -half + j * step);
+    const p = this.mesh.geometry.getAttribute('position') as BufferAttribute;
+    for (let i = 0; i < p.count; i++) { const y = this.field.at(p.getX(i), p.getZ(i)) + this.offsets[i]!; p.setY(i, y); if (this.rise) this.rise.to[i] = y; }
+    p.needsUpdate = true; this.mesh.geometry.computeVertexNormals(); this.mesh.geometry.computeBoundingSphere(); this.morph(1);
+  }
 
   /** Bring the ground part of the way from what it was to what it is. */
   morph(k: number): void {
@@ -257,6 +271,7 @@ export function isleGrass(u: IsleUniforms): Mesh {
       kept.onBeforeCompile(s, gl);
       Object.assign(s.uniforms, u as Record<string, IUniform>);
       s.vertexShader = s.vertexShader.replace(/vec3 grassTone\(vec2 xz\) \{[\s\S]*?\n\}/, `uniform vec3 uTone[4]; uniform float uSnow;\n${TONE_GLSL}`);
+      s.vertexShader = s.vertexShader.replace('void main()', 'uniform sampler2D uMudMap;\nvoid main()').replace('float gust = gustAt(xz);', 'keep *= 1.0 - texture2D(uMudMap, (xz + uLandHalf) / (2.0 * uLandHalf)).r; float gust = gustAt(xz);');
     };
     m.customProgramCacheKey = () => key;
     mesh.material = m;

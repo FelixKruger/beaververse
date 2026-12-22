@@ -3,6 +3,8 @@
 import { FlopBook } from './flop.ts';
 import { ISLE_BYTES, readIsle } from './isle.ts';
 import type { Isle } from './isle.ts';
+import { patchEarth, readEarthPatch } from './earth.ts';
+import type { EarthPatch } from './earth.ts';
 import { RINGS, bite, plainLog, readLog } from './log.ts';
 import type { LogShape } from './log.ts';
 import { BELL, GATE, SHORTCUTS, SPOTS, TREE } from './plan.ts';
@@ -79,6 +81,7 @@ export type Fact =
   | { k: 'wish-is'; at: number; id: string; state: Wish['state']; note?: string; by?: string }
   | { k: 'isle'; at: number; by: string; id: string; isle: Isle }
   | { k: 'isle-put'; at: number; by: string; id: string; isle: Isle; repo?: string }
+  | { k: 'isle-earth'; at: number; by: string; id: string; patch: EarthPatch }
   | { k: 'isle-delete'; at: number; by: string; id: string }
   | { k: 'isle-restore'; at: number; by: string; id: string }
   | { k: 'link'; at: number; by: string; id: string; repo: string }
@@ -374,6 +377,7 @@ function change(w: World, f: Fact): Told[] {
       if (f.state === 'built' && was !== 'built' && f.by !== wish.by) tell(wish.by, { kind: 'built', at: f.at, text: `Somebody made your wish: "${wish.text}"`, ...(wish.spot ? { go: spotPlace(wish.spot) } : {}) });
       break;
     }
+    case 'isle-earth': { const i = Object.values(w.isles).find(i => i.id === f.id); if (i) { i.isle = { ...i.isle, earth: patchEarth(i.isle.earth, f.patch) }; i.at = f.at; } break; }
     case 'isle-put': { const key = Object.keys(w.isles).find((k) => w.isles[k]!.id === f.id) ?? f.id; w.isles[key] = { id: f.id, by: f.by, isle: f.isle, at: f.at, ...(f.repo ? { repo: f.repo } : {}) }; break; }
     case 'isle-delete': { const key = Object.keys(w.isles).find((k) => w.isles[k]!.id === f.id); if (key) { const i = w.isles[key]!; w.removed[f.by] = { id: i.id, isle: i.isle, at: i.at, deleted: f.at, ...(i.repo ? { repo: i.repo } : {}) }; delete w.isles[key]; if (key === f.by) delete w.links[f.by]; } break; }
     case 'isle-restore': { const i = w.removed[f.by]; if (i?.id === f.id) { w.isles[i.id] = { id: i.id, by: f.by, isle: i.isle, at: f.at, ...(i.repo ? { repo: i.repo } : {}) }; delete w.removed[f.by]; } break; }
@@ -530,7 +534,7 @@ type Kind = ToRoom['t'];
 /** How often each kind of message may come from one person: this many at once, then this many a second. */
 const PACE_OF: Record<Kind, [most: number, perSecond: number]> = {
   hello: [4, 0.2], move: [50, 30], slap: [4, 1.6], log: [6, 0.5], thing: [4, 0.1], 'plonk-hat': [3, 0.07], undo: [6, 0.5], wish: [3, 0.02], phrase: [4, 0.5], say: [6, 0.8], paw: [4, 0.5], coat: [5, 0.3], report: [4, 0.01],
-  'agent-invite': [4, 0.1], 'agent-mine': [4, 0.5], 'agent-home': [6, 1], 'agent-tell': [6, 0.5], 'agent-allow': [6, 0.5], 'offer-answer': [10, 1], 'isle-save': [6, 0.012], 'isle-act': [12, 0.05], 'isle-link': [3, 0.02], place: [8, 0.5], ping: [6, 1],
+  'agent-invite': [4, 0.1], 'agent-mine': [4, 0.5], 'agent-home': [6, 1], 'agent-tell': [6, 0.5], 'agent-allow': [6, 0.5], 'offer-answer': [10, 1], 'isle-save': [6, 0.012], 'isle-earth': [24, 12], 'isle-act': [12, 0.05], 'isle-link': [3, 0.02], place: [8, 0.5], ping: [6, 1],
 };
 /** Metres a second. The flume is fast; nobody walks this fast. */
 const TOP_SPEED: Partial<Record<Mode, number>> = { ride: 32, air: 24, flail: 24, flop: 16 };
@@ -751,6 +755,15 @@ export class Room {
         return null;
       }
       case 'isle-act': return this.isleAct(p, m, now);
+      case 'isle-earth': {
+        const old = ownIsles(this.ledger.world, me).find(i => i.id === m.id && p.me.place === i.id), patch = readEarthPatch(m.patch);
+        if (!old) return 'Stand on your island to shape its land.';
+        if (!patch) return 'That paw-print is too large or unreadable.';
+        const isle = { ...old.isle, earth: patchEarth(old.isle.earth, patch) };
+        if (JSON.stringify(isle).length > ISLE_BYTES || !fitsIslands(this.ledger.world, me, isle, old.id)) return 'That island is too heavy to keep.';
+        const at = Math.max(now, old.at + 1); this.remember(p, now); p.wrote.set(old.id, at);
+        this.ledger.record({ k: 'isle-earth', at, by: me, id: old.id, patch }); return null;
+      }
       case 'isle-save': {
         const own = ownIsles(this.ledger.world, me), target = m.id ?? p.me.place;
         if (own.length && !own.some((i) => i.id === target && p.me.place === i.id)) return 'Stand on your island before changing it.';
@@ -906,7 +919,7 @@ export class Room {
     // An island somebody made may say anything, so it only travels between friends.
     const saved = Object.entries(this.ledger.world.isles).find(([, i]) => i.id === where);
     if (saved && (saved[1].by ?? saved[0]) !== p.me.id && saved[1].isle.door === 'me') return 'That island is just for its owner.';
-    const isle = where && this.friends && m.isle && JSON.stringify(m.isle).length < 60_000 ? readIsle(m.isle) : null;
+    const isle = where && this.friends ? saved?.[1].isle ?? (m.isle && JSON.stringify(m.isle).length < ISLE_BYTES ? readIsle(m.isle) : null) : null;
     p.me.place = where; p.isle = isle; p.reach = Infinity;
     this.everyone({ t: 'place', id: p.me.id, where, ...(isle ? { isle } : {}) }, p.client);
     return null;
@@ -1080,6 +1093,14 @@ export class Room {
     const w = this.ledger.world;
     this.sim.logs = w.rim.length;
     switch (f.k) {
+      case 'isle-earth': {
+        const isle = Object.values(w.isles).find(i => i.id === f.id)?.isle;
+        for (const p of this.people.values()) {
+          if (p.me.place === f.id) p.isle = isle;
+          if (p.me.place === f.id || p.me.id === f.by) this.send(p.client, { t: 'isle-earth', id: f.id, patch: f.patch, at: f.at, by: f.by });
+        }
+        break;
+      }
       case 'raise':
         for (const p of this.people.values()) {
           const rim = w.rim.map((l) => this.dressLog(l, p.me.id));

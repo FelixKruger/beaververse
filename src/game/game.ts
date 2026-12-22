@@ -473,6 +473,7 @@ export class Game {
         break;
       }
       case 'flops': this.flopJudges.receive(m.flop, m.best); break;
+      case 'isle-earth': this.sailing.shaped(m.id, m.patch, m.at, m.by); break;
       case 'moves': this.others.moves(m.m, this.time); break;
       case 'coat': { const o = this.others.all.get(m.id); if (o) { o.person.name = m.name; o.person.coat = m.coat; o.beaver.dress({ fur: m.coat.fur, scarf: m.coat.scarf }); } if (m.id === this.myId) this.name = m.name; break; }
       case 'wave': if (this.town.built) this.playWave(m.wave); break;
@@ -931,6 +932,7 @@ export class Game {
     if (this.phase === 'gate') me.mode = 'hold';
     if (this.chew) { me.mode = 'chew'; this.chew.update(dt); }
     this.carried?.update(dt);
+    if (this.sailing.paws.working) me.mode = 'chew';
     beaver.update(dt, { mode: me.mode, speed: me.speed, vy: me.vel.y, charge: this.phase === 'gate' ? this.strain : this.chew ? this.chew.effort : me.charge, lean: me.lean, turn: me.turn, wet: me.wet, look: this.current ? this.current.at : null });
   }
 

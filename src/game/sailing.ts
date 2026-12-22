@@ -18,10 +18,19 @@ import { plainIsle, readIsle, WAYS } from '../../shared/isle.ts';
 import type { Isle } from '../../shared/isle.ts';
 import type { Offer } from '../../shared/protocol.ts';
 import type { Thing } from '../../shared/thing.ts';
+import { Paws } from '../isle/paws.ts';
+import { patchEarth } from '../../shared/earth.ts';
+import type { EarthPatch } from '../../shared/earth.ts';
+import { EARTH } from '../ui/words.ts';
 
 const wait = (ms: number) => new Promise<void>((ok) => { setTimeout(ok, ms); });
 
 export class Sailing implements Ground {
+  readonly paws: Paws;
+  private earthQueue: EarthPatch[] = [];
+  private earthClock = 0;
+  private wadeClock = 0;
+  private damClock = 0;
   walk = new Walk(() => 0);
   private view: ReturnType<typeof buildIsle> | null = null;
   private isle: Isle | null = null;
@@ -35,6 +44,7 @@ export class Sailing implements Ground {
   private readonly game: Game;
   constructor(game: Game) {
     this.game = game;
+    this.paws = new Paws(game, () => this.view, () => this.mine && !!this.view && !this.going && !game.ui.busy, p => this.shape(p));
     const q = new URLSearchParams(location.search).get('isle');
     if (q) void this.whenReady().then(() => this.sail(q));
   }
@@ -163,6 +173,7 @@ export class Sailing implements Ground {
     const { game } = this;
     game.open(null); game.ears.creak(game.p3(game.me.at), 0.4);
     await this.veil(1);
+    await this.drainEarth();
     this.clear();
     this.isle = isle; this.mine = mine; this.title = name; this.where = where;
     game.link.send({ t: 'place', where, ...(mine ? { isle } : {}) });
@@ -188,6 +199,7 @@ export class Sailing implements Ground {
     this.going = true;
     const { game } = this;
     await this.veil(1);
+    await this.drainEarth();
     this.clear();
     game.town.show(true);
     game.phase = 'town';
@@ -199,6 +211,7 @@ export class Sailing implements Ground {
     this.going = false;
   }
   private clear(): void {
+    this.paws.close();
     const v = this.view;
     if (!v) return;
     v.group.removeFromParent();
@@ -207,7 +220,41 @@ export class Sailing implements Ground {
   }
   private async veil(to: number): Promise<void> { const from = 1 - to; for (let i = 0; i <= 18; i++) { this.game.ui.veil(from + (to - from) * (i / 18), 'mist'); await wait(30); } }
 
-  tick(dt: number): void { this.view?.tick?.(dt, this.game.stage.gl.info.render.frame / 60); }
+  tick(dt: number): void {
+    this.view?.tick?.(dt, this.game.stage.gl.info.render.frame / 60); this.paws.tick(dt);
+    this.earthClock += dt; if (this.earthClock > 0.12) this.flushEarth();
+    const v = this.view, me = this.game.me;
+    this.wadeClock += dt; this.damClock += dt;
+    if (v && me.speed > 0.3 && v.water(me.at.x, me.at.z) !== null && this.wadeClock > 0.45) { v.splash(me.at.x, me.at.z, 0.25); this.wadeClock = 0; }
+    if (v && this.damClock > 5) { this.damClock = 0; for (const d of v.stream.earth.earth.dams) if (v.stream.flow.depth[d.cell]! > 0.7) { const [x, z] = v.stream.earth.point(d.cell); this.game.ears.creak([x, v.floor(x, z), z], 0.4); break; } }
+    if (v && me.state === 'free' && !me.inAir && v.water(me.at.x, me.at.z) !== null) {
+      const [x, z] = v.stream.current(me.at.x, me.at.z), deep = (v.water(me.at.x, me.at.z) ?? -99) - v.floor(me.at.x, me.at.z);
+      if (deep > 0.12) { me.wet = 1; const k = Math.min(1, deep) * dt * 0.5, at = this.walk.slide(me.at.x + x * k, me.at.z + z * k, me.at.y); me.at.x = at[0]; me.at.z = at[1]; }
+    }
+  }
+  private shape(p: EarthPatch): void {
+    if (!this.isle || !this.mine || !this.view) return;
+    this.view.sculpt(p); this.isle = { ...this.isle, earth: this.view.stream.earth.earth };
+    this.earthQueue.push(p);
+  }
+  private async drainEarth(): Promise<void> { this.paws.close(); while (this.earthQueue.length) { this.flushEarth(); if (this.earthQueue.length) await wait(130); } }
+  private flushEarth(): void {
+    if (!this.where || !this.isle || !this.earthQueue.length) return;
+    this.earthClock = 0;
+    const cells = new Map<number, number>(); let springs: EarthPatch['springs'], dams: EarthPatch['dams'];
+    while (this.earthQueue.length) {
+      const p = this.earthQueue[0]!;
+      if (cells.size + p.cells.filter(([i]) => !cells.has(i)).length > 256) break;
+      this.earthQueue.shift(); for (const [i, v] of p.cells) cells.set(i, v); springs = p.springs ?? springs; dams = p.dams ?? dams;
+    }
+    this.game.link.send({ t: 'isle-earth', id: this.where, patch: { cells: [...cells], ...(springs ? { springs } : {}), ...(dams ? { dams } : {}) } });
+    this.game.save.islands = this.game.save.islands.map(i => i.id === this.where ? { ...i, isle: this.isle! } : i); this.game.save.isle = this.isle; this.game.keep();
+  }
+  shaped(id: string, p: EarthPatch, at: number, by: string): void {
+    this.game.save.islands = this.game.save.islands.map(i => i.id === id ? { ...i, at, isle: { ...i.isle, earth: patchEarth(i.isle.earth, p) } } : i);
+    if (id === this.where && this.isle && by !== this.game.myId) { this.view?.sculpt(p); this.isle = { ...this.isle, earth: patchEarth(this.isle.earth, p) }; }
+    this.game.keep();
+  }
   mirror(): void { const { gl, scene, camera } = this.game.stage; this.view?.drawMirror?.(gl, scene, camera); }
 
   // ---- things on islands ----------------------------------------------------------------------------------------
@@ -222,7 +269,7 @@ export class Sailing implements Ground {
   offered(o: Offer): void { if (o.isle && this.mine && this.isle && (!o.island || o.island === this.where)) { const next = readIsle({ ...this.isle, ...o.isle, v: 1 }); if (next) { this.isle = next; this.view?.patch(next); this.keepMine(next); this.game.lightTalk(o.why); } this.game.answerOffer(true); } }
 
   /** Slaps and splashes are heard here too. */
-  hear(on: 'slap' | 'touch', at: Vector3): void { this.view?.hear(on, [at.x, at.y, at.z]); }
+  hear(on: 'slap' | 'touch', at: Vector3): void { this.view?.hear(on, [at.x, at.y, at.z]); if (on === 'slap' && this.mine && this.view?.stream.earth.earth.dams.some(d => { const p = this.view!.stream.earth.point(d.cell); return Math.hypot(p[0] - at.x, p[1] - at.z) < 3; })) this.shape(this.view.stream.earth.paw('pull', at.x, at.z, 2)); }
   splash(at: Vector3, strength: number): void { this.view?.splash(at.x, at.z, strength); }
 
   interests(): Interest[] {
@@ -232,15 +279,16 @@ export class Sailing implements Ground {
     view.boat.getWorldPosition(boat);
     for (const o of game.others.all.values()) if ((o.person.place ?? null) === this.where) out.push(game.personInterest(o));
     out.push({ id: 'boat', kind: 'boat', at: boat, r: 3.4, text: lines.isle.boat, choices: [{ id: 'home', label: lines.isle.home }, { id: 'new', label: ISLE.new }, { id: 'list', label: ISLE.all }], pick: (c) => c === 'new' ? this.ask('start') : c === 'list' ? this.ask('list') : void this.home() });
-    if (!this.mine) return out;
+    if (!this.mine || this.paws.active) return out;
     const me = game.me.at, ahead = new Vector3(me.x + Math.sin(game.me.yaw) * 2.6, 0, me.z + Math.cos(game.me.yaw) * 2.6);
     ahead.y = view.floor(ahead.x, ahead.z);
     const tree = view.trees.filter((t) => !t.kept).sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0];
     if (tree && Math.hypot(tree.x - me.x, tree.z - me.z) < 2) out.push({ id: `tree${tree.x.toFixed(1)}`, kind: 'tree', at: new Vector3(tree.x, view.floor(tree.x, tree.z), tree.z), r: 2, weight: 0.3, text: lines.isle.tree, choices: [{ id: 'keep', label: lines.isle.keepTree }], pick: () => { const next = { ...isle, keep: [...isle.keep, [tree.x, tree.z] as [number, number]] }; this.isle = next; this.keepMine(next); tree.kept = true; game.ui.line(lines.isle.kept, 6); } });
     if (game.stillFor > 2.2 && (view.water(ahead.x, ahead.z) ?? -99) < ahead.y) out.push({
       id: 'ground', kind: 'own-ground', at: me.clone(), r: 1, weight: -0.6, text: this.title,
-      choices: [{ id: 'put', label: this.packed.length ? `${lines.isle.put}: ${this.packed[0]!.name}` : lines.isle.put }, { id: 'change', label: lines.isle.change }, ...(isle.falls.what !== 'nothing' ? [{ id: 'weather', label: lines.isle.weather, quiet: true }] : [])],
+      choices: [{ id: 'shape', label: EARTH.shape }, { id: 'put', label: this.packed.length ? `${lines.isle.put}: ${this.packed[0]!.name}` : lines.isle.put }, { id: 'change', label: lines.isle.change }, ...(isle.falls.what !== 'nothing' ? [{ id: 'weather', label: lines.isle.weather, quiet: true }] : [])],
       pick: (c) => {
+        if (c === 'shape') this.paws.open();
         const place: Place = { at: ahead, yaw: game.me.yaw + Math.PI, size: 2, spot: null, asks: 'whatever you like' };
         if (c === 'put') { const p = this.packed.shift(); if (p) this.keepThing(p, place); else game.making.beginAt(place); }
         if (c === 'change') { this.creating = false; game.making.active = true; game.ui.compose({ kind: 'isle', title: lines.isle.change, ghosts: ['keep that tree, change everything else', 'more wind', 'make it night, but kinder', 'let the rain fall up'], more: (t) => game.finish('isle', t) }); }

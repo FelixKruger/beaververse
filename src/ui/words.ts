@@ -5,6 +5,11 @@
 // The first screen has its own copy of the DOOR words in public/index.html, because it draws before this file loads.
 
 import type { ComposeKind, PanelKind } from './contract.ts';
+export const EARTH = {
+  shape: 'Shape the land', teach: 'Dig here. The spring will follow.',
+  dig: 'Dig', pile: 'Pile', smooth: 'Smooth', log: 'Log dam', spring: 'Spring', pull: 'Pull log',
+  undo: 'Undo', done: 'Done', size: 'Paw size', camera: 'Drag the right edge to look. A mouse can use the right button.',
+};
 
 /* ---------- The first screen and the round button ---------- */
 export const DOOR = {

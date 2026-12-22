@@ -41,6 +41,26 @@ class Town {
 const onStump = (t: Town, r: Room, client: string, stump: 'A' | 'B') => { const [x, z] = stumpAt(stump); t.put(r, client, x, POND.rim, z); };
 const quietly = async (work: () => unknown) => { const was = console.error; console.error = () => {}; try { await work(); } finally { console.error = was; } };
 
+test('earth patches are owner-gated, bounded, sent live, replayed and sent to a late friend once', () => {
+  const t = new Town(), r = t.room('mud', true), a = t.come(r, 'a'); t.come(r, 'b');
+  r.handle('a', { t: 'isle-act', action: 'new', isle: { ...plainIsle(41), door: 'link' } });
+  const i = ownIsles(r.ledger.world, a.you.id)[0]!;
+  r.handle('a', { t: 'place', where: i.id, isle: i.isle }); r.handle('b', { t: 'place', where: i.id });
+  const patch = { cells: [[1000, -80]], springs: [{ cell: 1000, rate: 1.6 }] };
+  assert.notEqual(r.handle('b', { t: 'isle-earth', id: i.id, patch }), null);
+  assert.notEqual(r.handle('a', { t: 'isle-earth', id: i.id, patch: { cells: [[999999, 4]] } }), null);
+  assert.equal(r.handle('a', { t: 'isle-earth', id: i.id, patch }), null);
+  assert.deepEqual(t.last('b', 'isle-earth').patch, patch);
+  assert.ok(JSON.stringify(t.last('b', 'isle-earth')).length < 250);
+  r.handle('b', { t: 'place', where: i.id, isle: plainIsle(999) });
+  assert.equal(t.last('a', 'place').isle?.seed, 41, 'an arrival uses the saved island, not a visitor-supplied replacement');
+  assert.equal(t.all('a', 'isles').length, 1, 'strokes do not rebroadcast whole islands');
+  t.come(r, 'late'); const arrived = t.all('late', 'place').find(p => p.id === a.you.id)!;
+  assert.equal(arrived.isle!.earth!.dig.slice(4000, 4004), 'ffb0');
+  const replay = new Town(t.store), rr = replay.room();
+  assert.deepEqual(ownIsles(rr.ledger.world, a.you.id)[0]!.isle.earth, arrived.isle!.earth);
+});
+
 test('SHA-256 agrees with the real one at every length that matters', () => {
   for (let n = 0; n < 200; n++) { const s = 'é'.repeat(n % 7) + 'x'.repeat(n); assert.equal(sha256(s), createHash('sha256').update(s).digest('hex')); }
 });

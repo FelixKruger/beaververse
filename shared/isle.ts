@@ -1,6 +1,8 @@
 // An island is a whole small world in one JSON file. Put `beaververse.json` in any public GitHub repository and people can sail to it.
 import { readThing } from './thing.ts';
 import type { Thing } from './thing.ts';
+import { readEarth } from './earth.ts';
+import type { Earth } from './earth.ts';
 
 export const LANDS = ['round', 'ring', 'spire', 'scatter', 'crescent', 'terrace', 'cloud'] as const;
 export const FALLS = ['nothing', 'rain', 'leaves', 'petals', 'snow', 'stars', 'bubbles', 'lanterns'] as const;
@@ -23,6 +25,7 @@ export interface Isle {
   keep: [number, number][];
   things: Placed[];
   door: (typeof DOORS)[number];
+  earth?: Earth;
 }
 
 export const ISLE_BYTES = 400_000;
@@ -46,6 +49,8 @@ const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object'
 export function readIsle(raw: unknown): Isle | null {
   const r = obj(raw);
   if (r.v !== 1) return null;
+  const earth = r.earth === undefined ? undefined : readEarth(r.earth);
+  if (earth === null) return null;
   const d = plainIsle(n(r.seed, 0, 2 ** 31, 1)), land = obj(r.land), sky = obj(r.sky), air = obj(r.air), falls = obj(r.falls), water = obj(r.water), trees = obj(r.trees);
   const things: Placed[] = [];
   for (const q of Array.isArray(r.things) ? r.things.slice(0, 200) : []) {
@@ -62,6 +67,6 @@ export function readIsle(raw: unknown): Isle | null {
     water: { level: n(water.level, -3, 12, 0), color: tone(water.color, d.water.color) },
     trees: { kind: pick(TREES, trees.kind, 'broad'), color: tone(trees.color, d.trees.color), count: Math.round(n(trees.count, 0, 60, 14)) },
     keep: (Array.isArray(r.keep) ? r.keep : []).slice(0, 40).filter((k): k is [number, number] => Array.isArray(k) && k.length === 2 && k.every((x) => typeof x === 'number' && Number.isFinite(x))),
-    things, door: pick(DOORS, r.door, 'me'),
+    things, door: pick(DOORS, r.door, 'me'), ...(earth ? { earth } : {}),
   };
 }

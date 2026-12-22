@@ -1,8 +1,8 @@
-import { flopScene } from './flop-scene.ts';
 // Play the real thing: a real server and one or two real browsers, driven by a small script. Muted, headless, tidy.
 //   node tools/play.ts first        the opening, desktop, with pictures at every beat
 //   node tools/play.ts first --phone
 //   node tools/play.ts two          two people, one pond
+import { flopScene } from './flop-scene.ts';
 import { chromium } from 'playwright-core';
 import type { Page } from 'playwright-core';
 import { spawn } from 'node:child_process';
@@ -10,6 +10,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { bundle } from './build.ts';
+import { damScene } from './dam.ts';
 
 const root = resolve(import.meta.dirname, '..'), [scene = 'first', ...flags] = process.argv.slice(2), phone = flags.includes('--phone');
 const out = join(root, 'artifacts/play', `${scene}${phone ? '-phone' : ''}${flags.includes('--low') ? '-low' : flags.includes('--high') ? '-high' : ''}`), data = mkdtempSync(join(tmpdir(), 'beaver-play-'));
@@ -28,6 +29,7 @@ async function join_(name: string, query = ''): Promise<Page> {
   if (scene === 'two') p.on('websocket', ws => ws.on('framereceived', event => {
     try { const m=JSON.parse(String(event.payload)); if(m.t==='wave')twoWave=true; if(m.t==='arrive' && m.who?.length)twoArrival=true; if(m.t==='no' && m.what==='slap')problems.push(`server refused slap: ${m.why}`); } catch { /* not a JSON room frame */ }
   }));
+  if (scene === 'dam') p.on('websocket', ws => { ws.on('framesent', f => { const m = JSON.parse(String(f.payload)); if (m.t === 'place') console.log(name, 'sent place', m.where); }); ws.on('framereceived', f => { const m = JSON.parse(String(f.payload)); if (m.t === 'no') console.log(name, 'refused', m.what, m.why); }); });
   p.on('pageerror', (e) => { problems.push(`${name}: ${e.message}`); console.log(`[${name} pageerror] ${(e.stack ?? e.message).slice(0, 900)}`); });
   p.on('console', (m) => { if (m.type() === 'error' && !(scene === 'log' && /CONNECTION_REFUSED/.test(m.text()))) { problems.push(`${name}: ${m.text()}`); console.log(`[${name}] ${m.text().slice(0, 900)}`); } });
   await p.goto(`http://127.0.0.1:${port}/?${query}`);
@@ -106,6 +108,7 @@ try {
     await a.keyboard.press('Escape');await run(a,'beaver.agentAsk("home")');
     console.log('invited, knocking and here light routes passed');
   }
+  if (scene === 'dam') await damScene(a, out, phone, query => join_('b', query), snap);
   if (scene === 'log') {
     await run(a, 'beaver.flights=3'); await quiet(a);
     await run(a, 'beaver.me.place(-2.6,0,11.2,Math.PI)'); await wait(1500); await snap(a, 'offered');

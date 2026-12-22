@@ -4,6 +4,7 @@ import type { Isle, Placed } from './isle.ts';
 import type { LogShape } from './log.ts';
 import type { Arrival, Ripple, Stump, Wave } from './pond.ts';
 import type { Thing } from './thing.ts';
+import type { EarthPatch } from './earth.ts';
 
 export const PROTOCOL = 2;
 
@@ -50,6 +51,7 @@ export type ToRoom =
   | { t: 'agent-allow'; meet: boolean }
   | { t: 'offer-answer'; id: string; yes: boolean }
   | { t: 'isle-save'; isle: Isle; id?: string; base?: number }
+  | { t: 'isle-earth'; id: string; patch: EarthPatch }
   | { t: 'isle-act'; action: 'new' | 'copy' | 'rename' | 'delete' | 'restore' | 'door'; id?: string; isle?: Isle; name?: string; door?: Isle['door'] }
   /** Gone to an island, or back in town. Friends in the same room are sent the island itself, so they can follow. */
   | { t: 'place'; where: string | null; isle?: Isle }
@@ -70,6 +72,7 @@ export type ToYou =
   | { t: 'thing'; thing: TownThing }
   | { t: 'gone'; id: string }
   | { t: 'place'; id: string; where: string | null; isle?: Isle }
+  | { t: 'isle-earth'; id: string; patch: EarthPatch; at: number; by: string }
   | { t: 'hat'; hat: TownThing }
   | { t: 'kept'; id: string; what: string }
   | { t: 'no'; what: string; why: string }

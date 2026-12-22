@@ -62,7 +62,7 @@ export function liveTown(store: Store, options: { waitMs?: number; spaceMs?: num
 
   function hear(line: Line, message: unknown, size: number): void {
     const m = message as { t?: unknown; room?: unknown } | null, t = m && typeof m === 'object' ? m.t : null;
-    if (size > 20_000 && t !== 'isle-save' && t !== 'isle-act') { send(line.id, { t: 'no', what: typeof t === 'string' ? t.slice(0, 20) : 'message', why: 'That is too big to carry.' }); return; }
+    if (size > 20_000 && t !== 'isle-save' && t !== 'isle-act' && t !== 'place') { send(line.id, { t: 'no', what: typeof t === 'string' ? t.slice(0, 20) : 'message', why: 'That is too big to carry.' }); return; }
     if (t !== 'hello') {
       // Once somebody has come in elsewhere with the same key, this line has nobody on it.
       if (line.room?.people.has(line.id)) line.room.handle(line.id, message);
