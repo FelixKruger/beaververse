@@ -277,6 +277,16 @@ export const ABOUT = {
   ],
 };
 
+/* ---------- Money ----------
+   Playing is free and stays that way. Giving buys nothing, and the words say so. Running your own town? Put your own
+   address here, or leave it empty and every trace of this disappears. */
+export const SUPPORT = {
+  url: 'https://ko-fi.com/felixthebuilder',
+  title: 'Keep the lamps lit',
+  more: 'Playing is free, and a tip buys no advantage. It pays for keeping the town open first, then thanks the beaver who builds it.',
+  go: 'Leave a tip on Ko-fi',
+};
+
 /* ---------- Which key does what ---------- */
 export const CONTROLS = {
   jump: 'Jump', light: 'Your light',

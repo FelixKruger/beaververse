@@ -359,5 +359,6 @@
 #ui .jump > .icon { position:absolute;left:16px;top:16px;width:28px;height:28px;color:#2a1710; }
 
 #ui[data-hand=touch] .low { right:max(6.4rem,calc(var(--sar) + 5.8rem)); }
+#ui .tip { justify-self: start; color: inherit; text-decoration: none; }
 #ui .keylist { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .4rem .8rem; align-items: center; margin: .5rem 0 0; }
 #ui .keylist dd { margin: 0; }

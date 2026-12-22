@@ -10,7 +10,7 @@ import type { Stock } from './cut.ts';
 import { copy, h } from './dom.ts';
 import { icon } from './icons.ts';
 import type { IconName } from './icons.ts';
-import { ABOUT, AGENT, BEADS, COMMON, CONTROLS, ISLE, LAKE, ME, MENU, NEWS, PANEL, SAY, SETTINGS, SOURCE, WISHES, time } from './words.ts';
+import { ABOUT, AGENT, BEADS, COMMON, CONTROLS, ISLE, LAKE, ME, MENU, NEWS, PANEL, SAY, SETTINGS, SOURCE, SUPPORT, WISHES, time } from './words.ts';
 
 /** The dyes the save file deals out to newcomers, in the order ME.scarves names them. */
 const SCARVES = ['#3c4a86', '#c4473a', '#d08a2e', '#4d7f57', '#8a4f7d', '#2f7f8c'];
@@ -150,7 +150,7 @@ export class Panels {
       words(company, 'company'),
       h('div', { class: 'rows' }, big('agent', 'light', mood, 'indigo'), big('isle', 'isle', isle.islands.length ? ISLE.all : MENU.isleNone), big('lake', 'boat', MENU.lake(isles.length))),
       h('div', { class: 'rows two' }, row('say', 'speech'), row('wishes', 'leaf'), row('news', 'bell', news.length ? MENU.news(news.length) : ''), row('beads', 'thread'), row('me', 'paw'), row('settings', 'cog'), row('about', 'bite')),
-      h('div', { class: 'friend' }, h('b', {}, ME.friend), this.copier(ME.friendGo, 'friend', () => me.friendLink)),
+      h('div', { class: 'friend' }, h('b', {}, ME.friend), this.copier(ME.friendGo, 'friend', () => me.friendLink)), ...tipJar(),
     ];
   }
 
@@ -297,7 +297,7 @@ export class Panels {
     return [
       words(ABOUT.story, 'lead'),
       section(ABOUT.open, words(ABOUT.openMore), h('p', {}, h('a', { href: SOURCE, target: '_blank', rel: 'noreferrer' }, ABOUT.source))),
-      section(ABOUT.own, words(ABOUT.ownMore)),
+      section(ABOUT.own, words(ABOUT.ownMore)), ...tipJar(),
       section(ABOUT.kept, h('ul', { class: 'stitched' }, ...ABOUT.keptMore.map((t) => h('li', {}, t)))),
     ];
   }
@@ -332,6 +332,9 @@ const swatch = (kind: 'fur' | 'scarf') => kind === 'fur'
   ? art('0 0 44 44', '<path fill="#2a1710" d="M10 9L16 12L22 10.4L28 12L34 9L38.4 13.4L37 20L38.6 28L33.4 36.4L22 40.4L10.6 36.4L5.4 28L7 20L5.6 13.4Z"/><path class="c" d="M11 11.6L16.4 14.4L22 13L27.6 14.4L33 11.6L35.8 14.4L34.6 20.4L36 27.6L31.8 34.4L22 38L12.2 34.4L8 27.6L9.4 20.4L8.2 14.4Z"/><path fill="#1a0f0a" d="M14.6 21.4L17 20.6L18 23L15.6 24ZM29.4 21.4L27 20.6L26 23L28.4 24ZM19 26.6L25 26.6L22.6 29.8L21.4 29.8Z"/><path fill="#fff3d6" d="M19.8 31L24.2 31L24 35L22.2 35L22 32L21.8 35L20 35Z"/>')
   : art('0 0 44 44', '<path fill="#2a1710" d="M4.6 11.6L22 16.6L39.4 11.4L41 20.2L29.4 25L31.8 39.6L19.4 40.4L18.6 25.6L3 20.4Z"/><path class="c" d="M6.8 14.2L22 18.8L37.2 14L38.4 18.6L22 23.6L5.6 18.8ZM21 25.4L26.8 24L29.2 37.4L21.8 38Z"/><path stroke="#fff3d6" stroke-width="1.4" stroke-dasharray="2.6 2.4" fill="none" d="M9 16.8L22 20.8L35 16.8M23.6 27L25.8 35.6"/>');
 /** Three little silhouettes for people who would rather point than type. */
+/** A plain link out. Nothing is loaded from the other site until somebody chooses to go there. */
+const tipJar = (): Node[] => (SUPPORT.url ? [section(SUPPORT.title, words(SUPPORT.more), cut(h('a', { class: 'slip tip', href: SUPPORT.url, target: '_blank', rel: 'noopener noreferrer', 'data-k': 'tip' }, icon('light', 22), h('span', {}, SUPPORT.go)), 'card'))] : []);
+
 /** An island seen from the lake, drawn from its own recipe: its shape, its colours, its trees and whatever falls there. */
 function drawIsle(i: Isle): SVGSVGElement {
   const land: Record<Isle['land']['shape'], string> = {

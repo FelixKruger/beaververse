@@ -87,6 +87,10 @@ You do not need to be a programmer. [CONTRIBUTING.md](CONTRIBUTING.md) starts wi
 - [What belongs in Nearly](world/charter.md), and [Bramble](world/bramble.md), who will tell you
 - [How the pieces fit](docs/HOW-IT-FITS.md)
 
+## Keep the lamps lit
+
+Nearly is free to play and free to run yourself, and it stays that way. If you want to help, there is [a tip jar](https://ko-fi.com/felixthebuilder). It pays for keeping the town open first, then thanks the person who builds it. A tip buys no advantage, no badge and no say.
+
 ## Licence
 
 [AGPL-3.0-only](LICENSE). Run it, change it, share it. If you put a changed version online, offer its source to the people who play it. Older MIT copies stay MIT. There is no third-party art in here at all. [LICENSING.md](LICENSING.md) has the details.

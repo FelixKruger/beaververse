@@ -52,8 +52,10 @@ try {
     const assert = (ok: unknown, message: string) => { if(!ok) throw new Error(message); };
     assert(await run(a,'beaver.light.group.visible'), 'light should be visible before a log');
     const target=a.locator('.light-target'); await target.hover({force:true}); await snap(a,'light-hover');
-    if(phone) await target.tap({force:true}); else await target.click({force:true}); await wait(200); assert(await run(a,'beaver.panel==="agent"'),'click light opens agent');
-    await a.keyboard.press('Escape'); await a.keyboard.press('KeyQ'); await wait(200); assert(await run(a,'beaver.panel==="agent"'),'Q opens agent');
+    if(phone) await target.tap({force:true}); else await target.click({force:true}); await wait(500); assert(await run(a,'beaver.current?.id==="my-light"'),'a click on the light asks what you would like'); await snap(a,'light-asks');
+    const choose=(label:string)=>{const b=a.getByText(label,{exact:true});return phone?b.tap():b.click();};
+    await choose('Show me somewhere'); await wait(400); assert(await run(a,'!!beaver.lead && beaver.save.done.some(d=>d.startsWith("sight-"))'),'it leads the way'); await wait(1500); await snap(a,'light-leads');
+    await a.keyboard.press('KeyQ'); await wait(300); await choose('Invite my AI agent'); await wait(300); assert(await run(a,'beaver.panel==="agent"'),'Q, then an invitation');
     await a.keyboard.press('Escape');
     await target.waitFor({state:'visible'});
     const size=await target.boundingBox();assert(size&&size.width>=(phone?44:36),'fair target');
@@ -64,6 +66,9 @@ try {
     await a.keyboard.down('KeyF');await wait(400);assert(await run(a,'beaver.me.holding>0.2'),'F charges');await a.keyboard.up('KeyF');await wait(700);
     if(phone) await a.locator('.jump').tap({force:true});
     await snap(a,'two-buttons');
+    await a.keyboard.press('Escape'); await wait(300); await run(a,'beaver.open("menu")'); await wait(400); await run(a,'document.querySelector("#ui .tip").scrollIntoView({block:"end"})'); await wait(200); await snap(a,'pockets');
+    assert(await a.locator('#ui .tip').getAttribute('href')==='https://ko-fi.com/felixthebuilder','the tip goes where it should');
+    await run(a,'beaver.open("settings")'); await wait(400); await snap(a,'keys'); await run(a,'beaver.open(null)'); await wait(300);
     if(phone) { await a.setViewportSize({width:844,height:390});await wait(400);await snap(a,'landscape'); }
     for(const way of ['ride','quiet']) {
       const ctx=await browser.newContext({viewport:{width:1280,height:720},reducedMotion:'reduce'});const p=await ctx.newPage();
@@ -75,7 +80,7 @@ try {
       await p.route('**/main.js', async route=>{await wait(900);await route.continue();});
       await p.goto(`http://127.0.0.1:${port}`,{waitUntil:'commit'});
       await p.locator(way==='ride'?'#grip':'#quiet').click();
-      assert(await p.locator(way==='ride'?'#grip .say':'#quiet').textContent()==='Ready when it is','early press acknowledged immediately');
+      assert(await p.locator(way==='ride'?'#grip .say':'#quiet').textContent()==='Almost ready','early press acknowledged immediately');
       await p.waitForFunction(way==='ride'?'window.beaver?.phase==="ride"':'window.beaver?.phase==="town"',undefined,{timeout:60000});
       assert(await p.evaluate(()=>{const values=(window as unknown as {openingProgress:number[]}).openingProgress;return values.every((v,i)=>i===0||v>=values[i-1]!);}), 'opening progress must not move backwards');
       await snap(p,`early-${way}`);await ctx.close();
