@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <title>Nearly, a small town under a very large tree</title>
-<meta name="description" content="Beavers chewed through the biggest tree in the world, almost. Ride the flume in, slap the pond, and leave something behind. Your agent can come too.">
+<meta name="description" content="Beavers chewed through the biggest tree in the world, almost. Ride the flume in, slap the pond, and leave something behind. Your AI agent can come too.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual">
 <meta name="theme-color" content="#0b090c">
 <meta name="color-scheme" content="dark">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Beaververse">
 <meta property="og:title" content="Nearly, a small town under a very large tree">
-<meta property="og:description" content="Beavers chewed through it, almost. Ride the flume in, slap the pond, and leave something behind.">
+<meta property="og:description" content="Beavers chewed through the biggest tree in the world, almost. Ride the flume in, slap the pond, and leave something behind.">
 <meta property="og:image" content="https://felixkruger.github.io/beaververse/card.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -104,7 +104,7 @@ canvas{display:block;touch-action:none}
   </button>
   <button id="quiet" type="button">Skip the ride</button>
 </div>
-<noscript><p style="position:fixed;inset:auto 0 2rem;text-align:center;color:#f6e8cb;font:1rem Georgia,serif">The town is drawn by a script, and yours are switched off.</p></noscript>
+<noscript><p style="position:fixed;inset:auto 0 2rem;text-align:center;color:#f6e8cb;font:1rem Georgia,serif">This town needs JavaScript to draw itself, and yours is switched off.</p></noscript>
 <script>
 // Work completed here is only the first paint. The real builder takes over at zero.
 (function(d) {
@@ -117,7 +117,7 @@ canvas{display:block;touch-action:none}
   function key(e){if(['Space','Enter','KeyE'].includes(e.code)&&e.target!==quiet){e.preventDefault();if(!e.repeat)press();}}
   var on=[[grip,'click',press],[quiet,'click',slip],[d,'keydown',key]];
   on.forEach(function(o){o[0].addEventListener(o[1],o[2]);});
-  function failed(e){if(e.target&&e.target.tagName==='SCRIPT'){quiet.textContent='It would not load. Try again';quiet.onclick=function(){location.reload();};}}
+  function failed(e){if(e.target&&e.target.tagName==='SCRIPT'){quiet.textContent='Could not load the town. Try again';quiet.onclick=function(){location.reload();};}}
   addEventListener('error',failed,true);
   function off(){on.forEach(function(o){o[0].removeEventListener(o[1],o[2]);});removeEventListener('error',failed,true);}
 })(document);

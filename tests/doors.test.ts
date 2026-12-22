@@ -8,7 +8,7 @@ import { agentFetch } from '../cloud/http.ts';
 import { Agents, agentName } from '../server/agents.ts';
 import { liveTown } from '../server/live.ts';
 import { OAuth } from '../server/oauth.ts';
-import { plainIsle } from '../shared/isle.ts';
+import { decent, ISLE_PARTS, plainIsle, readIsle, tooBusy } from '../shared/isle.ts';
 import { editNotebook, emptyNotebook } from '../shared/notes.ts';
 import { SLOTS } from '../shared/pond.ts';
 import { plainLog } from '../shared/log.ts';
@@ -19,6 +19,8 @@ import type { Store } from '../shared/room.ts';
 import { readThing } from '../shared/thing.ts';
 import { Notes } from '../src/game/notebook.ts';
 import { Sailing } from '../src/game/sailing.ts';
+import { keepSave, loadSave } from '../src/game/save.ts';
+import { Link } from '../src/net/link.ts';
 import { saveKey } from '../src/net/town.ts';
 
 const hello = { t: 'hello', v: PROTOCOL, key: null, name: null, coat: null, room: null };
@@ -362,4 +364,113 @@ test('what you made says until when you may take it back, and only the last thin
   assert.deepEqual(made().map((e) => [e.state, !!e.until]), [['standing', true], ['rim', false]]);
   assert.equal(f.town.handle('a', { t: 'undo', id: made()[0]!.id }), null);
   assert.deepEqual(made().map((e) => [e.state, !!e.until]), [['removed', false], ['rim', true]]);
+});
+
+// ---- what a stranger's page, island or link may do to yours ----
+
+test('two people can take an island off the lake, its maker keeps it, and visitors come home', () => {
+  const f = fixture(), a = f.join(f.town, 'a');
+  for (const c of ['b', 'c', 'd']) f.join(f.town, c);
+  const id = island(f, f.town, 'a', a.you.id, 'open'), lake = (c: string) => (f.heard.findLast((m) => m.to === c && m.t === 'isles') as Extract<ToYou, { t: 'isles' }>).isles.map((i) => i.id);
+  assert.ok(lake('d').includes(id));
+  assert.match(f.town.handle('a', { t: 'report', id })!, /yours/);
+  assert.equal(f.town.handle('d', { t: 'place', where: id }), null);
+  assert.equal(f.town.handle('b', { t: 'report', id }), null);
+  assert.match(f.town.handle('b', { t: 'report', id })!, /already/);
+  assert.ok(lake('c').includes(id), 'one report is one opinion');
+  assert.equal(f.town.handle('c', { t: 'report', id }), null);
+  assert.ok(!lake('d').includes(id) && lake('a').includes(id));
+  assert.equal(f.town.person((f.heard.find((m) => m.to === 'd' && m.t === 'welcome') as Extract<ToYou, { t: 'welcome' }>).you.id)!.me.place ?? null, null, 'nobody is left standing on it');
+  assert.match(f.town.handle('d', { t: 'place', where: id })!, /off the lake/);
+  assert.equal(f.ledger.isle(id), null, 'its address no longer opens it either');
+  assert.equal(ownIsles(f.ledger.world, a.you.id)[0]!.id, id);
+  // Whoever looks after the town can put it back, and then the count starts again.
+  f.ledger.record({ k: 'review', at: f.clock.now, id, ok: true });
+  assert.ok(lake('d').includes(id));
+  f.town.handle('b', { t: 'report', id });
+  assert.ok(lake('d').includes(id));
+});
+
+test('a flood of islands and links from one place leaves room on the lake for the others', () => {
+  const f = fixture(), a = f.join(f.town, 'a'), honest = island(f, f.town, 'a', a.you.id, 'open');
+  for (let i = 0; i < 90; i++) {
+    f.clock.now += 1000; f.ledger.record({ k: 'isle-link', at: f.clock.now, by: `l${i}`, id: `r${String(i).padStart(10, '0')}`, repo: `a/b${i}` } as never);
+  }
+  for (let i = 0; i < 60; i++) f.ledger.record({ k: 'isle-put', at: ++f.clock.now, by: `m${Math.floor(i / 8)}`, id: `i${String(i).padStart(10, '0')}`, isle: { ...plainIsle(i), door: 'open' } });
+  const seen = f.join(f.town, 'late').isles;
+  assert.ok(seen.some((i) => i.id === honest), 'the first island is still there');
+  assert.ok(seen.length <= 80 && seen.filter((i) => i.id.startsWith('r')).length <= 20);
+  for (let i = 0; i < 8; i++) assert.ok(seen.filter((s) => s.by === `m${i}`).length <= 3);
+});
+
+test('an island is only as busy as a phone can carry, and speaks no words the town would not', () => {
+  const part = seat.parts[0]!, thing = readThing({ ...seat, parts: Array(40).fill(part) }), wool = readThing({ ...seat, parts: Array(40).fill({ ...part, m: 'fur' }) });
+  assert.ok(thing.ok && wool.ok);
+  assert.equal(tooBusy(Array(30).fill({ thing: thing.thing })), null);
+  assert.ok(tooBusy(Array(38).fill({ thing: thing.thing })) && tooBusy(Array(8).fill({ thing: wool.thing })));
+  const read = readIsle({ ...plainIsle(1), things: Array.from({ length: 60 }, (_, i) => ({ id: String(i), thing: thing.thing, at: [0, 0, 0], yaw: 0, size: 1 })) })!;
+  assert.ok(read.things.reduce((n, t) => n + t.thing.parts.length, 0) <= ISLE_PARTS && read.things.length > 30, 'a file from elsewhere opens as far as it fits');
+  const said = decent({ ...plainIsle(1), name: 'Town moved to some-site.com', things: [{ id: 'x', thing: { ...thing.thing, name: 'Go to evil.com' }, at: [0, 0, 0], yaw: 0, size: 1 }] });
+  assert.equal(said.name, 'An island'); assert.equal(said.things[0]!.thing.name, 'A thing');
+});
+
+test('one beaver leaves spots for the others', () => {
+  const f = fixture(), a = f.join(f.town, 'a'), spots = ['meadow', 'fire-side', 'signpost', 'west-lawn', 'east-lawn'];
+  const told = spots.map((spot, i) => { f.clock.now += 120_000; return f.town.handle('a', { t: 'thing', spot, thing: { ...seat, name: `Seat ${i}` } }); });
+  assert.deepEqual(told.slice(0, RULES.thingsEach), Array(RULES.thingsEach).fill(null));
+  assert.match(told[RULES.thingsEach]!, /somebody else/);
+  f.clock.now += 120_000;
+  assert.equal(f.town.handle('a', { t: 'thing', spot: 'meadow', from: f.town.standing('meadow', a.you.id)!.id, thing: { ...seat, name: 'Better seat' } }), null, 'changing one of them is fine');
+});
+
+test('a refused hello says what to do about it', () => {
+  const live = liveTown(new MemoryStore()), told: Record<string, ToYou[]> = {};
+  const come = (name: string, more = {}) => { told[name] = []; const line = live.connect({ readyState: 1, bufferedAmount: 0, send: (s) => told[name]!.push(JSON.parse(s)), terminate() {}, close() {} }, name, 'https://town.example'); live.hear(line, { ...hello, ...more }, 50); return line; };
+  const out = (name: string) => (told[name]!.findLast((m) => m.t === 'no') as Extract<ToYou, { t: 'no' }> | undefined)?.out;
+  come('cut', { room: 'ABC' }); assert.equal(out('cut'), 'room');
+  come('old', { v: 1 }); assert.equal(out('old'), 'old');
+  const key = newKey(); come('one', { key }); come('two', { key });
+  assert.equal(out('one'), 'moved'); assert.equal(out('two'), undefined);
+  live.architect.setSwitch('doors', false);
+  come('late'); assert.equal(out('late'), 'shut');
+});
+
+/** A page with a browser's shelf that holds so many letters. */
+function shelf<T>(href: string, room: number, kept: Record<string, string>, run: () => T): T {
+  const names = ['matchMedia', 'localStorage', 'location', 'document'] as const, was = names.map((n) => Object.getOwnPropertyDescriptor(globalThis, n));
+  const store: Record<string, unknown> = Object.assign(Object.create({
+    getItem: (k: string) => kept[k] ?? null, removeItem: (k: string) => { delete kept[k]; delete store[k]; },
+    setItem: (k: string, v: string) => { if (Object.entries(kept).reduce((n, [q, t]) => n + (q === k ? 0 : t.length), v.length) > room) throw new Error('full'); kept[k] = v; store[k] = v; },
+  }), kept);
+  const now = { matchMedia: () => ({ matches: false }), localStorage: store, location: new URL(href), document: { querySelector: () => null } };
+  for (const n of names) Object.defineProperty(globalThis, n, { value: now[n], configurable: true, writable: true });
+  try { return run(); } finally { names.forEach((n, i) => { if (was[i]) Object.defineProperty(globalThis, n, was[i]!); else Reflect.deleteProperty(globalThis, n); }); }
+}
+test('a town behind a link cannot fill the shelf, and a full shelf makes room or says so', () => {
+  const kept: Record<string, string> = {}, home = 'https://home.example/', trap = 'https://home.example/?server=https://trap.example';
+  const heavy = Array.from({ length: 8 }, (_, i) => ({ id: `i${i}`, at: 1, isle: { ...plainIsle(i), notes: 'x'.repeat(90_000) } }));
+  shelf(trap, 5_000_000, kept, () => { assert.ok(keepSave({ ...loadSave(), key: 'k'.repeat(22), islands: heavy as never })); });
+  assert.ok(kept['beaver.save:https://trap.example']!.length < 20_000);
+  assert.equal(shelf(trap, 5_000_000, kept, loadSave).key, 'k'.repeat(22), 'still the same beaver there next time');
+  kept['beaver.save:https://older.example'] = 'y'.repeat(9_000);
+  shelf(home, 9_300, kept, () => { assert.ok(keepSave({ ...loadSave(), key: 'mine' })); });
+  assert.ok(kept['beaver.save:https://home.example'] && !kept['beaver.save:https://older.example']);
+  assert.equal(shelf(home, 100, {}, () => keepSave({ ...loadSave(), key: 'mine' })), false);
+  // A guest town may never push the home town off.
+  const mine = kept['beaver.save:https://home.example']!;
+  shelf(trap, mine.length + 50, { 'beaver.save:https://home.example': mine }, () => { assert.equal(keepSave(loadSave()), false); assert.ok(localStorage.getItem('beaver.save:https://home.example')); });
+});
+
+test('a friends link that will not do leads to the open town, once', () => {
+  const sent: { t: string; room?: string | null }[] = [], heard: ToYou[] = [];
+  const link = Object.assign(Object.create(Link.prototype), { hello: { key: null, name: null, coat: null, room: 'BROKEN' }, hear: (m: ToYou) => heard.push(m), socket: { readyState: 1, send: (s: string) => sent.push(JSON.parse(s)), close() {} }, sent() {} }) as Link;
+  const was = globalThis.WebSocket; Object.defineProperty(globalThis, 'WebSocket', { value: { OPEN: 1 }, configurable: true, writable: true });
+  try {
+    const take = (m: ToYou) => (link as unknown as { take(m: ToYou): void }).take(m), no = { t: 'no', what: 'hello', why: 'Full.', out: 'room' } as const;
+    take(no); take(no);
+    assert.deepEqual(sent.map((m) => [m.t, m.room]), [['hello', null]]);
+    assert.equal(heard.length, 2, 'and the page is told both times');
+    link.rest(); link.send({ t: 'ping', at: 0 });
+    assert.equal(sent.length, 1, 'a window that let go stays quiet');
+  } finally { Object.defineProperty(globalThis, 'WebSocket', { value: was, configurable: true, writable: true }); }
 });

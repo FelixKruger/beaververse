@@ -514,7 +514,7 @@ export class Ledger {
     if (!isle) return null;
     let letters = JSON.stringify(isle).length;
     for (const n of this.heavy.values()) letters += n;
-    return this.heavy.size >= RULES.isles || letters > RULES.isleLetters ? 'The lake is full just now. Save your island as a file, and it will fit when there is room again.' : null;
+    return this.heavy.size >= RULES.isles || letters > RULES.isleLetters ? 'The lake is full for now. Download your island as a file, and load it back when there is room.' : null;
   }
 
   /** Every lasting write counts towards the day, also those that are not facts of the town, like a page of somebody's notebook. */
@@ -789,16 +789,16 @@ export class Room {
     this.sendRaw(client, m);
   }
   private everyone(message: ToYou, but?: string): void { for (const client of this.people.keys()) if (client !== but) this.send(client, message); }
-  private no(client: string, what: string, why: string): string { this.send(client, { t: 'no', what, why }); return why; }
+  private no(client: string, what: string, why: string, out?: 'room' | 'old' | 'moved'): string { this.send(client, { t: 'no', what, why, ...(out ? { out } : {}) }); return why; }
 
   /** Returns false, having said why, if they cannot come in. */
   join(client: string, hello: unknown): boolean {
-    const h = fields(hello), refuse = (why: string) => { this.no(client, 'hello', why); return false; };
+    const h = fields(hello), refuse = (why: string, out?: 'room' | 'old') => { this.no(client, 'hello', why, out); return false; };
     if (this.people.has(client)) return refuse('You are already here.');
-    if (h.t !== 'hello' || h.v !== PROTOCOL) return refuse('The town has changed since this page was opened. Reload it to come in.');
+    if (h.t !== 'hello' || h.v !== PROTOCOL) return refuse('The town has changed since this page was opened. Reload it to come in.', 'old');
     const now = this.now(), known = this.ledger.find(h.key), before = known && this.ledger.present.get(known.keeper.id);
-    if (this.people.size - (before?.room === this ? 1 : 0) >= RULES.people) return refuse(`This room is full: ${RULES.people} is as many as fit around the pond.`);
-    if (before) { before.room.no(before.client, 'hello', 'Your beaver has just come in somewhere else, so this window has let go.'); before.room.leave(before.client); }
+    if (this.people.size - (before?.room === this ? 1 : 0) >= RULES.people) return refuse(`This room is full: ${RULES.people} is as many as fit around the pond.`, 'room');
+    if (before) { before.room.no(before.client, 'hello', 'Your beaver came in somewhere else, so this window let go.', 'moved'); before.room.leave(before.client); }
 
     let key = h.key as string, keeper = known?.keeper;
     if (!keeper) {
@@ -882,7 +882,7 @@ export class Room {
       return why === null ? null : this.no(client, t, why);
     } catch (error) {
       console.error(error);
-      return this.no(client, t, 'The town could not keep that just now. You still have it, so try again in a moment.');
+      return this.no(client, t, 'The town could not keep that right now. You still have it, so try again in a moment.');
     }
   }
 
@@ -899,7 +899,7 @@ export class Room {
       case 'meet-report': {
         const target = typeof m.id === 'string' ? this.person(m.id) : null;
         if (!target || target === p) return 'They are not here any more.';
-        if (!keepBeaverReport(this.store, { at: now, by: me, id: target.me.id, room: this.id })) return 'The owner\u2019s list is out of reach.';
+        if (!keepBeaverReport(this.store, { at: now, by: me, id: target.me.id, room: this.id })) return 'Could not reach whoever looks after the town.';
         return this.kept(p, target.me.id, t);
       }
       case 'meet-go': return this.goTo(p, m.to);
@@ -991,7 +991,7 @@ export class Room {
       case 'isle-earth': {
         const old = ownIsles(this.ledger.world, me).find(i => i.id === m.id && p.me.place === i.id), patch = readEarthPatch(m.patch);
         if (!old) return 'Stand on your island to shape its land.';
-        if (!patch) return 'That paw-print is too large or unreadable.';
+        if (!patch) return 'That dig is too large or unreadable.';
         // A packed bed is fixed length. Only the first cut or a changed list can grow it.
         if (!old.isle.earth?.dig || patch.springs || patch.dams) {
           const isle = { ...old.isle, earth: patchEarth(old.isle.earth, patch) };
@@ -1044,7 +1044,7 @@ export class Room {
     }
     if (this.door) return this.door.heard(this, p.me.id, talk);
     this.send(p.client, { t: 'agent', state: 'none' });
-    return 'Your own agent can only come to the live town. This one is running by itself on your device.';
+    return 'Your AI agent can only join the live town. This copy is running alone on your device.';
   }
 
   // ------------------------------------------------------------ remembering people
@@ -1186,7 +1186,7 @@ export class Room {
     if (where && (!isle || (kept && !islandDoor(isle.door, (kept[1].by ?? kept[0]) === p.me.id, this.friends)))) return 'That island\u2019s door is closed.';
     if (o.me.mode === 'hold' || o.me.mode === 'ride') return 'They are still in the flume.';
     const landing = landingBeside(o.me, [...this.people.values()].filter(q => q !== p && (q.me.place ?? null) === where).map(q => q.me.at), isle);
-    if (!landing) return 'There is nowhere to land beside them just now.';
+    if (!landing) return 'There is nowhere to land beside them right now.';
     // The approved destination and its door are decided together on this tick.
     if ((p.me.place ?? null) !== where) {
       this.ledger.finishEarth(p.me.id);
@@ -1207,7 +1207,7 @@ export class Room {
     if (typeof where === 'string' && /^i[a-z0-9]{10}$/.test(where) && !Object.values(this.ledger.world.isles).some((i) => i.id === where)) return 'That island is no longer on the lake.';
     // An island somebody made may say anything, so it only travels between friends.
     const saved = Object.entries(this.ledger.world.isles).find(([, i]) => i.id === where);
-    if (saved && (saved[1].by ?? saved[0]) !== p.me.id && (saved[1].isle.door === 'me' || offLake(this.ledger.world, saved[1].id))) return saved[1].isle.door === 'me' ? 'That island is just for its owner.' : 'That island is off the lake for now.';
+    if (saved && (saved[1].by ?? saved[0]) !== p.me.id && (saved[1].isle.door === 'me' || offLake(this.ledger.world, saved[1].id))) return saved[1].isle.door === 'me' ? 'That island is only for its owner.' : 'That island is off the lake for now.';
     const isle = where && this.friends && saved?.[1].isle.door !== 'me' ? saved?.[1].isle ?? (m.isle && JSON.stringify(m.isle).length < ISLE_BYTES ? readIsle(m.isle) : null) : null;
     if (where !== p.me.place) this.ledger.finishEarth(p.me.id);
     p.me.place = where; p.isle = isle; p.reach = Infinity;
@@ -1342,10 +1342,10 @@ export class Room {
     this.remember(p, now);
     const w = this.ledger.world, old = ownIsles(w, p.me.id).find((i) => i.id === m.id) ?? (m.id === undefined ? ownIsles(w, p.me.id).find((i) => i.id === p.me.place) : undefined);
     if (m.id !== undefined && !old) return 'Only the owner can change this island.';
-    if (!old && ownIsles(w, p.me.id).length >= 8) return 'You have eight islands. Save one as a file or remove one to make room.';
+    if (!old && ownIsles(w, p.me.id).length >= 8) return 'You have eight islands. Download one as a file or delete one to make room.';
     // Somebody changed it from another window since this one last looked. Keep both.
     if (old && m.base !== undefined && m.base !== old.at && p.wrote.get(old.id) !== old.at) return this.isleAct(p, { action: 'new', isle }, now);
-    if (!fitsIslands(w, p.me.id, isle, old?.id)) return 'Your islands together are too heavy. Save one as a file or make it smaller.';
+    if (!fitsIslands(w, p.me.id, isle, old?.id)) return 'Your islands together are too heavy. Download one as a file or make it smaller.';
     const id = old?.id ?? newId('i');
     const at = Math.max(now, (old?.at ?? 0) + 1);
     p.wrote.set(id, at);
@@ -1356,10 +1356,12 @@ export class Room {
   private isleAct(p: Here, m: Fields, now: number): string | null {
     const w = this.ledger.world, own = ownIsles(w, p.me.id), old = own.find((i) => i.id === m.id);
     if (m.action === 'new') {
-      if (own.length >= 8) return 'You have eight islands. Save one as a file or remove one to make room.';
+      if (own.length >= 8) return 'You have eight islands. Download one as a file or delete one to make room.';
       const isle = readIsle(m.isle);
       if (!isle || bytesOf(m.isle) > ISLE_BYTES || bytesOf(isle) > ISLE_BYTES || hasBadWords(isle.name) || hasLink(isle.name) || (isle.door === 'open' && isle.things.some((t) => hasBadWords(t.thing.name) || hasLink(t.thing.name)))) return 'That island needs a readable file and a kind name.';
-      if (!fitsIslands(w, p.me.id, isle)) return 'Your islands together are too heavy. Save one as a file or make it smaller.';
+      const crowd = tooBusy(sentThings(m.isle));
+      if (crowd) return crowd;
+      if (!fitsIslands(w, p.me.id, isle)) return 'Your islands together are too heavy. Download one as a file or make it smaller.';
       const crowded = this.ledger.full(now, isle);
       if (crowded) return crowded;
       const id = typeof m.id === 'string' && /^i[a-z0-9]{10}$/.test(m.id) ? m.id : newId('i');
@@ -1463,7 +1465,7 @@ export class Room {
         break;
       }
       case 'isle-delete':
-        for (const p of [...this.people.values()]) if (p.me.place === f.id || p.me.place === `own:${f.by}`) this.sendHome(p, 'The owner removed this island. You are back in town.');
+        for (const p of [...this.people.values()]) if (p.me.place === f.id || p.me.place === `own:${f.by}`) this.sendHome(p, 'The owner deleted this island. You are back in town.');
       // falls through: every owner receives their current list, including other tabs.
       case 'isle-put': case 'isle-restore': case 'isle': case 'link':
         if (f.k === 'isle-put') for (const p of [...this.people.values()]) if (p.me.place === f.id) {

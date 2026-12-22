@@ -16,3 +16,13 @@ export function askSwitch(root: HTMLElement, mine: string | null, yes: () => voi
   root.append(el);
   el.querySelector<HTMLElement>('.peg')?.focus({ preventScroll: true });
 }
+
+/** Something the player has to know before going on. It stays until they press the button. */
+export function tellStay(root: HTMLElement, text: string, label: string, act: () => void = () => undefined): void {
+  root.querySelector('.stay')?.remove();
+  const el = h('div', { class: 'switch stay', role: 'alertdialog', 'aria-modal': 'true', 'aria-label': text },
+    cut(h('div', { class: 'note' }, h('p', { class: 'text' }, text), h('div', { class: 'choices' }, cut(h('button', { type: 'button', class: 'slip', onclick: () => { el.remove(); act(); } }, label), 'card'))), 'paper', { bite: 13 }));
+  el.addEventListener('keydown', (e) => e.stopPropagation());
+  root.append(el);
+  el.querySelector<HTMLElement>('.slip')?.focus({ preventScroll: true });
+}

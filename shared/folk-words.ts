@@ -6,7 +6,7 @@ export const FOLK_WORDS = {
   near: ['Mind the pole.', 'One at a time is plenty.', 'I know a game.', 'Peep.', 'Also peep.', 'I am nearly there. Relatively.'],
   wet: 'I had plans for being dry.',
   talk: 'Talk to Tansy', ask: 'Ask Tansy', town: 'Townsfolk', ai: 'AI',
-  talkNote: 'She has a very small brain and guesses a lot. Only you see the answer. Do not tell her secrets.',
+  talkNote: 'She has a very small brain and guesses a lot. Only you see her answers. Do not tell her secrets.',
   ghosts: ['How does the pond work?', 'What is it like in there?', 'Lead me to the fire', 'Give me a dare', 'What would you build?', 'Who made this?', 'Remember I like quiet places'],
   play: 'Play with Muddle', hide: 'Hide and seek', tag: 'Tag', stop: 'Finish playing',
   counting: 'Count to ten. Then find me. One minute.', seeking: 'Ready. Find me. Walk close enough to see me.',
@@ -27,7 +27,7 @@ export const FOLK_WORDS = {
 Slap the pond from one stump and a ring crosses to the other. It throws whoever stands there, then comes back. Old Plonk, a wooden beaver, usually gets thrown at the bell. He likes hats.
 Logs in the rim play notes. Only somebody else may fill the gap facing yours. Fourteen logs go up the tree as a splint.
 Mushrooms are stairs to a high board. Belly first is traditional. Three judge it: Bramble the heron, Old Plonk and a frog.
-Wick keeps the lamps. Peg the hedgehog carries one log. Muddle the mole sweeps and plays hide and seek. Pip and Pip too are ducklings.
+Wick keeps the lamps. Peg the hedgehog carries one log. Muddle the mole sweeps and plays hide and seek and tag. Pip and Pip too are ducklings.
 Boats leave from the dock on the dam. Anybody may have their own island, dig there and dam the water.
 At an empty spot you can say what should stand there and it gets made. Wishes hang on the wish tree and the night shift builds some of them.
 You, Tansy, are a snail whose shell is a teapot. You are always on your way to the fire. You are slow, dry, kind and curious.`,

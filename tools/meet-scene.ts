@@ -11,10 +11,10 @@ export async function meetScene(page: Page, url: string, phone: boolean, quiet: 
   /** Under More, once for each beaver. It stays open while the sheet is drawn again. */
   const unfold = async () => { const more = page.locator('.people-more').first(); if (!(await more.evaluate((d) => (d as HTMLDetailsElement).open))) await more.locator('summary').click(); };
   await press('People \u00b7 1');
-  await page.getByText('It\u2019s quiet. Just you.', { exact: true }).waitFor();
+  await page.getByText('It\u2019s quiet. Only you.', { exact: true }).waitFor();
   await page.waitForTimeout(350);
   await snap(page, 'quiet-town');
-  await press('Tell me when somebody comes');
+  await press('Watch for a visitor');
   await page.evaluate(() => Object.defineProperty(document, 'hidden', { configurable: true, value: true }));
 
   const b = await actor(url, 'Sedge', null);
@@ -87,7 +87,7 @@ async function arriveByLink(host: Page, link: string, phone: boolean, snap: (p: 
   try {
     const guest = await ctx.newPage();
     await guest.goto(link);
-    await guest.getByText(/is waiting down in Nearly/).waitFor();
+    await guest.getByText(/is waiting in Nearly/).waitFor();
     await snap(guest, 'friend-waits');
     await guest.waitForFunction('window.beaver?.arrival.ready', undefined, { timeout: 60000 });
     await host.getByRole('button', { name: 'Close', exact: true }).click();

@@ -2,7 +2,7 @@
 import type { OwnIsle, RemovedIsle, Coat } from '../../shared/protocol.ts';
 import type { Isle } from '../../shared/isle.ts';
 import type { Settings } from '../ui/contract.ts';
-import { saveKey, currentTown } from '../net/town.ts';
+import { currentTown, elsewhere, saveKey, usualTown } from '../net/town.ts';
 import { tier } from '../engine/quality.ts';
 
 export interface Save { morning?: import('../play/gift-recipes.ts').Morning; key: string | null; name: string | null; coat: Coat; visits: number; rode: boolean; done: string[]; taste: string | null; settings: Settings; isle: Isle | null; islands: OwnIsle[]; pendingIslands: OwnIsle[]; removed: RemovedIsle | null; /** Whose islands these are. */ isleOwner?: string; /** Other beavers this browser has been. */ others?: { key: string; name: string }[]; /** Just moved in from a private link: the town knows how they look, this browser does not. */ borrowed?: true; last: number }
@@ -26,4 +26,20 @@ export function loadSave(): Save {
   } catch { /* unreadable or blocked: start fresh */ }
   return base;
 }
-export function keepSave(save: Save): void { try { localStorage.setItem(saveKey(), JSON.stringify(save)); } catch { /* private window */ } }
+/** What a town may leave in this browser when a link led here: enough for somebody's own small town, not enough to fill the shelf. */
+const GUEST_LETTERS = 200_000;
+/** The part that makes you the same beaver next time. The town itself has the rest. */
+const bones = (save: Save): Partial<Save> => ({ key: save.key && save.key.length <= 100 ? save.key : null, name: save.name?.slice(0, 40) ?? null, coat: save.coat, settings: save.settings, visits: save.visits, rode: save.rode, last: save.last });
+
+/** False when this browser would not keep it, even after the towns you only looked in on have made room. */
+export function keepSave(save: Save): boolean {
+  let text = JSON.stringify(save);
+  if (elsewhere() && text.length > GUEST_LETTERS) { text = JSON.stringify(bones(save)); if (text.length > GUEST_LETTERS) return false; }
+  const put = () => { try { localStorage.setItem(saveKey(), text); return true; } catch { return false; } };
+  if (put()) return true;
+  try {
+    const home = `beaver.save:${usualTown() ?? 'alone'}`, here = saveKey();
+    for (const key of Object.keys(localStorage)) if (key.startsWith('beaver.save:') && !key.startsWith(home) && !key.startsWith(here)) localStorage.removeItem(key);
+  } catch { return false; }
+  return put();
+}

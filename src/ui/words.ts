@@ -10,31 +10,31 @@ import type { ComposeKind, PanelKind } from './contract.ts';
 export const EARTH = {
   shape: 'Shape the land', teach: 'Hold to dig. A spring will follow the cut.',
   dig: 'Dig', pile: 'Pile', smooth: 'Smooth', log: 'Dam', spring: 'Spring', pull: 'Pull', damHint: 'Tap a dam to let the water go.',
-  undo: 'Undo', done: 'Done', size: 'Paw size', camera: 'Drag the right edge to look. A mouse can use the right button.',
+  undo: 'Undo', done: 'Done', size: 'Paw size', camera: 'Drag the right edge to look, or right-drag with a mouse.',
 };
 
 export const CONNECTION = {
-  title: 'A light for your beaver', asks: (name: string) => `${name} would like to be your light. Let it in?`,
+  title: 'A light for your beaver', asks: (name: string) => `${name} wants to be your light. Let it in?`,
   rights: 'Your AI agent may look, talk to you, try ideas and suggest. It cannot place anything. You decide what stays.',
-  notes: 'The notebook stays private. AI agents can use it only if you allow it in your notebook.',
+  notes: 'Your notebook stays private. AI agents can read or write it only if you allow that in Notebook.',
   remembered: 'It can return until you remove it in Pockets. You do not need an AI agent to play.',
   /** Who is asking, in words a person can check. A name is only what the program calls itself. */
-  here: 'It says it is a program on this computer.', there: (host: string) => `It says it is ${host}. Your answer will be sent there.`,
-  careful: 'Only say yes if you asked for this just now.',
-  details: 'Who is asking, exactly', program: 'The program’s number:', returns: 'Your answer goes to:',
+  here: 'It says it is a program on this computer.', there: (host: string) => `It says it is ${host}. Your answer goes there.`,
+  careful: 'Only say yes if you asked for this.',
+  details: 'Who is asking, exactly', program: 'Program ID:', returns: 'Your answer goes to:',
   full: 'You have let in eight agents already. Remove one in Pockets first, then try again.',
  for: 'For', make: 'Make my beaver', allow: 'Let it in', deny: 'No, thank you', failed: 'That did not work. Open the town and try again.',
-  choose: 'What do you use?', copy: 'Copy the setup', remember: 'Remember it', manage: 'Agents you have let in', remove: 'Remove', wake: 'Quiet? Ask your AI agent to call look with wait: true again.',
-  code: 'Run this in your terminal, then use /mcp to sign in.', codex: 'Run the add command, then the login command. Approve this town in the page that opens.',
-  claude: 'In Settings → Connectors, add a custom connector with this address. It needs a public HTTPS town.',
-  chatgpt: 'Add this remote MCP server in your ChatGPT MCP or plugin settings. Availability depends on your plan and workspace. Choose OAuth and follow the town page.',
-  other: 'Add this HTTP MCP address in your AI agent. If it cannot use MCP, use the pasted invitation below.',
+  choose: 'What do you use?', copy: 'Copy setup', remember: 'Remember it', manage: 'Agents you have let in', remove: 'Remove', wake: 'Quiet? Ask your AI agent to call look with wait: true again.',
+  code: 'Run this in your terminal, then run /mcp to sign in.', codex: 'Run the add command, then the login command. Approve Nearly on the page that opens.',
+  claude: 'In Settings → Connectors, add a custom connector with this address. Needs a public HTTPS town.',
+  chatgpt: 'Add this remote MCP address in your ChatGPT settings (depends on your plan and workspace). Choose OAuth and approve Nearly.',
+  other: 'Add this HTTP MCP address in your AI agent. No MCP? Use the pasted invite below.',
 };
 export const NOTEBOOK = {
   log: (slot:number,note:string) => `Set log ${slot}. It plays ${note}.`, thing: (name: string) => `Made "${name}".`, isle: (name: string) => `Started an island: ${name}.`,
   flop: (height: number, cards: readonly string[]) => `Flopped from ${height} metres. Bramble ${cards[0]}, Old Plonk ${cards[1]}, the frog ${cards[2]}.`,
-  title: 'Notebook', more: 'Private notes, with room for tomorrow.', search: 'Find a note', new: 'New note', name: 'Note title', text: 'Your words', save: 'Keep note', edit: 'Edit', read: 'Read', remove: 'Delete note', undo: 'Undo last change', empty: 'Nothing written yet.', links: 'Links here', export: 'Download my notebook', import: 'Read a folder', allow: 'Let my AI agents read and write notes', permission: 'Asked once. Off means off. Agent changes carry their name and can be undone.', by: (name: string) => `Written by ${name}`, kept: 'Kept here', pending: 'Kept on this device. Will join the town when it is back.', failed: 'Could not keep that change. Your words are still here.',
-  forget: 'Forget me in this town', forgetMore: 'Download what you want to keep first. This removes your name, looks, key, islands, wishes, notebook, agents and news. It cannot be undone.', archive: 'Download my creations', take: 'Remove my town creations too', confirm: 'Yes, forget me for good', cancel: 'Keep me here', forgotten: 'You have left this town. Close this tab when you are ready.', untitled: 'A new note', pick: 'Open a note, or start one.',
+  title: 'Notebook', more: 'Private notes, with room for tomorrow.', search: 'Find a note', new: 'New note', name: 'Note title', text: 'Your words', save: 'Keep note', edit: 'Edit', read: 'Read', remove: 'Delete note', undo: 'Undo last change', empty: 'Nothing written yet.', links: 'Links here', export: 'Download my notebook', import: 'Import a folder', allow: 'Let my AI agents read and write notes', permission: 'Asked once. Off means off. Agent edits carry their name and can be undone.', by: (name: string) => `Written by ${name}`, kept: 'Kept here', pending: 'Saved on this device. Will sync when the town is back.', failed: 'Could not save that change. Your words are still here.',
+  forget: 'Forget me in this town', forgetMore: 'Download what you want to keep first. This removes your name, looks, key, islands, wishes, notebook, agents and news. It cannot be undone.', archive: 'Download my creations', take: 'Remove my town creations too', confirm: 'Forget me for good', cancel: 'Keep me here', forgotten: 'You have left Nearly. Close this tab when you are ready.', untitled: 'A new note', pick: 'Open a note, or start one.',
 };
 
 /* ---------- The first screen and the round button ---------- */
@@ -109,38 +109,38 @@ export const PANEL: Record<PanelKind, string> = {
 };
 export const BUILD = {
   leave: 'Leave something here that stays.', what: 'What I made', empty: 'Empty spots', go: 'Take me there',
-  none: 'Your work will go here when the town keeps it.',
-  signs: { thing: 'Make a thing from words', isle: 'Grow your own island', log: 'Set a log in the song', agent: 'Bring your AI agent', wish: 'Wish for something bigger' },
-  github: 'Change the game on GitHub',
-  state: { standing: 'Standing in town', waiting: 'Waiting for a look', building: 'Being built', built: 'Built', 'not-this-time': 'Not this time', replaced: 'A newer version stands there', removed: 'Taken down', rim: 'In the song', raised: 'Raised into the tree', island: 'Kept on the lake' },
+  none: 'Nothing kept yet. What you build in town shows up here.',
+  signs: { thing: 'Make a thing', isle: 'Start an island', log: 'Set a log in the ring', agent: 'Invite my AI agent', wish: 'Hang a wish' },
+  github: 'Change code on GitHub',
+  state: { standing: 'Standing in town', waiting: 'Waiting for a look', building: 'Being built', built: 'Built', 'not-this-time': 'Not this time', replaced: 'A newer version stands there', removed: 'Taken down', rim: 'In the ring', raised: 'Raised into the tree', island: 'Kept on the lake' },
   undo: 'Take it back', undone: 'Taken back.',
-  landing: 'Back to the landing', log: 'A log for the song', logFull: 'The song is full just now.', openSpot: 'Choose an open spot.',
+  landing: 'Back to the landing', log: 'A log for the ring', logFull: 'The ring is full for now.', openSpot: 'Choose an empty spot.',
 };
 export const PEOPLE = {
-  invite: 'Invite a friend', watch: 'Tell me when somebody comes', watching: 'Listening for a visitor',
+  invite: 'Invite a friend', watch: 'Watch for a visitor', watching: 'Watching for a visitor',
   arrived: 'Somebody came to Nearly', count: (n: number | null) => n === null ? 'People \u00b7 \u2026' : `People \u00b7 ${n}`,
-  bell: 'Dusk Bell', bellActive: 'The Dusk Bell is ringing.', bellNext: (time: string) => `Next bell ${time}.`, calendar: 'Add it to my calendar',
-  quiet: 'It\u2019s quiet. Just you.', left: (h: number) => h < 2 ? 'Somebody left about an hour ago or less.' : `Somebody left about ${h} hours ago.`,
-  paw: 'Hold out a paw', release: 'Let go', hide: 'Hide this beaver', report: 'Report', reported: 'Your report is on the owner\u2019s list.',
-  privateLine: 'A line just for them', send: 'Send',
-  share: 'Share link', copy: 'Copy link', shareLink: 'Invitation link', linkCopied: 'Link copied.', qr: 'Scan this code to join Nearly',
-  inviteLead: 'Send the link, or let a friend scan it here. You land in the same pond. Only people with the link are in this room, but it is still the one town: what you build stands there for everybody.', offlineInvite: 'A friend can ride in when the town is online.',
+  bell: 'Dusk Bell', bellActive: 'The Dusk Bell is ringing.', bellNext: (time: string) => `Next bell ${time}.`, calendar: 'Add to my calendar',
+  quiet: 'It\u2019s quiet. Only you.', left: (h: number) => h < 2 ? 'Somebody left within the last hour.' : `Somebody left about ${h} hours ago.`,
+  paw: 'Hold out a paw', release: 'Let go', hide: 'Hide this beaver', report: 'Report', reported: 'Sent to whoever looks after the town.',
+  privateLine: 'A line only for them', send: 'Send',
+  share: 'Share link', copy: 'Copy link', shareLink: 'Invite link', linkCopied: 'Link copied.', qr: 'Scan to join Nearly',
+  inviteLead: 'Send this link, or let a friend scan it here. You land in the same pond. Only people with the link are in this room, though logs and things you build still stand in town.', offlineInvite: 'You can invite a friend once the town is online.',
   card: 'Hold up a card', waved: (name: string) => `${name} waved to you.`, nobodyToWave: 'Nobody close enough to wave to.',
   highPaw: 'High paw!', twoWaves: 'Two waves make a hello.',
   met: (name: string) => `You found ${name}.`,
-  waiting: (name: string) => `${name} is waiting down in Nearly.`, coming: (name: string) => `${name} is coming down.`,
+  waiting: (name: string) => `${name} is waiting in Nearly.`, coming: (name: string) => `${name} is coming down.`,
   closeBy: (name: string, n: number) => `${name} \u00b7 ${n} m`, across: (name: string) => `${name} \u00b7 across the lake`,
   looking: 'Looking for the town\u2026', goShort: 'Go', more: 'More', peg: (n: number | null) => n === null ? '…' : String(n), wave: 'Wave', waveKey: 'Wave (V)',
   pond: 'at the pond', workshop: 'by the workshop', fire: 'by the fire', high: 'up the mushrooms',
   dam: 'on the dam', flume: 'in the flume', town: 'in town', island: 'on an island', on: (name: string) => `on ${name}`,
 };
-export const COMMON = { close: 'Close', back: 'Back to pockets', copied: 'Copied', copyByHand: 'Your browser blocked copying. Copy this by hand:' };
+export const COMMON = { close: 'Close', back: 'Back to Pockets', copied: 'Copied', copyByHand: 'Your browser blocked copying. Copy this by hand:' };
 
 /* ---------- The menu ---------- */
 export const MENU = {
   agentNone: 'Bring your own AI agent, or keep the town light',
-  agentInvited: 'Invite ready. Waiting for your agent to connect',
-  agentKnocking: 'An agent is asking to join',
+  agentInvited: 'Invite ready. Waiting for your AI agent',
+  agentKnocking: 'An AI agent is asking to join',
   agentHere: (name: string, left: string | null) => (left ? `${name} is here, ${left} left` : `${name} is here`),
   agentQuiet: (name: string) => `${name} is not replying`,
   isleNone: 'None yet. Describe one in a sentence',
@@ -152,27 +152,27 @@ export const MENU = {
 export const AGENT = {
   someone: 'Your agent',
   /* Nobody invited */
-  none: 'The flying light by your shoulder belongs to the town. If you use an AI agent like Claude Code or Codex, you can invite it to take that light’s place.',
+  none: 'The light by your shoulder belongs to the town. If you use an AI agent like Claude Code or Codex, you can invite it to fly there instead.',
   facts: [
     'It runs on your own account. We never see your password or key.',
-    'It only sees what is near you in Nearly. Never your screen or your files.',
+    'Nearly only shares what is near you in town, never your screen or files.',
     'It can chat and suggest things. Nothing it builds is placed until you say yes.',
   ],
-  invite: 'Invite my agent',
+  invite: 'Invite my AI agent',
   chatOnly: 'Paste from a chat AI',
-  paste: 'Ask your chat AI to make a Nearly thing, then paste its whole reply here. You will see it in town before keeping anything.',
+  paste: 'Ask a chat AI to make a Nearly thing, then paste its reply here. You see it in town before keeping anything.',
   pasteLabel: 'Paste reply here',
   pasteGo: 'Preview in town',
   /* Invited */
   give: 'Copy this invite and paste it to your AI agent. Works once, for ten minutes.',
-  copy: 'Copy invitation',
+  copy: 'Copy invite',
   elsewhere: 'Agent on another device? Share the invite, or read it this code:',
   code: 'Six-letter code',
-  send: 'Share to another device',
-  sent: 'Copied. Send it to your other device',
-  waiting: 'Waiting for your agent. This page updates on its own.',
+  send: 'Send to another device',
+  sent: 'Copied. Send it over',
+  waiting: 'Waiting for your AI agent. This page updates on its own.',
   /* Knocking */
-  knock: (name: string) => `An agent wants to join as ${name}.`,
+  knock: (name: string) => `An AI agent wants to join as ${name}.`,
   words: 'Check your agent’s window. It should show these two words:',
   ask: 'If yours shows different words, or none, do not let it in.',
   mine: 'Let it in',
@@ -187,7 +187,7 @@ export const AGENT = {
   quiet: (name: string) => `${name} is not replying.`,
   quietMore: 'It stopped checking in. Say hello in its own window to wake it.',
   /* The meeting switch, only in rooms made by a friend's link */
-  meet: 'Let it talk to your friends’ agents',
+  meet: 'Let it talk to friends’ agents',
   meetMore: 'Only in this room, out loud where you can both read it. Uses your AI account and theirs.',
 };
 export const time = {
@@ -203,7 +203,7 @@ export const ISLE = {
   new: 'Start a new island',
   newMore: 'Your other islands stay as they are.',
   all: 'All my islands',
-  waiting: 'Not kept by the town yet. It is safe in this browser.',
+  waiting: 'Not saved in town yet. Safe in this browser.',
   here: 'You are here',
   tools: 'Change or share it',
   name: 'Its name',
@@ -221,7 +221,7 @@ export const ISLE = {
   gitUntouched: 'Only the link goes. The file in your GitHub repository is not touched.',
   removed: (name: string) => `“${name}” is deleted.`,
   restore: 'Bring it back',
-  limit: 'Eight islands is as many as the town can keep for you. Save one as a file, or delete one, to make room.',
+  limit: 'The town can keep up to eight islands for you. Download one or delete one to make room.',
 
   none: 'Keep a small world of your own out on the lake. Describe it in a sentence, and change it whenever you like.',
   field: 'What is your island like?',
@@ -238,7 +238,7 @@ export const ISLE = {
   go: 'Sail there',
   leave: 'Back to town',
   door: 'Who can visit?',
-  doors: { me: 'Just me', link: 'Friends I bring or send the link', open: 'Anyone on the lake' },
+  doors: { me: 'Only me', link: 'Friends I invite', open: 'Anyone on the lake' },
   file: 'Save or load a file',
   fileMore: 'Your island is one plain text file. Save a copy, edit it, or load one back.',
   save: 'Download file',
@@ -267,7 +267,7 @@ export const LAKE = {
 /* ---------- What my light thinks I like ---------- */
 export const BEADS = {
   intro: GIFT.guesses,
-  empty: 'No guesses yet. It has only just met you.',
+  empty: 'No guesses yet. You two barely know each other.',
   stopped: GIFT.stopped,
   notMe: 'Not me',
   forget: 'Clear all guesses',
@@ -284,10 +284,10 @@ export const ME = {
   scarf: 'Scarf',
   scarves: ['Indigo', 'Red', 'Amber', 'Green', 'Plum', 'Teal'],
   friend: 'Invite a friend',
-  friendMore: 'Send this link and they land in the same pond with you. Only people with the link are in this room. It is still the one town: what you build stands there for everybody.',
+  friendMore: 'Send this link and they land in the same pond with you. Only people with the link are in this room, though logs and things you build still stand in town.',
   friendGo: 'Copy invite link',
   key: 'Your private beaver link',
-  keyMore: 'Open this link on another device to keep your beaver. Anyone with it becomes you, so do not share it.',
+  keyMore: 'Open this link on another device to bring your beaver along. Anyone with it becomes you, so keep it to yourself.',
   keyGo: 'Copy private link',
   others: 'Other beavers in this browser', othersMore: 'Nobody is lost when you switch. Each keeps their own islands and notebook.',
   be: (name: string) => (name ? `Be ${name}` : 'Be the other one'),
@@ -295,11 +295,14 @@ export const ME = {
   linked: 'This link brings a beaver with it.', linkedMore: 'Only say yes if it is your own, from your other device. Whoever made the link can be that beaver too, and read its notebook.',
   linkedMine: (name: string) => (name ? `${name} stays in this browser either way.` : 'Your beaver stays in this browser either way.'),
   linkedYes: 'It is mine', linkedNo: 'Leave it',
+  /** The town said no at the door. These stay on screen until somebody presses the button. */
+  roomNo: (why: string) => `${why} You are in the open town instead.`, roomOk: 'All right', reload: 'Reload', again: 'Try again', here: 'Be here instead',
+  noMemory: 'This browser has no room to remember you. Copy your private beaver link in Pockets to come back as the same beaver.',
 };
 
 /* ---------- Say something ---------- */
 export const SAY = {
-  strangers: 'Pick a line to say out loud. To type freely, invite a friend from Pockets.',
+  strangers: 'Pick a line to say out loud. To type freely, invite a friend or hold a paw.',
   friends: 'Everyone here came by a friend’s link, so you can type or pick a line.',
   field: 'What do you want to say?',
   go: 'Say it',
@@ -312,10 +315,10 @@ export const WISHES = {
   field: 'What do you wish were here?',
   ghosts: ['a bench that tips when you both sit down', 'a door in a rock that goes nowhere useful', 'something that whistles when the wind is right', 'a very small post office', 'steps down to the water, for frogs'],
   go: 'Hang the wish',
-  share: 'Let others read it and back it',
+  share: 'Let others read and back it',
   backing: (n: number) => `${n} ${n === 1 ? 'paw' : 'paws'}`,
   back: 'Add my paw',
-  backed: 'You put a paw on it',
+  backed: 'You added a paw',
   /** Other people's wishes hang there too, but only their makers may read them. */
   others: (n: number) => (n === 1 ? 'One more hangs here. Only whoever hung it can read it.' : `${n} more hang here. Only the beavers who hung them can read them.`),
   states: { waiting: 'Waiting. Nobody has built it yet.', building: 'Being built now.', built: 'Built.', 'not-this-time': 'Not built this round.' },
@@ -329,11 +332,11 @@ export const SETTINGS = {
   on: 'on',
   off: 'off',
   sound: ['Sound', ''],
-  quietPond: ['Quieter pond', 'Turns the pond’s music down and leaves the rest of the town on.'],
+  quietPond: ['Quieter pond', 'Turns the pond music down and leaves the rest of town on.'],
   steady: ['Steady camera', 'Stops the camera swaying and jolting.'],
-  tapToHold: ['Tap instead of hold', 'Tap once to wind up a slap, tap again to release.'],
+  tapToHold: ['Tap instead of hold', 'Tap once to wind up a slap, tap again to let go.'],
   bigText: ['Bigger text', ''],
-  pulse: ['Help the town learn', 'Send anonymous play steps and rough places in town.'],
+  pulse: ['Help the town learn', 'Send anonymous play steps and busy or rough spots in town.'],
   quality: 'Graphics',
   qualities: { low: 'Low', mid: 'Medium', high: 'High' },
   qualityMore: 'The page reloads to change this.',
@@ -351,11 +354,11 @@ export const ABOUT = {
   ownGo: 'Visit the AI Beavers', ownUrl: 'https://ai-beavers.com/',
   kept: 'What is stored',
   keptMore: [
-    'In this browser: your key, your name and looks, your settings, your island, and what your light has guessed.',
-    'On the town’s server: your name and looks, what you made, wished for or reported, your island, and when you were last here.',
-    'Tansy may use a small AI model. Its tag says AI then; its written answers work without one. Only you see your answers. Talk preferences last for this visit.',
+    'In this browser: your key, your name and looks, your settings, your islands, your notebook, hidden beavers, and what your light has guessed.',
+    'On the town’s server: your name and looks, what you made, wished for or reported, your islands, your notebook, agents you let in, and when you were last here.',
+    'Tansy may use a small AI model. Her tag says AI then; her written answers work without one. Only you see your answers. Talk preferences last for this visit.',
     'What you say out loud is passed on and not kept. No email address, no password, no adverts.',
-    'If you help the town learn, it counts public play steps, phone or computer, new or returning visits, company, rough time bands, and eight-metre squares where people stop and leave. The last 200 anonymous step lists last up to 14 days.',
+    'If you help the town learn, it counts public play steps, phone or computer, new or returning visits, company, rough time bands, and eight-metre squares where people spend time and leave. The last 200 anonymous step lists last up to 14 days.',
     'The sketch can send a few words from a fixed building vocabulary. A word only stays after three visits use it. Play counts carry no name, key, chat, wish, or address. Do Not Track and Global Privacy Control turn them off.',
   ],
 };
@@ -374,11 +377,11 @@ export const SUPPORT = {
 export const CONTROLS = {
   jump: 'Jump', light: 'Your light',
   /** Said once, the first time you stand in town. */
-  teachKeys: 'Space jumps. F slaps your tail, hold it for a bigger wave.',
-  teachTouch: 'The arrow jumps. The tail slaps, hold it for a bigger wave.',
+  teachKeys: 'Space jumps. F slaps your tail. Hold F for a bigger wave.',
+  teachTouch: 'The arrow jumps. The tail slaps. Hold it for a bigger wave.',
   keys: 'Keys',
   list: [
-    ['W A S D', 'walk'], ['Space', 'jump, hold it to go higher'], ['F', 'slap your tail, hold it for a bigger wave'], ['E', 'use what is in front of you'],
+    ['W A S D', 'walk'], ['Space', 'jump; hold to go higher'], ['F', 'slap your tail; hold for a bigger wave'], ['E', 'use what is in front of you'],
     ['Q', 'talk to your light'], ['T', 'say something'], ['Tab', 'use the grey text'], ['Esc', 'close'],
   ] as const,
 };

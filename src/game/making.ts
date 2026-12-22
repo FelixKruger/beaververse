@@ -49,15 +49,22 @@ export class Making {
 
   // ---- what stands in town ----------------------------------------------------------------------------------------
 
+  /** Things still to be put together. A town full of heavy ones would otherwise hold everybody's first ride up. */
+  private coming: TownThing[] = [];
   setThings(list: TownThing[]): void {
     if (!this.game.town.built) return;
     const keep = new Set(list.map((t) => t.id));
     for (const [id, v] of this.views) if (!keep.has(id)) { this.takeDown(v.view); this.views.delete(id); }
-    for (const t of list) {
-      const place = placeOf(t.spot);
-      if (!place || this.views.has(t.id)) continue;
-      const view = this.stand(t.thing, place);
-      this.views.set(t.id, { view, thing: t, near: false, dark: false });
+    const me = this.game.me.at, far = (t: TownThing) => placeOf(t.spot)!.at.distanceToSquared(me);
+    this.coming = list.filter((t) => placeOf(t.spot) && !this.views.has(t.id)).sort((a, b) => far(a) - far(b));
+    // One new thing is there at once. A whole town of them comes a little at a time, the nearest first.
+    if (this.coming.length === 1) this.raise(0);
+  }
+  private raise(ms: number): void {
+    for (const until = performance.now() + ms; this.coming.length;) {
+      const t = this.coming.shift()!;
+      this.views.set(t.id, { view: this.stand(t.thing, placeOf(t.spot)!), thing: t, near: false, dark: false });
+      if (performance.now() >= until) return;
     }
   }
   private stand(thing: Thing, place: Place, ghost = false): View {
@@ -103,6 +110,7 @@ export class Making {
 
   tick(dt: number, beat: number): void {
     this.beat = beat;
+    if (this.coming.length) this.raise(6);
     const { me } = this.game, dark = U.uNight.value > 0.6;
     for (const v of this.views.values()) {
       v.view.update(dt, beat);
@@ -129,6 +137,7 @@ export class Making {
   interests(): Interest[] {
     const { game } = this, out: Interest[] = [];
     for (const s of SPOTS) {
+      if (this.coming.some((t) => t.spot === s.id)) continue;
       const held = [...this.views.values()].find((v) => v.thing.spot === s.id), at = new Vector3(...s.at);
       if (!held) { out.push({ id: `spot-${s.id}`, kind: 'spot', at, r: 1.5 + s.size * 0.45, weight: -0.05, text: lines.spot.empty(s.asks), choices: [{ id: 'make', label: lines.spot.make }, { id: 'leave', label: lines.spot.leave, quiet: true }], pick: (c) => (c === 'make' ? this.start('thing', '', s.id) : game.dismiss()) }); continue; }
       const t = held.thing, mine = t.by === game.myId;
@@ -193,7 +202,7 @@ export class Making {
   /** Your agent went home, so there is nobody at the other end of the line. */
   hangUp(): void { if (this.talking) this.close(); }
   private openSpot(): Place | null {
-    const taken = new Set([...this.views.values()].map((v) => v.thing.spot)), at = this.game.me.at;
+    const taken = new Set([...this.coming.map((t) => t.spot), ...[...this.views.values()].map((v) => v.thing.spot)]), at = this.game.me.at;
     const s = SPOTS.filter((x) => !taken.has(x.id)).sort((a, b) => Math.hypot(a.at[0] - at.x, a.at[2] - at.z) - Math.hypot(b.at[0] - at.x, b.at[2] - at.z))[0];
     return s ? placeOf(s.id) : null;
   }

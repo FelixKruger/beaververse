@@ -99,7 +99,8 @@ export type ToYou =
   | { t: 'isle-earth'; id: string; patch: EarthPatch; at: number; by: string }
   | { t: 'hat'; hat: TownThing }
   | { t: 'kept'; id: string; what: string }
-  | { t: 'no'; what: string; why: string }
+  /** `out` comes with a refused hello: you are in no room now. "room": that friends' room will not do. "old": this page is out of date. "moved": your beaver is in another window. "shut": not now. */
+  | { t: 'no'; what: string; why: string; out?: 'room' | 'old' | 'moved' | 'shut' }
   | { t: 'said'; by: string; text: string; from: 'person' | 'companion' }
   | { t: 'paw'; from: string; yes?: boolean }
   | { t: 'coat'; id: string; coat: Coat; name: string }

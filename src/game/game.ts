@@ -30,7 +30,7 @@ import { Link } from '../net/link.ts';
 import { beaverLink, currentTown, linkedKey, usualTown } from '../net/town.ts';
 import { createUi } from '../ui/ui.ts';
 import type { AgentCard, ComposeKind, PanelData, PanelKind, Prompt, Tag, Ui } from '../ui/contract.ts';
-import { BUILD, CONTROLS, ISLE, PEOPLE } from '../ui/words.ts';
+import { BUILD, CONTROLS, ISLE, PEOPLE, ME } from '../ui/words.ts';
 import { lines as words } from './lines.ts';
 import { Arrival as GateArrival } from './arrival.ts';
 import { Cues } from './cues.ts';
@@ -54,7 +54,7 @@ import { CROSS, facing, inPond, other, PACE, POND, rippleBeat, slotAt, slotBeat,
 import type { Arrival, Stump, Wave } from '../../shared/pond.ts';
 import { MODES, PHRASES, PROTOCOL } from '../../shared/protocol.ts';
 import { AWAY } from '../../shared/room.ts';
-import { askSwitch } from '../ui/switch.ts';
+import { askSwitch, tellStay } from '../ui/switch.ts';
 import type { Band, IsleCard, News, Offer, RimLog, ToYou, TownThing, Wish } from '../../shared/protocol.ts';
 
 const V = (p: readonly [number, number, number]) => new Vector3(...p);
@@ -145,7 +145,9 @@ export class Game {
   private wetAt = -99;
   private offer: Offer | null = null;
 
+  private readonly root: HTMLElement;
   constructor(canvas: HTMLCanvasElement, root: HTMLElement, flume?: Flume, carved?: Map<string, Promise<void>>) {
+    this.root = root;
     let buildAt = performance.now();
     this.arrival.advance((window as unknown as {__early?:{progress:number}}).__early?.progress ?? 0);
     this.stage = new Stage(canvas);
@@ -578,7 +580,7 @@ export class Game {
         break;
       }
       case 'kept': this.kept(m.what, m.id); break;
-      case 'no': this.ui.line(m.why, 6); this.making.refused(m.what); if (m.what === 'thing') this.morning.placed('town',false); if (m.what === 'log') this.ears.creak(this.p3(this.me.at), 0.5); break;
+      case 'no': if (m.out) { this.turnedAway(m.why, m.out); break; } this.ui.line(m.why, 6); this.making.refused(m.what); if (m.what === 'thing') this.morning.placed('town',false); if (m.what === 'log') this.ears.creak(this.p3(this.me.at), 0.5); break;
       case 'thing': this.things = [...this.things.filter((t) => t.spot !== m.thing.spot), m.thing]; this.making.setThings(this.things); break;
       case 'gone': this.things = this.things.filter((t) => t.id !== m.id); this.rim = this.rim.filter((l) => l.id !== m.id); this.making.setThings(this.things); this.town.pond.setRim(this.rim); if (this.making.hatId === m.id) this.making.setHat(null); break;
       case 'hat': this.making.setHat(m.hat); break;
@@ -789,6 +791,13 @@ export class Game {
     save.others = others.slice(0, 6); save.key = key; save.name = null; save.borrowed = true;
     this.keep(); location.reload();
   }
+  /** The town did not let this window in, or let it go. Say so until it is read, and never leave somebody walking about in a town that is not there. */
+  private turnedAway(why: string, out: 'room' | 'old' | 'moved' | 'shut'): void {
+    if (out === 'room') { tellStay(this.root, ME.roomNo(why), ME.roomOk); return; }
+    if (out !== 'shut') this.link.rest();
+    this.meeting.lost(); this.others.clear(); this.ui.data(this.data());
+    tellStay(this.root, why, out === 'old' ? ME.reload : out === 'moved' ? ME.here : ME.again, () => location.reload());
+  }
   private keyFromLink(): string | null {
     const key = linkedKey(location.href, currentTown(), usualTown());
     if (location.hash.startsWith('#beaver=')) history.replaceState(null, '', location.pathname + location.search);
@@ -930,7 +939,8 @@ export class Game {
     };
   }
   private applySettings(): void { const s = this.save.settings; this.ears.mute(!s.sound); this.ears.hush(s.quietPond); this.eye.steady = s.steady; this.keep(); }
-  keep(): void { if(this.forgotten)return;this.save.taste = this.taste.save(); this.save.last = Date.now(); keepSave(this.save); }
+  keep(): void { if(this.forgotten)return;this.save.taste = this.taste.save(); this.save.last = Date.now(); if (!keepSave(this.save) && !this.toldFull) { this.toldFull = true; this.ui.line(ME.noMemory, 14); } }
+  private toldFull = false;
   done(what: string): void { if (!this.save.done.includes(what)) { this.save.done.push(what); this.keep(); } }
   note(what: string): void { this.lately.push(what); if (this.lately.length > 20) this.lately.shift(); this.taste.saw(what); this.wear(); }
   /** The light wears what it thinks you like, where you can see it. */

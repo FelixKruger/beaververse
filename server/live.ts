@@ -109,7 +109,7 @@ export function liveTown(store: Store, options: { waitMs?: number; spaceMs?: num
         const id = (m as { id?: unknown }).id;
         if (typeof id === 'string' && id.length <= 32 && !p.me.place) {
           const ok = !ledger.full(now()) && paced(leaves, line.address, () => new Allowance(80, 1 / 20)).take(now()) && architect.paw(id, p.me.id, line.address, p.keeper);
-          send(line.id, ok ? { t: 'kept', what: t, id } : { t: 'no', what: t, why: 'This paw could not be added. A wish takes one paw from each home.' });
+          send(line.id, ok ? { t: 'kept', what: t, id } : { t: 'no', what: t, why: 'Could not add a paw. Each home gets one paw per wish.' });
         }
       }
       return;
@@ -126,22 +126,23 @@ export function liveTown(store: Store, options: { waitMs?: number; spaceMs?: num
       return;
     }
     line.said = true;
-    if (!line.hellos.take(now())) { send(line.id, { t: 'no', what: 'hello', why: 'That was a little quick. Give it a moment and try again.' }); return; }
+    const inside = !!line.room?.people.has(line.id);
+    if (!line.hellos.take(now())) { send(line.id, { t: 'no', what: 'hello', why: 'That was a little quick. Give it a moment and try again.', ...(inside ? {} : { out: 'shut' as const }) }); return; }
     if (!architect.switches.doors) {
       const code = typeof m!.room === 'string' ? m!.room.toUpperCase().replace(/[\s-]/g, '') : '';
       const invited = (invites.get(code) ?? 0) > now();
       if (!invited && !(m!.room === 'new' && line.room?.people.has(line.id))) {
-        send(line.id, { t: 'no', what: 'hello', why: 'The town is resting. A friend’s invitation will still let you in.' });
+        send(line.id, { t: 'no', what: 'hello', why: 'The town is resting. A friend’s invite will still let you in.', ...(inside ? {} : { out: 'shut' as const }) });
         return;
       }
     }
     if (m!.room === 'new' && line.room && !line.room.friends && architect.switches.pulse) pulse.invited(line.id);
     depart(line);
     const r = seat(m!.room);
-    if (!r) { send(line.id, { t: 'no', what: 'hello', why: 'A friend’s room has a code of six letters. That was not one.' }); return; }
+    if (!r) { send(line.id, { t: 'no', what: 'hello', why: 'A friend’s room has a code of six letters. That was not one.', out: 'room' }); return; }
     const returning = ledger.find(m!.key)?.keeper;
     if (!r.friends && returning && beaverReviews.hidden(returning.id)) {
-      send(line.id, { t: 'no', what: 'hello', why: 'The public town is taking a day apart. A friend’s room is still open to you.' });
+      send(line.id, { t: 'no', what: 'hello', why: 'The public town is closed to you for a day. A friend’s room is still open.', out: 'shut' });
       return;
     }
     line.room = r;
@@ -154,7 +155,7 @@ export function liveTown(store: Store, options: { waitMs?: number; spaceMs?: num
       const found = ledger.present.get(id), line = found && lines.get(found.client);
       if (hide && line && line.room && !line.room.friends) {
         depart(line);
-        send(line.id, { t: 'no', what: 'hello', why: 'The public town is taking a day apart. A friend’s room is still open to you.' });
+        send(line.id, { t: 'no', what: 'hello', why: 'The public town is closed to you for a day. A friend’s room is still open.', out: 'shut' });
       }
       return true;
     },

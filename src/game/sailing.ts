@@ -9,7 +9,7 @@ import { Walk } from '../engine/walk.ts';
 import type { IsleAction, MyIsle } from '../ui/contract.ts';
 import { buildIsle } from '../isle/build.ts';
 import { fetchIsle, isleFile } from '../isle/github.ts';
-import { currentTown, saveKey } from '../net/town.ts';
+import { currentTown, elsewhere, saveKey } from '../net/town.ts';
 import { dream, ISLE_STARTERS } from '../../shared/isle-words.ts';
 import { newId } from '../../shared/room.ts';
 import { ISLE } from '../ui/words.ts';
@@ -71,7 +71,8 @@ export class Sailing implements Ground {
     save.isleOwner = id;
     if (!was || was === id) return;
     const shelf = (who: string) => `${saveKey()}:isles:${who}`, empty = { islands: [], pendingIslands: [], removed: null, isle: null };
-    try { localStorage.setItem(shelf(was), JSON.stringify({ islands: save.islands, pendingIslands: save.pendingIslands, removed: save.removed, isle: save.isle })); } catch { /* the town still has whatever it kept */ }
+    const waits = JSON.stringify({ islands: save.islands, pendingIslands: save.pendingIslands, removed: save.removed, isle: save.isle });
+    try { if (!elsewhere() || waits.length < 200_000) localStorage.setItem(shelf(was), waits); } catch { /* the town still has whatever it kept */ }
     let mine: unknown = null;
     try { mine = JSON.parse(localStorage.getItem(shelf(id)) ?? 'null'); } catch { /* nothing readable waits */ }
     Object.assign(save, empty, mine ?? {}); this.selected = null;
@@ -163,7 +164,7 @@ export class Sailing implements Ground {
   /** A friend sailed somewhere and you are holding their paw, or they changed the island you are both on. */
   follow(where: string | null, isle?: Isle): void {
     if (where === null) { void this.home(); return; }
-    if (where === this.where) { if (isle && this.view) { this.isle = isle; this.view.patch(isle); } return; }
+    if (where === this.where) { if (isle && this.view) { this.isle = this.mine ? isle : decent(isle); this.view.patch(this.isle); } return; }
     if (isle) void this.go(isle, false, isle.name, '', where); else void this.sail(where);
   }
 

@@ -4,17 +4,17 @@ export const PAWS_TO_BUILD = 5;
 export const UNDO_RULING_MS = 10_000;
 export const REASONS = {
   fits: 'Because you made something that fits its spot.',
-  look: 'Because you made something that needs another look.',
-  continuation: 'Because you carried on someone’s work.',
+  look: 'Because you made something that needs a second look.',
+  continuation: 'Because you carried on with someone’s work.',
   carried: 'Because you carried on with something and it still fits its spot.',
   reported: 'Because other beavers asked for a second look.',
   small: 'Because you asked for something small enough to stand in town.',
   bigger: 'Because you asked for more than one small thing can do.',
   sharing: 'Because you asked to share words that need a second look.',
-  backed: 'Because enough beavers put a paw behind it.',
-  built: 'Because you asked for something the night shift could make.',
+  backed: 'Because enough beavers added a paw.',
+  built: 'Because you asked for something the night shift could build.',
   owner: 'Because whoever looks after the town had a look.',
-  taken: 'Because whoever looks after the town thought again.',
+  taken: 'Because whoever looks after the town took it back.',
   desk: 'Because whoever looks after the town wants to see everything first.',
 } as const;
 export type Reason = keyof typeof REASONS;

@@ -29,7 +29,7 @@ export function keepRuling(world: World, r: Ruling, piece: Piece | null, tell: R
       if (r.pieceBefore.verdict) world.verdicts[id] = r.pieceBefore.verdict;
       else delete world.verdicts[id];
     }
-    const message = r.choice === 'yes' ? 'is up for everyone' : r.choice === 'no' ? 'is safe on the shelf' : r.choice === 'restore' ? 'went back to how it was' : 'is waiting for another look';
+    const message = r.choice === 'yes' ? 'is standing in town' : r.choice === 'no' ? 'was held back' : r.choice === 'restore' ? 'is back how it was' : 'is waiting for a look';
     tell(by, { kind: 'answered', at: r.at, about: id, text: `Your “${thing.name}” ${message}. ${r.because}` });
   }
   if (r.target === 'wish') {
@@ -38,11 +38,11 @@ export function keepRuling(world: World, r: Ruling, piece: Piece | null, tell: R
     if (r.choice === 'small' || r.choice === 'bigger') wish.sharing = r.choice;
     if (r.choice === 'no') wish.sharing = 'held';
     if (r.choice === 'restore') wish.sharing = r.wishBefore;
-    const message = openWish(wish) ? 'Others can read and back your wish now.' : 'Your wish is in your pocket.';
+    const message = openWish(wish) ? 'Others can read and back your wish now.' : 'Only you can see your wish.';
     tell(wish.by, { kind: 'answered', at: r.at, about: wish.id, text: `${message} ${r.because}` });
   }
   if (r.target === 'priority') {
     const wish = world.wishes.find(w => w.id === r.id);
-    if (wish) tell(wish.by, { kind: 'answered', at: r.at, about: wish.id, text: `Your wish moved to the front of the night’s list. ${r.because}` });
+    if (wish) tell(wish.by, { kind: 'answered', at: r.at, about: wish.id, text: `Your wish moved to the front of the night shift’s list. ${r.because}` });
   }
 }

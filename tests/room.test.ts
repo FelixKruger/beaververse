@@ -12,7 +12,7 @@ import type { ToYou } from '../shared/protocol.ts';
 import { KeyValueStore, Ledger, MemoryStore, NIGHT, Room, ledgerOf, looksFine, newId, ownIsles, readTown, sha256, thingSize, tooBig, writeTown } from '../shared/room.ts';
 import type { KeyValue, Store } from '../shared/room.ts';
 import type { Thing } from '../shared/thing.ts';
-import { friendlyName, hasBadWords, isFriendlyName, readName, withoutLinks } from '../shared/words.ts';
+import { friendlyName, hasBadWords, isFriendlyName, readLine, readName, withoutLinks } from '../shared/words.ts';
 
 const COAT = { fur: 2, scarf: '#c4473a', hat: null };
 const HELLO = { t: 'hello', v: PROTOCOL, key: null, name: null, coat: COAT, room: null };
@@ -265,6 +265,14 @@ test('names are screened, and innocent ones are not', () => {
   for (const ok of ['Ana', 'Dickens', 'Jānis', 'Cockatoo', "O'Brien", 'Assam', '小林', 'Anna-Lena']) assert.ok(readName(ok).ok, ok);
   for (const bad of ['', 'a', 'x'.repeat(21), 'sh1t', 'f u c k', 'fuuuck', 'Fück', 'Admin', 'Old Plonk', 'go evil.com', '123', '<b>hi</b>', null, 7, {}]) assert.ok(!readName(bad).ok, String(bad));
   for (let i = 0; i < 500; i++) { const n = friendlyName(); assert.ok(readName(n).ok && !hasBadWords(n), n); }
+  // One letter held down, a cut in the middle, or letters that only look the part.
+  for (const bad of ['fuuck', 'fuckk', 'fu ck', 'f uck', 'fu-ck', "sh'it", 'ꜰᴜᴄᴋ', 'fυck', 'fuсk', 'fückk', 'Adm in', 'Nearly Team', 'Support', 'The town', 'Tansy', 'Pip Too', 'Architect']) assert.ok(!readName(bad).ok, bad);
+  for (const ok of ['Niger', 'Nigeria', 'Trappist', 'Bramble Otter', 'Tansy Reed', 'Pippa', 'Felix', 'Shi Tao', 'Shi Ting', 'Bass Player', 'Asa', 'Al As', 'Ann Al Hadi', 'Modest Pip', 'Classic', 'Hancock Dale', 'Wickham']) assert.ok(readName(ok).ok, ok);
+  for (const ok of ['Wash it by the pond', 'As soon as it is dark', 'A con man of a frog', 'It is as big as a boat', 'Push it in', 'Put it up, cap it', 'Put a duck on it', 'The pen is mine', 'It’s hit the water', "it's hit the pond"]) assert.ok(!hasBadWords(ok), ok);
+  // Nothing that cannot be seen, and no towers of marks.
+  for (const blank of ['\u3164\u3164', '\uffa0\u115f\u1160', '\u2800\u2800\u2800', '\u200b\u200d']) { assert.equal(readLine(blank, 20), null); assert.ok(!readName(blank).ok); }
+  assert.equal(readLine('A' + '\u0301'.repeat(18), 20)!.normalize('NFD').length, 5);
+  for (const line of ['Ti\u3164ny', 'Việt Nam', 'שָׁלוֹם', 'e\u200b\u0301t', '\u{1d160}'.repeat(5)]) { const once = readLine(line, 40)!; assert.equal(readLine(once, 40), once, line); }
   assert.equal(withoutLinks('see https://a.b/c and evil.com/x. ok'), 'see [link] and [link] ok');
   const t = new Town(), r = t.room();
   t.come(r, 'a', { name: 'f u c k' });
@@ -717,7 +725,7 @@ test('friends on a deleted island go home; latest deletion survives reload and e
   const id = ownIsles(ledgerOf(t.store).world, a.you.id)[0]!.id;
   for (const c of ['a', 'b']) r.handle(c, { t: 'place', where: id, isle: plainIsle(1) });
   r.handle('a', { t: 'isle-act', action: 'delete', id });
-  for (const c of ['a', 'b']) assert.match(t.last(c, 'isle-home').why, /owner removed/);
+  for (const c of ['a', 'b']) assert.match(t.last(c, 'isle-home').why, /owner deleted/);
   assert.equal(ledgerOf(t.store).isle(id), null);
   assert.notEqual(r.handle('b', { t: 'place', where: id }), null);
   r.leave('a');
@@ -800,9 +808,15 @@ test('island weight folds heavy facts into snapshots and bounds the whole collec
   const store = new Counted(), t = new Town(store), r = t.room(), a = t.come(r, 'a');
   const thing = stool(); thing.parts = Array.from({ length: 40 }, () => structuredClone(thing.parts[0]!));
   const isle = { ...plainIsle(1), things: Array.from({ length: 70 }, (_, n) => ({ id: `t${n}`, thing, at: [0, 0, 0] as [number, number, number], yaw: 0, size: 1 })) };
+  assert.match(r.handle('a', { t: 'isle-act', action: 'new', isle })!, /small parts a visitor/, 'an island nobody’s phone could draw is not kept');
+  // Islands from before there was such a limit still count towards what one person may keep.
   let refused: string | null = null;
-  for (let n = 0; n < 8; n++) { t.ms += 25000; refused = r.handle('a', { t: 'isle-act', action: 'new', isle }); if (refused) break; }
-  assert.match(refused!, /heavy/);
+  for (let n = 0; n < 7; n++) {
+    t.ms += 25000; ledgerOf(store).record({ k: 'isle-put', by: a.you.id, id: `iheavyisl${n}a`, isle, at: t.ms });
+    refused = r.handle('a', { t: 'isle-act', action: 'new', isle: plainIsle(n) }); if (refused) break;
+    r.handle('a', { t: 'isle-act', action: 'delete', id: ownIsles(ledgerOf(store).world, a.you.id).find((i) => !i.id.startsWith('iheavy'))!.id });
+  }
+  assert.match(refused!, /heavy|room/);
   assert.ok(ownIsles(ledgerOf(store).world, a.you.id).length < 8);
   const id = ownIsles(ledgerOf(store).world, a.you.id)[0]!.id;
   for (let n = 0; n < 10; n++) ledgerOf(store).record({ k: 'isle-put', by: a.you.id, id, isle, at: t.ms + n });

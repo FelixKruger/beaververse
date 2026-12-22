@@ -32,17 +32,17 @@ export const lines = {
   raised: 'Fourteen logs, a full ring. Up they go to hold the tree.',
 
   gap: {
-    offer: (n: string, slot: number) => `${n} made a log for gap ${slot}. Set it in the song?`, offerKeep: 'Set it',
+    offer: (n: string, slot: number) => `${n} made a log for gap ${slot}. Set it in the ring?`, offerKeep: 'Set it',
     open: 'Water is getting out.',
     shove: 'Shove it in',
-    yours: 'This gap plays with your log across the pond. Someone else must plug it.',
+    yours: 'This gap pairs with your log across the pond. Someone else must plug it.',
     send: 'Invite a friend',
     leave: 'Leave it for someone',
     message: "I plugged a log in Nearly, and only someone else can fill the gap across from it. Come help?",
   },
   rim: { river: 'A pond log placed by the river. Every wave plays it.', mine: 'Your log. Those are your tooth marks.', theirs: (who?: string) => (who ? `${who} chewed this log.` : 'Somebody chewed this log.'), ring: 'Hear its note' },
 
-  perch: { text: 'Your own AI agent can fly here as this light.', small: 'Works with Claude Code, Codex, or other AI tools. Runs on your account, not ours.', connect: 'Invite my agent', fine: 'Keep the town light' },
+  perch: { text: 'Your own AI agent can fly here as this light.', small: 'Works with Claude Code, Codex, or other AI tools. Runs on your account, not ours.', connect: 'Invite my AI agent', fine: 'Keep the town light' },
   /** Your own small light. Without an agent it is a guide with a list, and never pretends to be more. */
   light: {
     hello: 'I am the town light. I can show you round, or keep quiet.',
@@ -56,12 +56,12 @@ export const lines = {
     ['workshop', 'This way. Old Plonk has some unfinished cousins in here.'], ['bite', 'Up we go. This is where they stopped chewing.'], ['dock', 'Up we go. The boats for the islands tie up here.'],
     ['high board', 'Up we go. Walk to the end of the plank. Belly first is traditional.'], ['willow', 'This way. A quiet place to look at the water.'], ['steward', 'This way. Bramble will measure you. It does not hurt.'],
   ] as const,
-  agent: { talk: (n: string) => `Talk to ${n}`, only: (n: string) => `Only ${n} sees what you write here.`, here: (n: string) => `${n} is now the light at your shoulder.`, home: 'Sent home. It can no longer see or do anything here.', of: (n: string, who: string) => `${n}, ${who}'s agent` },
+  agent: { talk: (n: string) => `Talk to ${n}`, only: (n: string) => `Only ${n} sees what you write here.`, here: (n: string) => `${n} is now the light at your shoulder.`, home: 'Sent home. It can no longer see or do anything here.', of: (n: string, who: string) => `${n}, ${who}’s agent` },
 
-  wish: { text: 'Hang a wish here. The night shift reads them, and some get built.', make: 'Hang a wish', read: 'See my wishes', hung: 'Wish hung. Only you, whoever looks after the town and the night shift can read it.', shared: 'Wish hung. Once it has been looked at, others can read it and put a paw behind it.', title: 'What do you wish were in town?' },
+  wish: { text: 'Hang a wish here. The night shift reads them and builds some.', make: 'Hang a wish', read: 'See my wishes', hung: 'Wish hung. Only you, whoever looks after the town and the night shift can read it.', shared: 'Wish hung. Once it has been looked at, others can read it and add a paw.', title: 'What do you wish were here?' },
   fire: { text: 'Room by the fire.' },
   nook: { text: 'A dry seat behind the waterfall. Nothing to do here.' },
-  dock: { text: 'Boats leave here for your island and other people’s.', start: 'Start my own island', mine: 'Sail to my island', look: 'Visit other islands' },
+  dock: { text: 'Boats leave here for your islands and other people’s.', start: 'Start an island', mine: 'Sail to my island', look: 'Visit other islands' },
   /** Real people, so real words: who they are, that they are friends, and that this is not theirs. */
   friends: {
     arms: [['Hamburg', 'AI Beavers, friends'], ['The islands', 'yours included'], ['The sea', 'eventually']] as const,
@@ -71,10 +71,10 @@ export const lines = {
   gate: { text: 'Top of the flume. The lake pushes behind this log.', ride: 'Ride the flume again' },
   plonk: { text: (hat: string | null) => (hat ? `Old Plonk is wearing: ${hat.toLowerCase()}.` : 'Old Plonk would like a hat.'), make: 'Make him a hat', leave: 'Leave him be' },
 
-  person: { near: (n: string) => n, paw: 'Bring them along', say: 'Say something', offered: 'You held out a paw, inviting them to follow you.', paws: (n: string) => `${n} holds out a paw. Follow them?`, go: 'Follow them', after: 'Sail after them', sailed: (n: string, isle?: string) => `${n} has sailed to ${isle ? isle : 'an island'}.`, together: (n: string) => `${n} is following you. Lead the way.` },
+  person: { near: (n: string) => n, paw: 'Hold out a paw', say: 'Say something', offered: 'You held out a paw. If they take it, you walk together.', paws: (n: string) => `${n} holds out a paw. Take it?`, go: 'Take their paw', after: 'Sail after them', sailed: (n: string, isle?: string) => `${n} has sailed to ${isle ? isle : 'an island'}.`, together: (n: string) => `${n} is following you. Lead the way.` },
   invite: 'Come visit Nearly and slap the pond with me.',
   copied: { friend: 'Link copied. Send it so they land in your pond.', key: 'Private link copied. Keep it to yourself; it opens your beaver anywhere.', invitation: 'Invite copied. Paste it into your AI agent.', gap: 'Link copied. Only someone else can plug that gap.' } as Record<'friend' | 'key' | 'invitation' | 'gap', string>,
-  company: { alone: 'Playing alone. What you make is kept in this browser.', lost: 'Lost connection to the town. Trying again.', justYou: 'Just you right now.', others: (n: number) => (n === 1 ? 'One other beaver is here.' : `${n} other beavers are here.`) },
+  company: { alone: 'Playing alone. What you make stays in this browser.', lost: 'Lost connection to the town. Trying again.', justYou: 'Only you right now.', others: (n: number) => (n === 1 ? 'One other beaver is here.' : `${n} other beavers are here.`) },
 
   bramble: {
     hello: 'Bramble measures things. She has already measured you.',
@@ -85,12 +85,12 @@ export const lines = {
     ],
   },
 
-  spot: { empty: (asks: string) => `Nothing here yet. It is asking for ${asks}.`, make: 'Make something', leave: 'Leave it wild' },
+  spot: { empty: (asks: string) => `Nothing here yet. It wants ${asks}.`, make: 'Make something', leave: 'Leave it wild' },
   thing: {
-    by: (name: string, mine: boolean, who?: string) => (mine ? `${name}. You made this.` : `${name}${who ? `, by ${who}` : ''}. Would you like to change it?`),
+    by: (name: string, mine: boolean, who?: string) => (mine ? `${name}. You made this.` : `${name}${who ? `, by ${who}` : ''}.`),
     change: 'Change it', copy: 'Copy to my island', poke: 'Poke it', report: 'Hide and report',
-    waiting: 'Only you see this until someone reviews it.',
-    kept: 'Placed. It stays here after you leave.', waits: 'Placed. You can see it now. Others can once it has been looked at.', copied: 'Copied for your island. Sail there and stand still to place it.', reported: 'Hidden from your view. Someone will review it.', noIsle: 'Start your own island first, at the dam’s boats or in Pockets.',
+    waiting: 'Only you see this until it is checked.',
+    kept: 'Placed. It stays here after you leave.', waits: 'Placed. You can see it now. Others can once it is checked.', copied: 'Copied for your island. Sail there and stand still to place it.', reported: 'Hidden from you. Sent for a second look.', noIsle: 'Start an island first, at the dock or in Pockets.',
   },
   make: {
     title: (asks: string) => `What goes here? Try ${asks}.`,
@@ -107,7 +107,7 @@ export const lines = {
     title: 'What is it like there?', change: 'Change this island', arrive: (n: string) => n, away: 'The owner is away. Come in anyway.',
     offer: (n: string) => `${n} suggests this. Keep it?`, offerKeep: 'Keep it', offerBack: 'Put it back',
     private: 'Only you can come here. To bring friends, open its door in My islands.', apart: (n: string) => `${n} has gone somewhere private.`,
-    home: 'Sail back to Nearly', boat: 'Your boat back to Nearly.', weather: 'Flip weather direction', keepTree: 'Keep this tree', kept: 'Kept. Later island edits will leave this tree standing.', tree: 'Keep this tree so later island changes never move it.',
+    home: 'Sail back to Nearly', boat: 'Your boat back to Nearly.', weather: 'Flip the weather', keepTree: 'Keep this tree', kept: 'Kept. Later island edits will leave this tree standing.', tree: 'Pin this tree? Later edits will leave it standing.',
     put: 'Put something here', lost: 'I did not catch that. Try land, weather, or an object, like hills, snow, or a chair.', start: 'Describe your island in a sentence, or pick an idea below.',
   },
 };
@@ -131,7 +131,7 @@ export const GIFT = {
   packed: 'In your paws. Stand still on your island to put it down.',
   held: 'In your paws. Your light can find it again.',
   pocket: 'My gifts', egg: 'It would like a lift somewhere new.', take: 'Take it along',
-  newShore: 'Try an island you haven’t visited yet.',
+  newShore: 'Try an island you have not visited yet.',
   hatch: 'It grew feet. It lives here now.',
   kept: 'Your gift is standing in town.',
   crowded: 'No room here. Still in your paws.',
