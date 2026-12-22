@@ -212,6 +212,8 @@ export const WISHES = {
   field: 'What do you wish were here?',
   ghosts: ['a bench that tips when you both sit down', 'a door in a rock that goes nowhere useful', 'something that whistles when the wind is right', 'a very small post office', 'steps down to the water, for frogs'],
   go: 'Hang the wish',
+  /** Other people's wishes hang there too, but only their makers may read them. */
+  others: (n: number) => (n === 1 ? 'One more hangs here. Only whoever hung it can read it.' : `${n} more hang here. Only the beavers who hung them can read them.`),
   states: { waiting: 'Waiting. Nobody has built it yet.', building: 'Being built now.', built: 'Built.', 'not-this-time': 'Not built this round.' },
 };
 

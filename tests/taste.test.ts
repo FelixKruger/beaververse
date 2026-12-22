@@ -161,7 +161,7 @@ test('it only says what is true right now', () => {
 });
 
 test('knocking on a log can send you to the one facing it', () => {
-  const t = knows('sound'), hits = Array.from({ length: 200 }, (_, s) => new Nudges().next(scene({ near: [{ kind: 'rim-log', id: 'log2', mine: false }] }), t, s)!).filter((n) => n.text === 'now knock on the one facing it');
+  const t = knows('sound'), hits = Array.from({ length: 200 }, (_, s) => new Nudges().next(scene({ near: [{ kind: 'rim-log', id: 'log2', mine: false }] }), t, s)!).filter((n) => n.text === 'hear the log across the pond next');
   assert.ok(hits.length > 0);
   const act = hits[0]!.act;
   assert.ok(act.do === 'go' && act.at[0] < 0, 'slot 2 is on the east side, so its partner is west');

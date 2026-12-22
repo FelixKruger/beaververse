@@ -249,7 +249,8 @@ export class Panels {
 
   wishes(): Node[] {
     const { wishes } = this.data!, form = this.field(WISHES.field, WISHES.ghosts, WISHES.go, (text) => { this.on.submit('wish', text); const b = form.querySelector('textarea')!; b.value = ''; b.dispatchEvent(new Event('input')); });
-    return [words(WISHES.intro, 'lead'), form, wishes.length ? h('ul', { class: 'wishes' }, ...[...wishes].sort((a, b) => b.at - a.at).map((w) => cut(h('li', { class: w.state }, h('b', {}, w.text), h('small', {}, WISHES.states[w.state]), w.note ? h('p', {}, w.note) : null), 'card', { bite: 9 }))) : words(WISHES.empty, 'dim')];
+    const mine = wishes.filter((w) => w.text), hidden = wishes.length - mine.length;
+    return [words(WISHES.intro, 'lead'), form, hidden ? words(WISHES.others(hidden), 'dim') : null!, mine.length ? h('ul', { class: 'wishes' }, ...[...mine].sort((a, b) => b.at - a.at).map((w) => cut(h('li', { class: w.state }, h('b', {}, w.text), h('small', {}, WISHES.states[w.state]), w.note ? h('p', {}, w.note) : null), 'card', { bite: 9 }))) : words(WISHES.empty, 'dim')].filter(Boolean);
   }
 
   news(): Node[] {
