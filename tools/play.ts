@@ -57,7 +57,7 @@ try {
     await choose('Show me somewhere'); await wait(400); assert(await run(a,'!!beaver.lead && beaver.save.done.some(d=>d.startsWith("sight-"))'),'it leads the way'); await wait(1500); await snap(a,'light-leads');
     await a.keyboard.press('KeyQ'); await wait(300); await choose('Invite my AI agent'); await wait(300); assert(await run(a,'beaver.panel==="agent"'),'Q, then an invitation');
     await a.keyboard.press('Escape');
-    await target.waitFor({state:'visible'});
+    await run(a,'beaver.lead=null'); await wait(1200); await target.waitFor({state:'visible'});
     const size=await target.boundingBox();assert(size&&size.width>=(phone?44:36),'fair target');
     const box=await target.boundingBox(); if(!box)throw new Error('light target missing');
     await a.mouse.move(box.x+box.width/2,box.y+box.height/2);await a.mouse.down();await a.mouse.move(box.x+100,box.y+80);await a.mouse.up();await wait(100);
@@ -66,8 +66,8 @@ try {
     await a.keyboard.down('KeyF');await wait(400);assert(await run(a,'beaver.me.holding>0.2'),'F charges');await a.keyboard.up('KeyF');await wait(700);
     if(phone) await a.locator('.jump').tap({force:true});
     await snap(a,'two-buttons');
-    await a.keyboard.press('Escape'); await wait(300); await run(a,'beaver.open("menu")'); await wait(400); await run(a,'document.querySelector("#ui .tip").scrollIntoView({block:"end"})'); await wait(200); await snap(a,'pockets');
-    assert(await a.locator('#ui .tip').getAttribute('href')==='https://ko-fi.com/felixthebuilder','the tip goes where it should');
+    await a.keyboard.press('Escape'); await wait(300); await run(a,'beaver.open("menu")'); await wait(400); await run(a,'document.querySelector("#ui .tipjar").scrollIntoView({block:"end"})'); await wait(200); await snap(a,'pockets');
+    assert(await a.locator('#ui .tipjar').getAttribute('href')==='https://ko-fi.com/felixthebuilder','the tip goes where it should');
     await run(a,'beaver.open("settings")'); await wait(400); await snap(a,'keys'); await run(a,'beaver.open(null)'); await wait(300);
     if(phone) { await a.setViewportSize({width:844,height:390});await wait(400);await snap(a,'landscape'); }
     for(const way of ['ride','quiet']) {
