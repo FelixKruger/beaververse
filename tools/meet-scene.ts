@@ -43,11 +43,11 @@ export async function meetScene(page: Page, url: string, phone: boolean, quiet: 
     await waitFor(() => b.heard.some(m => m.t === 'paw'));
     b.say({ t: 'paw', to: waved.by, yes: true });
     await press('People \u00b7 2');
-    await page.getByRole('textbox', { name: 'A line just for them' }).fill('The pond has good timber.');
+    await page.getByRole('textbox', { name: 'A line only for them' }).fill('The pond has good timber.');
     await press('Send');
     await waitFor(() => b.heard.some(m => m.t === 'said' && m.text === 'The pond has good timber.'));
     await press('Let go');
-    await page.getByRole('textbox', { name: 'A line just for them' }).waitFor({ state: 'detached' });
+    await page.getByRole('textbox', { name: 'A line only for them' }).waitFor({ state: 'detached' });
     await unfold(); await press('Report');
     await press('Hide this beaver');
     await page.getByRole('button', { name: 'Hide this beaver' }).waitFor({ state: 'detached' });
@@ -62,12 +62,12 @@ export async function meetScene(page: Page, url: string, phone: boolean, quiet: 
     assert.match(await page.content(), /property="og:image" content="https?:\/\//);
     await page.waitForTimeout(450);
     await snap(page, 'build-board');
-    await press('Back to pockets');
+    await press('Back to Pockets');
     await press('Invite a friend');
-    await page.getByRole('img', { name: 'Scan this code to join Nearly' }).waitFor();
+    await page.getByRole('img', { name: 'Scan to join Nearly' }).waitFor();
     await page.waitForTimeout(450);
     await snap(page, 'invitation');
-    const invitation = await page.getByRole('textbox', { name: 'Invitation link' }).inputValue();
+    const invitation = await page.getByRole('textbox', { name: 'Invite link' }).inputValue();
     await arriveByLink(page, invitation, phone, snap);
   } finally { b.socket.close(); }
 }
