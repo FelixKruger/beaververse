@@ -1,3 +1,4 @@
+import { finish } from '../engine/slices.ts';
 // The way in: a dark gatehouse on the dam, a covered aqueduct, a flume twice round the tree, and the boom with its bell.
 // Distances along the ride are metres from the gate. `u` is metres to the rider's right, `v` metres above the water.
 import { AdditiveBlending, BufferAttribute, BufferGeometry, DataTexture, DoubleSide, DynamicDrawUsage, Group, LinearFilter, LinearMipmapLinearFilter, Mesh, RGBAFormat, ShaderMaterial } from 'three';
@@ -1112,28 +1113,42 @@ export type Flume = Part & {
   surge(s: number | null): void;
 };
 
-export function buildFlume(): Flume {
+export function buildFlume(): Flume { return finish(buildFlumeSteps()); }
+export function* buildFlumeSteps(): Generator<void, Flume> {
   const group = new Group(), lamps: Lamp[] = [], solid = paint(), moving = paint({ local: true });
   group.name = 'flume';
   const show = <T extends Mesh>(mesh: T, at?: V3): T => { if (at) mesh.position.set(...at); mesh.castShadow = mesh.receiveShadow = true; group.add(mesh); return mesh; };
 
   const near = new Kit(21);
   house(near, lamps);
+  yield;
   aqueduct(near, lamps);
+  yield;
   trough(near, BACK, TUNNEL);
+  yield;
   const nearGeo = near.build();
   darken(nearGeo);
+  yield;
   show(new Mesh(nearGeo, solid)).name = 'gatehouse';
+  yield;
 
   const coil = new Kit(22);
   trough(coil, TUNNEL, END - 3.4);
+  yield;
   ribs(coil);
+  yield;
   props(coil);
+  yield;
   roadLights(coil, lamps);
+  yield;
   oddments(coil);
+  yield;
   skiJump(coil, lamps);
+  yield;
   boom(coil);
+  yield;
   show(new Mesh(coil.build(), solid)).name = 'coil';
+  yield;
 
   const leaves = ([1, -1] as const).map((side) => { const g = doorLeaf(side).build(); return show(new Mesh(g, moving), [X(side * HINGE), 0, FRONT]); });
   const log = show(new Mesh(gateLog(), moving), GRIP);

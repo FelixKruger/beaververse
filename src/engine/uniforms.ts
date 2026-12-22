@@ -1,3 +1,5 @@
+import { BufferGeometry, BufferAttribute } from 'three';
+import { ready } from './ready.ts';
 import { Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, RGBAFormat, Vector2, Vector3, Vector4 } from 'three';
 import { fbm, noise3 } from './noise.ts';
 
@@ -32,7 +34,7 @@ export const U = {
 };
 
 /** One tiling texture carries all surface detail: R soft noise, G brush strokes, B cells, A fine grain. */
-export function makeDetailTextures(size = 256): void {
+export function sculptDetail(size = 256): BufferGeometry {
   const data = new Uint8Array(size * size * 4);
   const cells: [number, number][] = [];
   const grid = 10;
@@ -69,6 +71,12 @@ export function makeDetailTextures(size = 256): void {
       slopes[o + k + 1] = 127.5 + Math.max(-127, Math.min(127, (at(x, y + 1, ch) - at(x, y - 1, ch)) * gain));
     }
   }
+  const geo = new BufferGeometry();
+  geo.setAttribute('data', new BufferAttribute(data,4));geo.setAttribute('slopes', new BufferAttribute(slopes,4));return geo;
+}
+export function makeDetailTextures(size = 256): void {
+  const baked = ready('detail', () => sculptDetail(size));
+  const data = baked.getAttribute('data').array as Uint8Array<ArrayBuffer>, slopes = baked.getAttribute('slopes').array as Uint8Array<ArrayBuffer>;
   const tex = (d: Uint8Array<ArrayBuffer>) => {
     const t = new DataTexture(d, size, size, RGBAFormat);
     t.wrapS = t.wrapT = RepeatWrapping;

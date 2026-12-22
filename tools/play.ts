@@ -47,13 +47,60 @@ try {
   }
   const quiet = async (p: Page) => { await p.keyboard.up('Space').catch(() => undefined); await p.evaluate(() => { const g = (window as never as { beaver: { slipIn(): void; phase: string } }).beaver; if (g.phase === 'gate') g.slipIn(); }); await wait(600); };
   const run = <T>(p: Page, js: string) => p.evaluate(js) as Promise<T>;
+  if (scene === 'controls') {
+    await quiet(a); await run(a, 'beaver.me.place(-2.6,0,12.4,Math.PI)'); await wait(800);
+    const assert = (ok: unknown, message: string) => { if(!ok) throw new Error(message); };
+    assert(await run(a,'beaver.light.group.visible'), 'light should be visible before a log');
+    const target=a.locator('.light-target'); await target.hover({force:true}); await snap(a,'light-hover');
+    if(phone) await target.tap({force:true}); else await target.click({force:true}); await wait(200); assert(await run(a,'beaver.panel==="agent"'),'click light opens agent');
+    await a.keyboard.press('Escape'); await a.keyboard.press('KeyQ'); await wait(200); assert(await run(a,'beaver.panel==="agent"'),'Q opens agent');
+    await a.keyboard.press('Escape');
+    await target.waitFor({state:'visible'});
+    const size=await target.boundingBox();assert(size&&size.width>=(phone?44:36),'fair target');
+    const box=await target.boundingBox(); if(!box)throw new Error('light target missing');
+    await a.mouse.move(box.x+box.width/2,box.y+box.height/2);await a.mouse.down();await a.mouse.move(box.x+100,box.y+80);await a.mouse.up();await wait(100);
+    assert(await run(a,'beaver.panel===null'),'a drag must not open agent');
+    await a.keyboard.down('Space');await wait(120);assert(await run(a,'beaver.me.inAir'),'Space jumps');await a.keyboard.up('Space');await wait(1100);
+    await a.keyboard.down('KeyF');await wait(400);assert(await run(a,'beaver.me.holding>0.2'),'F charges');await a.keyboard.up('KeyF');await wait(700);
+    if(phone) await a.locator('.jump').tap({force:true});
+    await snap(a,'two-buttons');
+    if(phone) { await a.setViewportSize({width:844,height:390});await wait(400);await snap(a,'landscape'); }
+    for(const way of ['ride','quiet']) {
+      const ctx=await browser.newContext({viewport:{width:1280,height:720},reducedMotion:'reduce'});const p=await ctx.newPage();
+      p.on('pageerror',e=>problems.push(e.message));
+      await p.addInitScript(() => {
+        const w=window as unknown as {openingProgress:number[]};w.openingProgress=[];
+        const watch=()=>{const ui=document.getElementById('ui'),button=document.getElementById('grip');if(ui?.classList.contains('door'))w.openingProgress.push(parseFloat(button?.style.getPropertyValue('--charge')??'0')||0);requestAnimationFrame(watch);};requestAnimationFrame(watch);
+      });
+      await p.route('**/main.js', async route=>{await wait(900);await route.continue();});
+      await p.goto(`http://127.0.0.1:${port}`,{waitUntil:'commit'});
+      await p.locator(way==='ride'?'#grip':'#quiet').click();
+      assert(await p.locator(way==='ride'?'#grip .say':'#quiet').textContent()==='Ready when it is','early press acknowledged immediately');
+      await p.waitForFunction(way==='ride'?'window.beaver?.phase==="ride"':'window.beaver?.phase==="town"',undefined,{timeout:60000});
+      assert(await p.evaluate(()=>{const values=(window as unknown as {openingProgress:number[]}).openingProgress;return values.every((v,i)=>i===0||v>=values[i-1]!);}), 'opening progress must not move backwards');
+      await snap(p,`early-${way}`);await ctx.close();
+    }
+    console.log('controls, light target, early ride and quiet entry passed');
+  }
+  if (scene === 'agent-light') {
+    await quiet(a); await run(a,'beaver.agentAsk("invite")');
+    await a.waitForFunction('beaver.agent.state==="invited"');
+    await a.keyboard.press('KeyQ');await wait(200);if(!await run(a,'beaver.panel==="agent"'))throw new Error('invited light should open panel');await a.keyboard.press('Escape');
+    const code=await run<string>(a,'beaver.agent.code');
+    await fetch(`http://127.0.0.1:${port}/a/hello`, {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code,name:'Moth',form:{wings:6,hue:190,beat:5}})});
+    await a.waitForFunction('beaver.agent.state==="knocking"');await a.keyboard.press('KeyQ');await wait(200);await snap(a,'knocking');
+    await run(a,'beaver.agentAsk("mine");beaver.open(null)');await a.waitForFunction('beaver.agent.state==="here"');
+    await a.keyboard.press('KeyQ');await a.locator('textarea').waitFor({state:'visible'});if(await a.locator('textarea').inputValue())throw new Error('Q must not type into its newly opened line');await snap(a,'talk-to-moth');
+    await a.keyboard.press('Escape');await run(a,'beaver.agentAsk("home")');
+    console.log('invited, knocking and here light routes passed');
+  }
   if (scene === 'log') {
     await run(a, 'beaver.flights=3'); await quiet(a);
     await run(a, 'beaver.me.place(-2.6,0,11.2,Math.PI)'); await wait(1500); await snap(a, 'offered');
     await a.keyboard.press('KeyE'); await wait(1200); await snap(a, 'chewing');
     await a.mouse.move(560, 380); await a.mouse.down(); for (let i = 0; i < 60; i++) { await a.mouse.move(640 + Math.sin(i * 0.9) * 46, 380 + (i % 2) * 34); await wait(12); } await a.mouse.up();
     await wait(400); await snap(a, 'bitten'); console.log('hum', await run(a, 'JSON.stringify({bites:beaver.chew?.bites, thin: Math.min(...beaver.chew.log.cut)})'));
-    await a.keyboard.press('Space'); await wait(700); await snap(a, 'carrying');
+    await a.keyboard.press('KeyE'); await wait(700); await snap(a, 'carrying');
     const slot = await run<number>(a, 'beaver.gaps().find(g=>g.ok).slot'); console.log('gap', slot);
     await run(a, `(()=>{const p=beaver.town.pond.logPoint(${slot});const k=1+1.5/Math.hypot(p.x,p.z);beaver.me.place(p.x*k,0,p.z*k,Math.atan2(-p.x,-p.z));})()`); await wait(1200); await snap(a, 'at-gap');
     await a.keyboard.press('KeyE'); await wait(900); await snap(a, 'seated'); await wait(2600); await snap(a, 'kept');
@@ -78,7 +125,7 @@ try {
   if (scene === 'newcomer') {
     // Nothing but the button and one key, the way a stranger would.
     await a.keyboard.down('Space'); await wait(700); await a.keyboard.up('Space'); await wait(17500);
-    await a.keyboard.down('Space'); await wait(900); await a.keyboard.up('Space'); await wait(9500); await a.keyboard.down('Space'); await wait(900); await a.keyboard.up('Space'); await wait(5500); await snap(a, 'bump');
+    await a.keyboard.down('KeyF'); await wait(900); await a.keyboard.up('KeyF'); await wait(9500); await a.keyboard.down('KeyF'); await wait(900); await a.keyboard.up('KeyF'); await wait(5500); await snap(a, 'bump');
     await a.keyboard.press('KeyE'); await wait(1300); await a.mouse.move(600, 380); await a.mouse.down(); for (let i = 0; i < 40; i++) { await a.mouse.move(640 + Math.sin(i * 0.9) * 46, 380 + (i % 2) * 34); await wait(12); } await a.mouse.up(); await snap(a, 'chew-on-stump');
     console.log('prompt taken, chewing:', await run(a, '!!beaver.chew'), 'flights', await run(a, 'beaver.flights'));
   }
@@ -138,7 +185,7 @@ try {
     await built(b);
     for (const [p, stump] of [[a, 'A'], [b, 'B']] as const) await p.evaluate((s) => { const g = (window as never as { beaver: { slipIn(): void; me: { place(x: number, y: number, z: number, yaw: number): void } } }).beaver; g.slipIn(); g.me.place(0, 0.95, s === 'A' ? 7 : -7, s === 'A' ? Math.PI : 0); }, stump);
     await wait(1500); await snap(a, 'facing');
-    await a.keyboard.down('Space'); await wait(900); await a.keyboard.up('Space');
+    await a.keyboard.down('KeyF'); await wait(900); await a.keyboard.up('KeyF');
     for (const ms of [1200, 1800, 1900, 500, 500]) { await wait(ms); await snap(a, 'a-sees'); console.log('a', JSON.stringify(await state(a)), 'b', JSON.stringify(await state(b))); }
     await snap(b, 'b-sees');
   }

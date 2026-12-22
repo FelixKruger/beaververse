@@ -1,3 +1,4 @@
+import { finish } from '../engine/slices.ts';
 // The Returning Pond: the oval rim, its fourteen logs, the two stumps, the holes that beg to be filled, and the water.
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, Object3D, PerspectiveCamera, Quaternion, Scene, ShaderMaterial, Vector3, Vector4, WebGLRenderer } from 'three';
 import type { Deck, Part } from '../contract.ts';
@@ -231,7 +232,7 @@ function dampen(geo: BufferGeometry): BufferGeometry {
   return geo;
 }
 
-function buildRim(lamps: Lamp[]): BufferGeometry {
+function* buildRim(lamps: Lamp[]): Generator<void, BufferGeometry> {
   const k = new Kit(1207);
   bank(k);
   const detail = LOW ? 3 : 6, big = LOW ? 4 : 8;
@@ -287,6 +288,7 @@ function buildRim(lamps: Lamp[]): BufferGeometry {
   for (let s = 0.2; s < ROUND - 0.3;) { const w = k.r(0.44, 0.78); if (freeOf(s, 0.62)) flag(k, by(s, 0.56 + k.r(-0.09, 0.09), 1.085), facingOut(s) + k.r(-0.25, 0.25), w, k.r(0.42, 0.6), 0.09, stone(k, 0.22)); s += w * k.r(1.05, 1.5) * (LOW ? 1.35 : 1); }
   // Outside: boulders first, then armfuls of poles leaned on by different paws, some with the bark eaten off.
   for (let s = 0.3, i = 0; s < ROUND - 0.3; i++) {
+    yield;
     if (!freeOf(s, 0.40) || onStairs(s, 0.30)) { s += 0.12; continue; }
     if (i % 5 === 2) { const r = k.r(0.38, 0.60), p = by(s, 1.24 + r * 0.18, r * 0.42); k.rock(p[0], p[1], p[2], r * 1.1, r * 0.92, r * 0.82, stone(k, 0.8), big); s += r * 1.25; continue; }
     const lean = (i % 2 ? 1 : -1) * k.r(0.18, 0.62), peeled = k.r() < 0.30, r = k.r(0.068, 0.135), over = k.r(0.90, 1.24);
@@ -296,6 +298,7 @@ function buildRim(lamps: Lamp[]): BufferGeometry {
   }
   // Broad steps to the south, west and east, sunk in the ground.
   for (const st of STAIRS) {
+    yield;
     const pieces = st.wide > 2 ? 3 : 1;
     for (const [out, top, thick, deep] of [[1.90, 0.42, 0.62, 0.76], [1.40, 0.78, 0.70, 0.70]] as const) for (let q = 0; q < pieces; q++) {
       const s = st.s + ((q - (pieces - 1) / 2) * st.wide) / pieces, p = by(s - st.wide / pieces / 2, out, 0), e = by(s + st.wide / pieces / 2, out, 0), wide = Math.hypot(p[0] - e[0], p[2] - e[2]);
@@ -316,6 +319,7 @@ function buildRim(lamps: Lamp[]): BufferGeometry {
   for (let s = 0; s < ROUND; s += k.r(0.26, 0.6) * (LOW ? 4 : 1)) { const p = by(s, k.r(1.62, 2.05), 0), r = k.r(0.05, 0.15); if (Math.abs(apart(s, SPILL)) > 0.8) k.rock(p[0], groundHeight(p[0], p[2]) + r * 0.25, p[2], r * 1.3, r * 0.75, r, stone(k, 0.5), 3); }
   // Lanterns lean over the water on crooked posts. Their long reflections are half the picture at night.
   for (const [s, out, tall, reach, phase] of [[along(-1.9, 7.0), 1.95, 2.5, 0.55, 0.40], [along(2.75, -6.1), 0.95, 2.6, 0.62, 0.44], [along(-1.75, -7.25), 0.95, 2.25, 0.55, 0.42], [along(3.45, 3.9) - 0.28, 1.05, 2.1, 0.5, 0.46]] as const) {
+    yield;
     const f = by(s, out, 0.2), t = by(s + 0.07, out - 0.12, tall), end = by(s - 0.05, out - reach, tall - 0.02);
     pole(k, f, t, 0.085, bark('#5d4031', 0.35), [0, 1]);
     pole(k, by(s, out + 0.22, tall - 0.26), by(s - 0.05, out - reach - 0.12, tall - 0.01), 0.05, bark('#7b5a41', 0.2));
@@ -708,13 +712,22 @@ const shine = (age: number) => (age < -0.12 ? 0 : age < 0.06 ? smoothstep(-0.12,
 
 interface Seat { log: RimLog | null; tint: V3; look: GapLook; hue: V3; open: number; ask: number; fell: number }
 
-export function buildPond(): PondView {
-  const group = new Group(), lamps: Lamp[] = [], unmirrored: Object3D[] = [], water = new PondWater(), pieces = new Pieces(), holes = new Holes(), twigs = crossedTwigs(), curtain = buildCurtain();
+export function buildPond(): PondView { return finish(buildPondSteps()); }
+export function* buildPondSteps(): Generator<void, PondView> {
+  const group = new Group(), lamps: Lamp[] = [], unmirrored: Object3D[] = [];
+  const water = new PondWater(); yield;
+  const pieces = new Pieces(); yield;
+  const holes = new Holes(); yield;
+  const twigs = crossedTwigs(); yield;
+  const curtain = buildCurtain(); yield;
   group.name = 'pond';
-  const rim = new Mesh(buildRim(lamps), chewPaint());
+  yield;
+  const rim = new Mesh((yield* buildRim(lamps)), chewPaint());
   rim.castShadow = rim.receiveShadow = true;
   rim.name = 'pond rim';
-  const plants = buildPlants(), floaters = buildFloaters();
+  yield;
+  const plants = buildPlants(); yield;
+  const floaters = buildFloaters(); yield;
   const spray = new Spray({ water: (x, z) => surface(x, z), ground: (x, z) => (Math.hypot(x / (POND.b + 1), z / (POND.a + 1)) < 1 ? POND.rim : groundHeight(x, z)), ring: (x, z, s) => water.plip(x, z, s) });
   const spillAt = (out: number, y: number): V3 => by(SPILL, out, y), e = rimAt(SPILL);
   const fall = makeFall([spillAt(-0.35, 0.70), spillAt(0.1, 0.695), spillAt(0.9, 0.64), spillAt(1.62, 0.585), spillAt(1.84, 0.46), spillAt(1.99, 0.16), spillAt(2.09, -0.22), spillAt(2.15, -0.58)], 0.62, [e.nz, 0, -e.nx]);

@@ -11,7 +11,7 @@ import { Panels } from './panels.ts';
 import { Stick } from './stick.ts';
 import { Tags } from './tags.ts';
 import type { Bounds } from './tags.ts';
-import { HUD } from './words.ts';
+import { CONTROLS, HUD } from './words.ts';
 
 export const createUi: CreateUi = (root, on) => {
   const glass = new Glass(), tags = new Tags(), stick = new Stick(), notes = new Notes(on), composer = new Composer(on), panels = new Panels(on);
@@ -25,6 +25,20 @@ export const createUi: CreateUi = (root, on) => {
 
   root.prepend(stockroom(), glass.el, tags.el, stick.el);
   const grip = new Grip(root, on);
+  const jump = h('button', { type: 'button', class: 'jump late', 'aria-label': CONTROLS.jump }, icon('hop', 30), h('kbd', { class: 'keys' }, 'Space'));
+  jump.addEventListener('pointerdown', e => { jump.setPointerCapture(e.pointerId); on.jump(); });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) jump.addEventListener(type, () => on.jumpRelease());
+  jump.addEventListener('click', e => { if (!e.detail) { on.jump(); on.jumpRelease(); } });
+  const light = h('button', { type: 'button', class: 'light-target', hidden: true }, h('span'), h('kbd', { class: 'keys' }, 'Q'));
+  let lightNear = false, lightDown: {x:number;y:number} | null = null;
+  light.addEventListener('pointerenter', () => { lightNear = true; });
+  light.addEventListener('pointerleave', () => { lightNear = false; });
+  light.addEventListener('pointerdown', e => { lightDown = {x:e.clientX,y:e.clientY}; light.setPointerCapture(e.pointerId); });
+  light.addEventListener('pointermove', e => { if(lightDown && Math.hypot(e.clientX-lightDown.x,e.clientY-lightDown.y)>6) lightDown=null; });
+  light.addEventListener('pointerup', () => { if(lightDown) on.light(); lightDown=null; });
+  light.addEventListener('pointercancel', () => { lightDown=null; });
+  light.addEventListener('click', e => { if(!e.detail) on.light(); });
+  root.append(jump, light);
   root.append(tags.heard, notes.pinned, notes.low, pegs, shade, composer.el, panels.el, inset);
   followKeyboard(root);
 
@@ -33,7 +47,7 @@ export const createUi: CreateUi = (root, on) => {
   const measure = () => {
     const s = getComputedStyle(inset), px = (v: string) => parseFloat(v) || 0;
     area = { l: 10 + px(s.paddingLeft), t: 10 + px(s.paddingTop), r: innerWidth - 10 - px(s.paddingRight), b: innerHeight - 10 - px(s.paddingBottom) };
-    keep = [pegs, grip.el].filter((e) => !e.hidden && e.offsetParent !== null).map((e) => { const b = e.getBoundingClientRect(); return { l: b.left - 8, t: b.top - 8, r: b.right + 8, b: b.bottom + 8 }; });
+    keep = [pegs, grip.el, jump].filter((e) => !e.hidden && e.offsetParent !== null).map((e) => { const b = e.getBoundingClientRect(); return { l: b.left - 8, t: b.top - 8, r: b.right + 8, b: b.bottom + 8 }; });
   };
   const seen = new ResizeObserver(measure);
   seen.observe(root); seen.observe(pegs); seen.observe(grip.el);
@@ -65,16 +79,19 @@ export const createUi: CreateUi = (root, on) => {
       else if (notes.ghostText) { used(e); notes.take(false); }
       return;
     }
-    const at = document.activeElement, press = e.key === ' ' || e.key === 'Enter';
-    if (press && !busy() && (at === grip.el || (grip.atDoor && !(at instanceof HTMLButtonElement)))) { used(e); if (!e.repeat) grip.press(); return; }
+    if(e.code === 'Space' && !busy() && !grip.atDoor) { used(e); if(!e.repeat) on.jump(); return; }
+    const at = document.activeElement, press = e.key === ' ' || e.key === 'Enter' || (grip.atDoor && e.code === 'KeyE');
+    if (press && !busy() && grip.atDoor && at !== root.querySelector('#quiet')) { used(e); if (!e.repeat) grip.press(); return; }
     // A focused button keeps its own Space and Enter, so the beaver does not slap as well.
     if (press && at instanceof HTMLElement && at.closest('button, a') && root.contains(at)) { e.stopImmediatePropagation(); return; }
     if (busy()) return;
     if (e.key === 'Tab' && !e.shiftKey && notes.ghostText && (at === document.body || at === null || at instanceof HTMLCanvasElement)) { used(e); notes.take(true); return; }
+    if (e.code === 'KeyE' && !e.repeat) { used(e); on.use(); return; }
     const n = e.code === 'KeyE' ? 0 : /^Digit[1-9]$/.test(e.code) ? Number(e.code[5]) - 1 : -1;
     if (n >= 0 && !e.repeat && notes.pick(n)) used(e);
   }, true);
   addEventListener('keyup', (e) => {
+    if(e.code === 'Space' && !grip.atDoor) { used(e); on.jumpRelease(); return; }
     if ((e.key !== ' ' && e.key !== 'Enter') || !root.classList.contains('held') || (document.activeElement !== grip.el && !grip.atDoor)) return;
     used(e);
     grip.release();
@@ -97,6 +114,8 @@ export const createUi: CreateUi = (root, on) => {
   };
 
   const ui: Ui = {
+    lightTarget(at, name) { light.hidden = !at || !playing || busy(); if(at) { light.style.transform = `translate(${at.x}px,${at.y}px) translate(-50%,-50%)`; light.setAttribute('aria-label', name); light.querySelector('span')!.textContent = name; } },
+    get lightNear() { return lightNear; },
     button(look) { const was = grip.el.hidden; grip.look(look); if (was !== grip.el.hidden) measure(); },
     prompt: (p) => notes.prompt(p, area, keep),
     ghost: (text) => notes.ghost(text),
@@ -111,6 +130,8 @@ export const createUi: CreateUi = (root, on) => {
     get busy() { return busy(); },
     hud(show) {
       playing = show;
+      jump.hidden = !show;
+      if (!show) light.hidden = true;
       if (show) grip.leaveDoor();
       pegs.hidden = !show;
       root.classList.toggle('hud', show);

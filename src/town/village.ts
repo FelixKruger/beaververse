@@ -1,3 +1,4 @@
+import { finish } from '../engine/slices.ts';
 // The lived-in heart of Nearly: the workshop, the fire, the square, and the small places people come back to.
 import { ready } from '../engine/ready.ts';
 import { Bone, BufferAttribute, BufferGeometry, Group, Mesh, ShaderMaterial, Skeleton, SkinnedMesh, Vector3 } from 'three';
@@ -1497,7 +1498,8 @@ function makeSmoke(plumes: Plume[]): Mesh {
 
 // ---------------------------------------------------------------- everything together
 
-export function buildVillage(): Part & { wishTags(count: number): void; stewardLook(at: [number, number, number] | null): void } {
+export function buildVillage(): Part & { wishTags(count: number): void; stewardLook(at: [number, number, number] | null): void } { return finish(buildVillageSteps()); }
+export function* buildVillageSteps(): Generator<void, Part & { wishTags(count: number): void; stewardLook(at: [number, number, number] | null): void }> {
   const group = new Group(), lamps: Lamp[] = [], solids: Solid[] = [], decks: Deck[] = [], ivy: Puff[] = [], blossom: Puff[] = [], crown: Puff[] = [];
   group.name = 'village';
   const show = (name: string, mesh: Mesh) => { mesh.name = name; group.add(mesh); return mesh; };
@@ -1510,19 +1512,28 @@ export function buildVillage(): Part & { wishTags(count: number): void; stewardL
 
   const shop = yard(11), square = yard(21), trees = yard(31);
   raiseWorkshop(shop);
+  yield;
   setSquare(square);
+  yield;
   const { at: fireAt, seats } = layFire(square), signAt = raiseSign(square), hooks = growWishTree(square, blossom);
+  yield;
   raisePerch(square); raiseBridge(square);
+  yield;
   const bramble = hatchSteward(square);
-  settleElder(trees, 'west', crown); settleElder(trees, 'east', crown);
+  settleElder(trees, 'west', crown); yield; settleElder(trees, 'east', crown); yield;
   const W = PLACES.workshop, eaves = from(W.x, groundHeight(W.x, W.z), W.z, W.yaw), west = ELDERS.west, east = ELDERS.east, atWest = from(west.x, 0, west.z, west.yaw), atEast = from(east.x, 0, east.z, east.yaw);
   lampLine(trees.solid, atWest([-1.6, 7.75, 3.3]), eaves([-6.7, 5.9, -1]), 1.5, 0.82, 0.62); lampLine(trees.solid, atWest([1.2, 7.7, 3.4]), [-9.95, 2.65 + groundHeight(-9.4, 11.8), 11.95], 1.3, 0.83, 0.64); lampLine(trees.solid, atEast([0.4, 6.15, 3.1]), [14.55, 3.0, 14.35], 1.4, 0.88, 0.75);
 
   plant('workshop', shop, 0.2);
-  const softSquare = plant('square', square, 0.24), softTrees = plant('elders', trees, 0.34);
+  yield;
+  const softSquare = plant('square', square, 0.24); yield;
+  const softTrees = plant('elders', trees, 0.34); yield;
   show('ivy', canopy(canopyGeometry(ivy, { leaf: 'ivy', dark: '#2f5526', mid: '#6c9632', light: '#c2cc52', size: some(0.34, 0.5), density: 1.5, seed: 4 }), 'ivy', undefined, 0.05));
+  yield;
   show('blossom', canopy(canopyGeometry(blossom, { leaf: 'blossom', dark: '#b06a7e', mid: '#ecb0a8', light: '#fff0df', size: some(0.6, 0.85), density: 1.9, seed: 6 }), 'blossom', undefined, 0.1));
+  yield;
   show('crowns', canopy(canopyGeometry(crown, { leaf: 'broad', dark: '#2c5230', mid: '#719a35', light: '#dcd257', size: some(1.0, 1.6), density: some(1.5, 2.1), seed: 8 }), 'broad', undefined, 0.22));
+  yield;
   const paper = paperTags(hooks).build(), tags = show('wish tags', new Mesh(paper, softPaint())), perTag = paper.index!.count / TAGS;
   tags.castShadow = true;
   const flame = show('flame', makeFlame(fireAt)), smoke = show('smoke', makeSmoke([{ at: eaves([5.95, 10.2, -1.4]), size: 0.62, rise: 6.5, pace: 0.075, warm: 0, puffs: many(16, 8) }, { at: add(fireAt, [0.45, 1.38, 0]), size: 0.1, rise: 1.1, pace: 0.3, warm: 1, puffs: 6 }]));

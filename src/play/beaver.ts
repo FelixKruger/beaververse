@@ -1270,9 +1270,14 @@ export class Beaver {
   }
 
   /** The log it came in on. When the flume runs out, the log and the beaver part company. */
+  /** Make the riding log before readiness, so its first shader and shadow are warm. */
+  prepareRide(): Mesh {
+    if (!this.steed) { this.steed = new Mesh(steedShape(), paint({ local: true })); this.steed.castShadow = this.steed.receiveShadow = true; this.steed.visible = false; this.group.add(this.steed); }
+    return this.steed;
+  }
   private mount(dt: number): void {
     const riding = this.doing === 'ride', b = this.bolt;
-    if (riding && !this.steed) { this.steed = new Mesh(steedShape(), paint({ local: true })); this.steed.castShadow = this.steed.receiveShadow = true; this.group.add(this.steed); }
+    if (riding) this.prepareRide();
     if (!this.steed) return;
     b.t = riding ? 0 : b.t + dt;
     const m = this.steed, t = b.t, f = this.now;

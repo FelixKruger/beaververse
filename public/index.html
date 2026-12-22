@@ -36,8 +36,8 @@ canvas{display:block;touch-action:none}
 .door #grip .jets path:nth-child(2){animation:spit 4.6s 1.5s ease-out infinite}
 .held #grip .jets path{animation:spit .62s ease-out infinite}
 .held #grip .shiver{animation:shiver .11s linear infinite}
-.unready.held #grip .charge{stroke-dasharray:100 101;transition:stroke-dasharray 1.1s cubic-bezier(.2,.6,.4,1)}
-.unready.nearly #grip .charge{stroke-dasharray:14 86;transform-origin:100px 100px;animation:round 2.6s linear infinite}
+
+
 #quiet{position:absolute;left:50%;transform:translateX(-50%);bottom:max(7vh,2rem,env(safe-area-inset-bottom));min-height:44px;padding:.4rem 1rem!important;font-size:1.0625rem!important;color:#d9c8a8!important;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.28em;text-decoration-color:#8a7452;white-space:nowrap}
 #quiet:hover{color:#fff3d6!important}
 #ui :focus-visible{outline:3px solid #ffb347;outline-offset:4px}
@@ -46,11 +46,16 @@ canvas{display:block;touch-action:none}
 @keyframes round{to{transform:rotate(360deg)}}
 @media (max-height:500px){#grip{--size:9rem;bottom:max(24vh,5.5rem)}#quiet{bottom:max(5vh,.75rem)}}
 @media (prefers-reduced-motion:reduce){.held #grip .shiver,#ui #grip .jets path{animation:none}.unready.nearly #grip .charge{animation-duration:12s}#grip .log,#grip .paw{transition:none}}
+.door-title{position:absolute;left:1rem;right:1rem;top:max(7vh,env(safe-area-inset-top));text-align:center;text-shadow:0 2px 10px #000}
+.door-title::before{content:"";position:absolute;z-index:-1;inset:-7rem -20vw -3.5rem;background:radial-gradient(ellipse at 50% 45%,#0b090ce0 0,#0b090c99 45%,transparent 72%)}
+.door-title h1{font:500 clamp(2rem,6vmin,3.5rem)/1.1 var(--speak);margin:0 0 .4rem}.door-title p{margin:0}
+.door #grip .paw{opacity:1;transform:none}
 </style>
 </head>
 <body>
 <canvas id="world"></canvas>
 <div id="ui" class="door unready">
+  <div class="door-title"><h1>Nearly</h1><p>The town under a tree that beavers almost chewed through.</p></div>
   <button id="grip" type="button">
     <svg class="end" viewBox="0 0 200 200" aria-hidden="true">
       <defs><mask id="teeth"><circle cx="100" cy="100" r="98" fill="none" stroke="#fff" stroke-width="9" pathLength="140" stroke-dasharray="3.2 1.8"/></mask></defs>
@@ -91,40 +96,26 @@ canvas{display:block;touch-action:none}
       <g class="paw"><g class="arm"><g id="arm"><path fill="#130c0a" d="M-24 104L-38.4 118.3L-34.3 119.7L-48.7 134L-44.6 135.4L-59 149.7L-54.9 151.1L-69.3 165.5L-65.1 166.9L-79.5 181.2L-75.4 182.6L-89.8 196.9L-85.7 198.3L-100.1 212.6L-96 214L-34 236L-23.2 229.5L-26 218.7L-15.2 212.2L-18 201.3L-7.2 194.9L-10 184L0.8 177.5L-2 166.7L8.8 160.2L6 149.3L16.8 142.9L14 132Z"/><path fill="#23140d" d="M-22 102L-36.2 115.9L-32 117.2L-46.2 131.1L-42 132.4L-56.2 146.3L-52 147.6L-66.2 161.5L-62 162.8L-76.2 176.7L-72 178L-20 196L-9.2 190.8L-12 180.5L-1.2 175.3L-4 165L6.8 159.8L4 149.5L14.8 144.3L12 134Z"/><path fill="#3a2114" d="M-20 100L-34.2 113.6L-30 114.7L-44.2 128.2L-40 129.3L-54.2 142.9L-50 144L-10 164L-0.2 162.3L-3.3 153.3L6.5 151.7L3.3 142.7L13.1 141L10 132Z"/></g></g><g id="paw"><path fill="#53301d" d="M-34 142L-22 106L-10 82L6 70L19 74L22 92L21 116L16 132L2 144L-16 152Z"/><path fill="#6d432a" d="M-26 118L-17 98L-5 80L7 73L14 80L4 90L-8 106L-16 124Z"/><path fill="#140b08" d="M26.3 74.2L35.7 77.6L46.5 77.7L38.1 71.7L29.2 67Z"/><path fill="#24130b" d="M-0.3 70.5L10.6 75.7L20.3 78.4L26.8 78.2L33.3 74.7L34.7 71.2L32.5 64.3L27.8 59.8L18.8 55.3L7.3 51.8Z"/><path fill="#74452a" d="M0.4 68.9L11.2 74.2L20.9 76.8L27.5 76.6L31.7 74.1L33.2 70.5L31.8 65.9L27.2 61.4L18.2 56.9L6.7 53.3Z"/><path fill="#a56c44" d="M11 56L19.7 58.4L26.8 62.3L29.4 66.4L22.9 64L16.6 60.8Z"/><path fill="#140b08" d="M28 95.5L38 96.3L48.4 93.4L38.8 89.9L28.9 87.8Z"/><path fill="#24130b" d="M-4.5 98.3L7.3 100.5L23.4 101.1L29.6 99.2L34.9 94.1L35.4 90.3L31.3 84.3L25.7 81.2L9.9 78.6L-2.2 78.2Z"/><path fill="#7d4c2e" d="M-4.3 96.6L7.5 98.8L23.6 99.4L29.8 97.5L33.3 93.9L33.7 90.1L31.2 86L25.5 82.9L9.7 80.3L-2.4 79.9Z"/><path fill="#a56c44" d="M2.5 81.3L11.6 81.3L25.4 83.9L29 87.2L22 86.6L9.2 84.5Z"/><path fill="#140b08" d="M28.5 115L38.3 113.1L47.5 107.6L37.3 106.8L27.3 107.3Z"/><path fill="#24130b" d="M-1.2 126.2L10.8 125.2L25.5 121.7L31 118.2L34.7 111.8L34.2 108.1L28.7 103.4L22.4 101.9L7.4 103.4L-4.3 106.3Z"/><path fill="#74452a" d="M-1.4 124.6L10.6 123.5L25.2 120L30.7 116.5L33.1 112.1L32.5 108.3L28.9 105L22.6 103.6L7.7 105.1L-4 108Z"/><path fill="#a56c44" d="M1 108L9.8 105.6L22.8 104.6L27.2 106.7L20.3 108L8.3 109.3Z"/><path fill="#140b08" d="M28.7 136.4L37.6 132L45.1 124.2L35 126.1L25.5 129.3Z"/><path fill="#24130b" d="M9.5 152.3L20.8 148L27.6 143.7L31.9 138.8L33.9 131.7L32.3 128.2L25.8 125.1L19.3 125.4L11.7 128L1.2 133.9Z"/><path fill="#7d4c2e" d="M8.8 150.7L20.1 146.5L26.9 142.1L31.2 137.3L32.3 132.4L30.8 128.9L26.5 126.7L20 127L12.4 129.6L1.9 135.4Z"/><path fill="#a56c44" d="M6.8 134.1L14.5 129.5L20.4 127.9L25.2 128.8L18.9 131.9L14.1 133.4Z"/></g></g>
       <g transform="matrix(-1 0 0 1 200 0)"><g class="paw"><use href="#arm" class="arm"/><use href="#paw"/></g></g></g>
     </svg>
-    <span class="say">Hold</span>
+    <span class="say long">Loading</span>
   </button>
-  <button id="quiet" type="button">Slip in quietly</button>
+  <button id="quiet" type="button">Skip the ride</button>
 </div>
 <noscript><p style="position:fixed;inset:auto 0 2rem;text-align:center;color:#f6e8cb;font:1rem Georgia,serif">The town is drawn by a script, and yours are switched off.</p></noscript>
 <script>
-// Remembers a press made before the town has loaded. src/ui/grip.ts takes over from here and plays it back.
-(function (d) {
-  var ui = d.getElementById('ui'), grip = d.getElementById('grip'), quiet = d.getElementById('quiet'), say = grip.querySelector('.say');
-  var early = window.__early = { down: false, pressed: false, released: false, quiet: false, off: off };
-  function look(cls, word, on) { ui.classList.toggle(cls, on); say.textContent = word; say.classList.toggle('long', word.length > 5); }
-  function press(e) {
-    if (early.down || early.quiet || (e.button || 0) > 0) return;
-    early.down = early.pressed = true;
-    ui.classList.remove('nearly');
-    look('held', 'Now let\u00a0go', true);
-    if (e.pointerId !== undefined) try { grip.setPointerCapture(e.pointerId); } catch (_) {}
-  }
-  function release() {
-    if (!early.down) return;
-    early.down = false; early.released = true;
-    ui.classList.remove('held');
-    look('nearly', 'Nearly', true);
-  }
-  function slip() { early.quiet = true; ui.classList.add('nearly'); quiet.textContent = 'Nearly'; grip.style.visibility = 'hidden'; }
-  function isKey(e) { return (e.key === ' ' || e.key === 'Enter') && e.target !== quiet; }
-  function keydown(e) { if (isKey(e)) { e.preventDefault(); if (!e.repeat) press(e); } }
-  function keyup(e) { if (isKey(e)) { e.preventDefault(); release(); } }
-  function no(e) { e.preventDefault(); }
-  function failed(e) { if (e.target && e.target.tagName === 'SCRIPT') { quiet.textContent = 'It would not load. Try again'; quiet.onclick = function () { location.reload(); }; } }
-  var on = [[grip, 'pointerdown', press], [grip, 'pointerup', release], [grip, 'pointercancel', release], [grip, 'contextmenu', no], [d, 'keydown', keydown], [d, 'keyup', keyup], [quiet, 'click', slip]];
-  on.forEach(function (o) { o[0].addEventListener(o[1], o[2]); });
-  addEventListener('error', failed, true);
-  function off() { on.forEach(function (o) { o[0].removeEventListener(o[1], o[2]); }); removeEventListener('error', failed, true); }
+// Work completed here is only the first paint. The real builder takes over at zero.
+(function(d) {
+  var grip=d.getElementById('grip'), quiet=d.getElementById('quiet'), say=grip.querySelector('.say');
+  var early=window.__early={pressed:false,quiet:false,progress:0,off:off};
+  grip.setAttribute('aria-label','Loading the town. Press now to ride as soon as it is ready.');
+  grip.setAttribute('aria-live','polite');
+  function press(){early.pressed=true;say.textContent='Almost ready';grip.setAttribute('aria-label','Almost ready');}
+  function slip(){early.quiet=true;quiet.textContent='Almost ready';}
+  function key(e){if(['Space','Enter','KeyE'].includes(e.code)&&e.target!==quiet){e.preventDefault();if(!e.repeat)press();}}
+  var on=[[grip,'click',press],[quiet,'click',slip],[d,'keydown',key]];
+  on.forEach(function(o){o[0].addEventListener(o[1],o[2]);});
+  function failed(e){if(e.target&&e.target.tagName==='SCRIPT'){quiet.textContent='It would not load. Try again';quiet.onclick=function(){location.reload();};}}
+  addEventListener('error',failed,true);
+  function off(){on.forEach(function(o){o[0].removeEventListener(o[1],o[2]);});removeEventListener('error',failed,true);}
 })(document);
 </script>
 <link rel="stylesheet" href="./style.css">

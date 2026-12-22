@@ -6,7 +6,7 @@ import { h } from './dom.ts';
 import { icon } from './icons.ts';
 import { DOOR, HUD } from './words.ts';
 
-interface Early { down: boolean; pressed: boolean; released: boolean; quiet: boolean; off(): void }
+interface Early { pressed: boolean; quiet: boolean; progress: number; off(): void }
 export interface GripLook { label: string; icon: 'paw' | 'tail' | 'hop' | 'bite' | 'none'; charge?: number; small?: string }
 
 export class Grip {
@@ -22,6 +22,7 @@ export class Grip {
   private readonly quiet: HTMLElement | null;
   private holding = false;
   private letGo = false;
+  private progress = 0;
   private shown = '';
 
   constructor(root: HTMLElement, on: UiEvents) {
@@ -31,6 +32,7 @@ export class Grip {
     if (!this.el.isConnected) root.append(this.el);
     this.say = this.el.querySelector<HTMLElement>('.say')!;
     this.quiet = root.querySelector<HTMLElement>('#quiet');
+    this.el.setAttribute('aria-live', 'polite');
     this.strap.append(this.name, h('kbd', {}, HUD.key), this.small);
     cut(this.strap, 'night', { bite: 6, seed: 5 });
     this.el.append(this.mark, this.strap);
@@ -40,8 +42,7 @@ export class Grip {
     el.addEventListener('pointerup', () => this.release());
     el.addEventListener('pointercancel', () => this.release());
     el.addEventListener('contextmenu', (e) => e.preventDefault());
-    // A click with no press behind it comes from a screen reader or a switch. Give it a good short hold.
-    el.addEventListener('click', (e) => { if (e.detail === 0 && !this.holding) { this.press(); setTimeout(() => this.release(), 700); } });
+    el.addEventListener('click', (e) => { if (e.detail === 0) { this.press(); this.release(); } });
     addEventListener('blur', () => this.release());
     this.quiet?.addEventListener('click', () => this.slip());
     this.adopt();
@@ -53,24 +54,26 @@ export class Grip {
     this.root.classList.remove('unready');
     if (!early) return;
     early.off();
+    this.progress = early.progress;
     if (early.quiet) { requestAnimationFrame(() => this.slip()); return; }
-    if (!early.pressed) return;
-    if (!early.down) this.root.classList.add('unready');
-    requestAnimationFrame(() => { this.press(); if (!early.down) this.release(); });
+    if (early.pressed) requestAnimationFrame(() => { this.press(); this.release(); });
   }
 
   /** The stair. The door stays until the town is there to walk into. */
   private slip(): void {
     if (this.quiet) this.quiet.textContent = DOOR.waiting;
-    this.el.style.visibility = 'hidden';
+
     this.on.quiet();
   }
 
   press(): void {
     if (this.holding) return;
+    if (!this.atDoor && this.shown.includes('|bite|')) { this.on.use(); return; }
     this.holding = true;
     this.root.classList.add('held');
+    if (this.atDoor) this.letGo = true;
     this.on.press();
+    if (this.atDoor) this.say.textContent = DOOR.waiting;
   }
   release(): void {
     if (!this.holding) return;
@@ -101,6 +104,7 @@ export class Grip {
     this.atDoor = false;
     this.root.classList.remove('door', 'unready', 'nearly');
     this.quiet?.remove();
+    this.root.querySelector('.door-title')?.remove();
     this.el.style.visibility = '';
     this.el.hidden = true;
     this.shown = '';
@@ -112,7 +116,10 @@ export class Grip {
       if (!l || (l.icon !== 'none' && l.icon !== 'paw')) this.leaveDoor();
     }
     if (!l) { if (this.shown) { this.shown = ''; this.el.hidden = true; this.root.classList.remove('gripping'); } return; }
-    this.el.style.setProperty('--charge', String(Math.min(1, Math.max(0, l.charge ?? 0))));
+    const amount = Math.min(1, Math.max(0, l.charge ?? 0));
+    if (this.atDoor) this.progress = Math.max(this.progress, amount);
+    this.el.style.setProperty('--charge', String(this.atDoor ? this.progress : amount));
+    this.strap.querySelector('kbd')!.textContent = (this.atDoor || l.icon === 'paw') ? 'Space' : l.icon === 'bite' ? 'E' : 'F';
     this.el.classList.toggle('over', (l.charge ?? 0) > 1);
     // Space, or a tap that stays held, winds it up without a finger on it.
     if (!this.atDoor) this.root.classList.toggle('held', this.holding || (l.charge ?? 0) > 0.02);

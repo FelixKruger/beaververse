@@ -1,3 +1,4 @@
+import { finish } from './slices.ts';
 import { BufferAttribute, BufferGeometry, CanvasTexture, DoubleSide, InstancedMesh, LinearMipmapLinearFilter, Matrix4, Mesh, NoBlending, ShaderMaterial } from 'three';
 import { GLSL_WORLD, U } from './uniforms.ts';
 import { quality } from './quality.ts';
@@ -155,7 +156,8 @@ export interface CrownLook {
 }
 
 /** A crown of solid leafy lumps with cards breaking the outline. The lumps hide what is behind them, so a phone draws few leaves. */
-export function crownGeometry(masses: Mass[], look: CrownLook): BufferGeometry {
+export function crownGeometry(masses: Mass[], look: CrownLook): BufferGeometry { return finish(crownGeometrySteps(masses, look)); }
+export function* crownGeometrySteps(masses: Mass[], look: CrownLook): Generator<void, BufferGeometry> {
   const rand = rng(look.seed), leaves = new Leaves(), squash = (p: Puff) => p.squash ?? 0.8;
   const within = (at: V3, q: Puff) => Math.hypot(at[0] - q.c[0], (at[1] - q.c[1]) / squash(q), at[2] - q.c[2]) / q.r;
   /** Metres of leaves between here and the light. */
@@ -196,7 +198,8 @@ export function crownGeometry(masses: Mass[], look: CrownLook): BufferGeometry {
     const [warm, phase] = look.warm?.(at, on.n) ?? [0, 0];
     return { at, out: on.n, color: [0, 1, 2].map((i) => a[i]! + (b[i]! - a[i]!) * t) as V3, shade: shade * (0.56 + 0.44 * on.open), sun, sky, warm, phase };
   };
-  masses.forEach((p, m) => {
+  for (const [m, p] of masses.entries()) {
+    yield;
     const rows = Math.max(5, Math.round(look.detail * Math.sqrt(p.r / 4))), cols = rows * 2, grid: number[][] = [], buried: boolean[][] = [];
     for (let i = 0; i <= rows; i++) {
       grid.push([]); buried.push([]);
@@ -216,6 +219,7 @@ export function crownGeometry(masses: Mass[], look: CrownLook): BufferGeometry {
     }
     const n = Math.round((4 * Math.PI * p.r * p.r * look.density) / (look.size * look.size));
     for (let i = 0; i < n; i++) {
+      if(i % 32 === 0) yield;
       const y = 1 - 2 * ((i + 0.5) / n), a = i * 2.39996 + rand() * 0.8, s = Math.sqrt(1 - y * y), d: V3 = [s * Math.cos(a), y, s * Math.sin(a)];
       // One card in eight is a stray twig that breaks the outline.
       const stray = rand() < 0.125, on = surface(m, d), depth = on.far + (stray ? 0.06 + rand() * 0.12 : rand() * 0.07 - 0.02);
@@ -225,7 +229,7 @@ export function crownGeometry(masses: Mass[], look: CrownLook): BufferGeometry {
       card.color = [card.color[0] * warmer, card.color[1], card.color[2] / warmer];
       leaves.spray({ ...card, size: look.size * (stray ? 0.5 + rand() * 0.3 : 0.72 + rand() * 0.6), spin: rand() * 6.283 });
     }
-  });
+  }
   for (const s of look.extra ?? []) { const [warm, phase] = look.warm?.(s.at, s.out) ?? [0, 0]; leaves.spray({ warm, phase, sky: 0.45 + 0.55 * Math.exp(-through(s.at, [0, 1, 0]) * 0.13), ...s }); }
   return leaves.build(look.size * 1.5);
 }

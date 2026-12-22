@@ -1,12 +1,13 @@
 // Lines the game itself says. The rest of the words on screen live in src/ui/words.ts. Both are meant to be rewritten.
 // Rules: short, warm, dry. True, always. No exclamation marks unless a beaver would shout.
 export const lines = {
-  hold: 'Let go',
-  letGo: 'Now let go',
-  nearly: 'Loading',
+  /** The gate: while the town loads, once it is ready, and if they pressed too early. */
+  hold: 'Loading',
+  letGo: 'Let go',
+  nearly: 'Almost ready',
   slipIn: 'Skip the ride',
   slap: 'Slap',
-  slapDry: 'Hop or slap',
+  slapDry: 'Slap',
   notNow: 'Not now',
   sit: 'Sit down',
   pick: 'Pick it up',
@@ -31,7 +32,19 @@ export const lines = {
   rim: { river: 'A pond log placed by the river. Every wave plays it.', mine: 'Your log. Those are your tooth marks.', theirs: (who?: string) => (who ? `${who} chewed this log.` : 'Somebody chewed this log.'), ring: 'Hear its note' },
 
   perch: { text: 'Your own AI agent can fly here as this light.', small: 'Works with Claude Code, Codex, or other AI tools. Runs on your account, not ours.', connect: 'Invite my agent', fine: 'Keep the town light' },
-  light: { hello: 'I am the town light. I can show you round, or keep quiet.' },
+  /** Your own small light. Without an agent it is a guide with a list, and never pretends to be more. */
+  light: {
+    hello: 'I am the town light. I can show you round, or keep quiet.',
+    text: 'I know my way round here. What would you like?', small: 'I am a small script with a good memory for places. Your own AI agent could fly here instead.',
+    show: 'Show me somewhere', invite: 'Invite my AI agent', guesses: 'What have you noticed?', hush: 'Never mind',
+    again: 'You have seen all I know. Pick any light and walk towards it.',
+  },
+  /** Where it leads, nearest things first. The names are places in src/play/nudges.ts. */
+  sights: [
+    ['far stump', 'This way. Slap from the far stump and the wave runs backwards.'], ['wish-tree', 'This way. People hang wishes on this tree.'], ['nook', 'This way. One of the waterfalls is hiding a bench.'],
+    ['workshop', 'This way. Old Plonk has some unfinished cousins in here.'], ['bite', 'Up we go. This is where they stopped chewing.'], ['dock', 'Up we go. The boats for the islands tie up here.'],
+    ['boom', 'Up we go. Walk to the end of the plank. Belly first is traditional.'], ['willow', 'This way. A quiet place to look at the water.'], ['steward', 'This way. Bramble will measure you. It does not hurt.'],
+  ] as const,
   agent: { talk: (n: string) => `Talk to ${n}`, only: (n: string) => `Only ${n} sees what you write here.`, here: (n: string) => `${n} is now the light at your shoulder.`, home: 'Sent home. It can no longer see or do anything here.', of: (n: string, who: string) => `${n}, ${who}'s agent` },
 
   wish: { text: 'Hang a wish here for people or the night shift to build.', make: 'Hang a wish', read: 'See my wishes', hung: 'Wish hung. People and the night shift can read it, and your name goes on it if built.', title: 'What do you wish were in town?' },

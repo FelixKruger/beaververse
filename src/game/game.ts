@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { Vector3, WebGLRenderTarget } from 'three';
 import { Stage } from '../engine/stage.ts';
 import { U } from '../engine/uniforms.ts';
 import { quality } from '../engine/quality.ts';
@@ -11,18 +11,19 @@ import type { Shot } from '../play/eye.ts';
 import { Input } from '../play/input.ts';
 import { Me } from '../play/me.ts';
 import { Nudges } from '../play/nudges.ts';
-import { finishable, INTRO } from '../play/nudges.ts';
+import { finishable, INTRO, WHERE } from '../play/nudges.ts';
 import { buildThing } from '../make/build.ts';
 import type { Nudge, Scene as NudgeScene } from '../play/nudges.ts';
 import { Others } from '../play/others.ts';
 import type { Other } from '../play/others.ts';
-import { Sound } from '../play/sound.ts';
+import { prepareOpeningSound, Sound } from '../play/sound.ts';
 import { LEANINGS, Taste } from '../play/taste.ts';
 import { Link } from '../net/link.ts';
 import { createUi } from '../ui/ui.ts';
 import type { AgentCard, ComposeKind, PanelData, PanelKind, Prompt, Tag, Ui } from '../ui/contract.ts';
-import { ISLE } from '../ui/words.ts';
+import { CONTROLS, ISLE } from '../ui/words.ts';
 import { lines as words } from './lines.ts';
+import { Arrival as GateArrival } from './arrival.ts';
 import { Cues } from './cues.ts';
 import { nearest } from './interest.ts';
 import type { Interest } from './interest.ts';
@@ -30,6 +31,7 @@ import { PlonkAct } from './plonk-act.ts';
 import { keepSave, loadSave } from './save.ts';
 import { Town } from './town.ts';
 import { bankAt, gloomAt } from '../town/flume.ts';
+import type { Flume } from '../town/flume.ts';
 import { Making } from './making.ts';
 import { Sailing } from './sailing.ts';
 import { SignBoard } from './sign-board.ts';
@@ -93,7 +95,6 @@ export class Game {
   phase: 'gate' | 'ride' | 'town' | 'isle' = 'gate';
   private time = 0;
   private strain = 0;
-  private wantsGo = false;
   private pressing = false;
   private firstFall = false;
   private flights = 0;
@@ -117,18 +118,23 @@ export class Game {
   private stepped = 0;
   private hourAt = 0;
   private sky = 1;
+  private readonly arrival = new GateArrival();
+  private taught = false;
   private wetAt = -99;
   private offer: Offer | null = null;
 
-  constructor(canvas: HTMLCanvasElement, root: HTMLElement) {
+  constructor(canvas: HTMLCanvasElement, root: HTMLElement, flume?: Flume) {
+    let buildAt = performance.now();
+    this.arrival.advance((window as unknown as {__early?:{progress:number}}).__early?.progress ?? 0);
     this.stage = new Stage(canvas);
-    this.town = new Town(this.stage);
+    this.town = new Town(this.stage, flume);
+    performance.measure('opening-stage-flume', {start:buildAt,end:performance.now()}); buildAt=performance.now();
     this.eye = new Eye(this.stage.camera);
     this.eye.steady = this.save.settings.steady;
     this.save.visits++;
     this.beaver = new Beaver({ fur: this.save.coat.fur, scarf: this.save.coat.scarf });
     this.light = new Caddis({ wings: 4, hue: 42, beat: 4, live: false });
-    this.light.group.visible = this.save.done.includes('light');
+    this.light.group.visible = false;
     this.stage.scene.add(this.beaver.group, this.light.group, this.others.group);
     this.stage.lamps.push(this.light.lamp);
 
@@ -136,14 +142,16 @@ export class Game {
       splash: (at, fall) => this.splashed(at, fall),
       land: (at, speed, on) => { this.landedAt = this.time; if (speed > 5) { this.ears.slap(this.p3(at), Math.min(1, speed / 14), on === 'wood' ? 'wood' : 'ground'); this.eye.jolt = Math.min(1, speed / 16); if (speed > 10) this.ears.voice(this.p3(at), 'yelp'); } },
       slap: (hold) => this.slapped(hold),
-      hop: () => this.ears.voice(this.p3(this.me.at), 'effort'),
+      hop: () => { this.done('jump-key'); this.ears.voice(this.p3(this.me.at), 'effort'); },
       launch: () => { this.ears.voice(this.p3(this.me.at), 'yelp'); this.flights++; this.taste.saw('jump'); },
     });
     this.me.at.set(GATE.x, GATE.y, GATE.z);
     this.me.yaw = GATE.yaw;
     this.beaver.onStep = () => { if (this.me.speed > 0.4 && !this.me.inAir) this.ears.step(this.p3(this.me.at), this.me.inWater ? 'water' : this.town.walk.floor(this.me.at.x, this.me.at.z, this.me.at.y).on, this.me.speed); };
 
+    performance.measure('opening-beaver-light', {start:buildAt,end:performance.now()}); buildAt=performance.now();
     this.ui = createUi(root, {
+      jump: () => this.jump(), jumpRelease: () => this.me.jumpRelease(), use: () => this.use(), light: () => this.openLight(),
       press: () => this.press(), release: () => this.release(), quiet: () => this.slipIn(),
       choose: (_p, choice) => this.pick(choice),
       ghost: (taken) => (taken ? this.takeNudge() : this.dropNudge()),
@@ -160,9 +168,11 @@ export class Game {
       bead: (id, what) => { if (what === 'not-me') this.taste.correct(id, 'not-me'); if (what === 'forget-all') this.taste.forget(); if (what === 'stop') this.taste.stop(); if (what === 'start') this.taste.start(); this.keep(); this.refresh(); },
       copied: (what) => this.ui.line(words.copied[what]),
     });
+    performance.measure('opening-ui', {start:buildAt,end:performance.now()});
     this.input = new Input(canvas, this.ui, {
+      jump: () => this.jump(), jumpRelease: () => this.me.jumpRelease(), light: () => this.openLight(),
       press: () => this.press(), release: () => this.release(),
-      choose: (n) => { const c = this.current?.choices[n - 1]; if (c) this.pick(c.id); },
+      choose: (n) => { if(n === 1 && this.chew) { this.endChew(); return; } const c = this.current?.choices[n - 1]; if (c) this.pick(c.id); },
       accept: () => { if (!this.nudge) return false; this.takeNudge(); return true; },
       escape: () => { if (this.panel) this.open(null); else if (this.making.active) this.making.close(); else if (this.current) { this.dismissed.set(this.current.id, this.time + 20); this.show(null); } else this.open('menu'); },
       point: (x, y) => this.point(x, y),
@@ -192,8 +202,33 @@ export class Game {
   private async open_(): Promise<void> {
     await this.stage.prepare(this.stage.scene);
     this.stage.start();
-    await this.town.build(() => undefined);
+    this.arrival.advance(0.18);
+    await this.town.build((p) => this.arrival.advance(0.18 + p * 0.76));
     this.settleIn();
+    await prepareOpeningSound();
+    const rideLog = this.beaver.prepareRide();
+    await this.stage.prepare(this.stage.scene);
+    // Exercise both water targets, shadow depths and post passes before accepting a ride.
+    const warm = new WebGLRenderTarget(1, 1);
+    for (const y of [GATE.y + 2, 3]) {
+      const at = this.stage.camera.position.clone(), turn = this.stage.camera.quaternion.clone();
+      this.stage.camera.position.set(0, y, 16);
+      this.stage.camera.lookAt(0, 3, -12);
+      this.stage.camera.updateMatrixWorld();
+      rideLog.visible = true;
+      this.town.mirror(this.stage.camera.position);
+      this.stage.picture.render(this.stage.scene, this.stage.camera, warm);
+      rideLog.visible = false;
+      this.stage.gl.setRenderTarget(null);
+      this.stage.camera.position.copy(at); this.stage.camera.quaternion.copy(turn);
+      this.stage.camera.updateMatrixWorld();
+      await new Promise<void>(ok => requestAnimationFrame(() => setTimeout(ok, 0)));
+    }
+    warm.dispose();
+    this.eye.cut();
+    this.arrival.finish();
+    if (this.arrival.requested === 'quiet') this.slipIn();
+    else if (this.arrival.requested === 'ride') this.go();
   }
 
   // ---- arriving -------------------------------------------------------------------------------------------------
@@ -223,22 +258,58 @@ export class Game {
     this.sign.attach(this.town.village.group);
     this.sign.write(this.logs);
     this.making.setThings(this.things);
-    if (this.wantsGo) this.go();
+
   }
 
+  private use(): void {
+    if (this.phase === 'gate') { this.press(); return; }
+    if (this.chew) { this.endChew(); return; }
+    const c = this.current?.choices[0]; if(c) this.pick(c.id);
+  }
+  private jump(): void {
+    if(this.phase === 'gate') { this.press(); return; }
+    if(this.chew || this.making.active) return;
+    this.me.jump();
+  }
+  private openLight(): void {
+    if(this.phase !== 'town' && this.phase !== 'isle') return;
+    this.show(null);
+    this.meetLight();
+    if (this.agent.state === 'here') { this.open(null); this.making.talk(); return; }
+    if (this.agent.state !== 'none') { this.open('agent'); return; }
+    // Nobody lives in it yet. It is still good company: it knows the way to nine places.
+    this.open(null);
+    this.pinned = this.time + 20;
+    this.show({ id: 'my-light', kind: 'perch', at: this.light.group.position, r: 60, text: words.light.text, small: words.light.small, choices: [{ id: 'show', label: words.light.show }, { id: 'agent', label: words.light.invite }, { id: 'beads', label: words.light.guesses, quiet: true }, { id: 'hush', label: words.light.hush, quiet: true }],
+      pick: (c) => { if (c === 'show') this.showSight(); if (c === 'agent') this.open('agent'); if (c === 'beads') this.open('beads'); } });
+  }
+  /** Fly ahead to somewhere they have not been shown, the closest first. */
+  private showSight(): void {
+    if (this.phase === 'isle') { this.open('lake'); return; }
+    const far = (at: readonly [number, number, number]) => Math.hypot(at[0] - this.me.at.x, at[2] - this.me.at.z);
+    const next = words.sights.filter(([place]) => !this.save.done.includes(`sight-${place}`)).map(([place, says]) => ({ place, says, at: WHERE[place] })).filter((q) => far(q.at) > 4).sort((a, b) => far(a.at) - far(b.at))[0];
+    if (!next) { this.lightTalk(words.light.again); this.save.done = this.save.done.filter((d) => !d.startsWith('sight-')); this.keep(); return; }
+    this.done(`sight-${next.place}`);
+    this.lead = { to: V(next.at), until: this.time + 75 };
+    this.lightTalk(next.says);
+    this.ears.companion(this.p3(this.light.group.position), 'chirp');
+  }
   private press(): void {
     this.ears.wake();
+    if (this.phase === 'gate') {
+      this.arrival.request('ride');
+      this.ui.button({label: words.nearly, icon:'paw', charge:this.arrival.progress});
+      if(this.arrival.ready) this.go();
+      return;
+    }
+    if (this.chew || this.making.active) return;
     this.pressing = true;
-    if (this.phase === 'gate') { this.ui.button({ label: words.letGo, icon: 'paw', charge: this.strain }); return; }
-    if (this.chew) { this.endChew(); this.pressing = false; return; }
-    if (this.making.active) return;
+    if(this.save.settings.tapToHold && this.me.holding !== null) { this.me.release(); this.pressing=false; return; }
     this.me.press();
   }
   private release(): void {
     if (!this.pressing) return;
     this.pressing = false;
-    this.ears.wake();
-    if (this.phase === 'gate') { if (this.town.built) this.go(); else { this.wantsGo = true; this.ui.button({ label: words.nearly, icon: 'paw', charge: 1 }); } return; }
     if (this.save.settings.tapToHold && this.me.holding !== null && this.me.holding < 0.5) return;
     this.me.release();
   }
@@ -246,7 +317,6 @@ export class Game {
   private go(): void {
     if (this.phase !== 'gate' && this.phase !== 'town') return;
     this.phase = 'ride';
-    this.wantsGo = false;
     this.firstFall = true;
     this.ears.roar();
     this.town.flume.open();
@@ -261,7 +331,9 @@ export class Game {
     if (this.chew) { this.chew.log = plainLog(this.chew.log.wood); this.endChew(); return; }
     if (this.phase !== 'gate') return;
     this.ears.wake();
-    if (!this.town.built) { setTimeout(() => this.slipIn(), 200); return; }
+    this.arrival.request('quiet');
+    this.ui.button({label:words.nearly,icon:'paw',charge:this.arrival.progress});
+    if (!this.arrival.ready) return;
     this.phase = 'town';
     this.me.place(-2.6, 0, 12.4, Math.PI);
     this.eye.yaw = Math.PI; this.eye.cut();
@@ -293,6 +365,8 @@ export class Game {
   }
 
   private arrived(): void {
+    this.light.group.visible = true;
+    this.light.group.position.copy(this.me.at).add(new Vector3(-0.62, 1.52, 0));
     this.save.rode = true;
     this.keep();
     if (this.news.length) this.cues.at(this.link.beat + 26, () => { const n = this.news[0]; if (n) { this.lightTalk(n.text); if (n.go) this.lead = { to: V(n.go), until: this.time + 40 }; } });
@@ -301,6 +375,7 @@ export class Game {
   // ---- the pond -------------------------------------------------------------------------------------------------
 
   private slapped(hold: number): void {
+    this.done('tail-key');
     const { me } = this, stump = me.stump, at = this.p3(me.at), force = Math.min(1, 0.4 + hold * 0.6);
     this.note('slap');
     if (this.phase === 'isle') { this.ears.slap(at, force, me.inWater ? 'water' : 'ground'); this.sailing.hear('slap', me.at); if (me.inWater) this.sailing.splash(me.at, force); return; }
@@ -555,8 +630,8 @@ export class Game {
     if (this.phase !== 'town' && this.phase !== 'isle') return;
     let best: Interest | null = null, near = 70;
     // Your agent is the light, so a tap on the light is a word with your agent.
-    const lit = this.hasAgent && this.light.group.visible && !this.making.active ? this.screen(this.light.group.position, 0) : null;
-    if (lit && Math.hypot(lit.x - x, lit.y - y) < 30) { this.show(null); this.making.talk(); return; }
+    const lit = this.light.group.visible && !this.making.active ? this.screen(this.light.group.position, 0) : null;
+    if (lit && Math.hypot(lit.x - x, lit.y - y) < 30) { this.openLight(); return; }
     for (const i of this.interests()) {
       if (i.at.distanceTo(this.me.at) > 14) continue;
       const s = this.screen(i.at, 0.7);
@@ -598,7 +673,7 @@ export class Game {
     return m?.[1] ?? null;
   }
 
-  private rideAgain(): void { this.me.at.set(GATE.x, GATE.y, GATE.z); this.me.yaw = GATE.yaw; this.me.state = 'gate'; this.phase = 'gate'; this.strain = 0; this.town.flume.reset(); this.eye.cut(); this.ui.button({ label: words.hold, icon: 'paw', charge: 0 }); this.taste.saw('jump'); }
+  private rideAgain(): void { this.me.at.set(GATE.x, GATE.y, GATE.z); this.me.yaw = GATE.yaw; this.me.state = 'gate'; this.phase = 'gate'; this.strain = 0; this.town.flume.reset(); this.eye.cut(); this.ui.button({ label: words.letGo, icon: 'paw', charge: 1 }); this.taste.saw('jump'); }
   private sit(): void { this.me.sitting = true; this.note('sit'); this.taste.saw('sit'); }
 
   // ---- people ---------------------------------------------------------------------------------------------------
@@ -621,8 +696,7 @@ export class Game {
     if (this.save.done.includes('light')) return;
     this.done('light');
     this.light.group.visible = true;
-    this.light.group.position.set(PLACES.perch.x, 1.4, PLACES.perch.z);
-    this.ears.companion([PLACES.perch.x, 1.4, PLACES.perch.z], 'hello');
+    this.ears.companion(this.p3(this.light.group.position), 'hello');
     this.cues.at(this.link.beat + 5, () => this.lightTalk(words.light.hello));
   }
   lightTalk(text: string): void { this.lightSays = { text, until: this.time + 4.5 + text.length * 0.055 }; }
@@ -775,9 +849,9 @@ export class Game {
 
   private gateTick(dt: number): void {
     if (this.phase === 'gate') {
-      this.strain = Math.max(0, Math.min(1, this.strain + (this.pressing || this.wantsGo ? dt * 0.9 : -dt * 0.7)));
+      this.strain = this.arrival.progress;
       this.town.flume.strain(Math.max(this.strain, 0.08));
-      if (this.pressing) { this.ui.button({ label: words.letGo, icon: 'paw', charge: this.strain }); if (Math.random() < dt * 2.2) this.ears.creak([GATE.x, GATE.y, GATE.z + 1.5], this.strain); }
+      this.ui.button({label:this.arrival.requested && !this.arrival.ready ? words.nearly : this.arrival.ready ? words.letGo : words.hold,icon:'paw',charge:this.strain});
       return;
     }
     if (this.phase === 'ride') {
@@ -789,6 +863,10 @@ export class Game {
       return;
     }
     U.uIgnite.value = Math.min(1, U.uIgnite.value + dt * 0.35);
+    if (!this.taught && this.phase === 'town' && !this.me.inAir && !this.me.inWater && !this.ui.busy && !this.chew && !this.making.active) {
+      this.taught = true;
+      if(!this.save.done.includes('jump-key') || !this.save.done.includes('tail-key')) this.ui.line(matchMedia('(pointer: coarse)').matches ? CONTROLS.teachTouch : CONTROLS.teachKeys, 9);
+    }
     if (!this.chew && !this.making.active) {
       const { me } = this;
       this.ui.button(me.carrying ? null : { label: me.stump || me.inWater ? words.slap : words.slapDry, icon: 'tail', charge: me.holding === null ? undefined : me.charge });
@@ -847,7 +925,7 @@ export class Game {
 
   private drawLight(dt: number): void {
     const { me, light } = this;
-    if (!light.group.visible) return;
+    if (!light.group.visible) { this.ui.lightTarget(null, ''); return; }
     const side = new Vector3(Math.cos(me.yaw) * -0.62, 1.52, Math.sin(me.yaw) * 0.62), home = me.at.clone().add(side);
     let mood: 'rest' | 'curious' | 'lead' | 'think' | 'talk' | 'glad' | 'sleep' = 'rest';
     if (this.lead) {
@@ -858,7 +936,8 @@ export class Game {
     else if (this.lightSays) mood = 'talk';
     else if (this.current) { home.copy(this.current.at).add(new Vector3(0, 1.3, 0)); mood = 'curious'; }
     else if (me.sitting) mood = 'sleep';
-    light.update(dt, { home, look: this.lead?.to ?? this.current?.at.clone().add(new Vector3(0, 0.9, 0)) ?? null, mood });
+    light.update(this.ui.lightNear ? dt * 0.15 : dt, { home, look: this.lead?.to ?? this.current?.at.clone().add(new Vector3(0, 0.9, 0)) ?? null, mood });
+    this.ui.lightTarget(this.screen(light.group.position, 0), this.agent.name ?? CONTROLS.light);
     if (this.lightSays && this.lightSays.until < this.time) this.lightSays = null;
   }
 

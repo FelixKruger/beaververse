@@ -1,3 +1,5 @@
+import { ready } from '../engine/ready.ts';
+import { finish } from '../engine/slices.ts';
 // Everything that grows, the creek, and the far distance.
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, Group, InstancedBufferAttribute, InstancedBufferGeometry, InstancedMesh, Matrix4, Mesh, Points, Quaternion, ShaderMaterial, Vector3 } from 'three';
 import type { Object3D, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
@@ -5,7 +7,7 @@ import type { Part, Solid } from '../contract.ts';
 import { canopy, canopyGeometry } from '../engine/foliage.ts';
 import type { CanopyLook, Puff } from '../engine/foliage.ts';
 import { curve, hex, Kit } from '../engine/kit.ts';
-import { frondGeometry, makeFronds, makeGrass, makeLand, makeTufts } from '../engine/land.ts';
+import { bakeLandSteps, frondGeometry, makeFronds, makeGrass, makeLandSteps, makeTufts } from '../engine/land.ts';
 import { Plant } from '../engine/land.ts';
 import type { Land, PlantName, Tuft } from '../engine/land.ts';
 import { clamp, fbm, lerp, noise3, rng, smoothstep } from '../engine/noise.ts';
@@ -592,13 +594,21 @@ function birds(): Mesh {
   return mesh;
 }
 
-export function buildWild(): Part & { land: Land; drawWater(gl: WebGLRenderer, scene: Scene, camera: PerspectiveCamera): void } {
+export function sculptTownLand(): BufferGeometry { return finish(bakeLandSteps({half:HALF, height:groundHeight, cover}, 512)); }
+
+export function buildWild(): Part & { land: Land; drawWater(gl: WebGLRenderer, scene: Scene, camera: PerspectiveCamera): void } { return finish(buildWildSteps()); }
+export function* buildWildSteps(): Generator<void, Part & { land: Land; drawWater(gl: WebGLRenderer, scene: Scene, camera: PerspectiveCamera): void }> {
   const group = new Group(), solids: Solid[] = [];
   group.name = 'wild';
-  const land = makeLand({ half: HALF, height: groundHeight, cover }, 512, CREEK_LEVEL), grass = makeGrass();
+  const land = yield* makeLandSteps({ half: HALF, height: groundHeight, cover }, 512, CREEK_LEVEL, ready('town-land', sculptTownLand));
+  yield;
+  const grass = makeGrass();
+  yield;
   const creek = new Water({ level: CREEK_LEVEL, half: HALF, flow, mirror: false, span: 760 });
   const thicket = new Thicket(solids);
+  yield;
   growUndergrowth(thicket);
+  yield;
   const weeping = willow(thicket.kit);
   solids.push({ x: WILLOW.x, z: WILLOW.z, y0: -4, y1: 30, r: 0.75 });
 
@@ -608,14 +618,18 @@ export function buildWild(): Part & { land: Land; drawWater(gl: WebGLRenderer, s
     mesh.castShadow = shadow;
     group.add(mesh);
   };
+  yield;
   stand(OAK, HEROES, { size: lite ? 1.5 : 0.86, density: 1.9, seed: 3 });
+  yield;
   stand(OAK, trees.oak, { size: leaf, density: 1.6, seed: 4 });
+  yield;
   stand(MAPLE, trees.maple, { size: leaf * 0.9, density: 1.6, seed: 5 });
   const firs = (geo: BufferGeometry, at: Planted[]) => {
     const rand = rng(at.length), mesh = makeFronds(geo, at.map((t) => stood(t)), at.map((t) => { const k = 1.7 + rand() * 0.9; return hex(t.tint).map((v) => v * k) as V3; }));
     mesh.castShadow = true;
     group.add(mesh);
   };
+  yield;
   firs(firGeometry(lite ? 6 : 9, lite ? 6 : 8, lite ? 1 : 2, 3), trees.pine);
   group.add(makeTufts(trees.far));
 
@@ -630,11 +644,13 @@ export function buildWild(): Part & { land: Land; drawWater(gl: WebGLRenderer, s
   const bushes: Puff[] = [{ c: [0, 0.55, 0], r: 0.62 }, { c: [0.55, 0.42, 0.15], r: 0.48 }, { c: [-0.5, 0.45, 0.2], r: 0.5 }, { c: [0.05, 0.38, 0.55], r: 0.44 }, { c: [0, 0.4, -0.5], r: 0.46 }];
   stand(bushes, thicket.bushes, { size: lite ? 0.7 : 0.42, density: 1.5, seed: 11 });
 
+  yield;
   const solid = new Mesh(thicket.kit.build(), wood);
   solid.castShadow = solid.receiveShadow = true;
   const steps = lite ? 2 : 4;
   const ferns = makeFronds(frondGeometry([{ plant: 'frond', count: lite ? 6 : 9, length: 0.92, width: 0.30, rise: 0.8, steps }, { plant: 'frond', count: lite ? 2 : 4, length: 0.66, width: 0.24, rise: 1.05, steps }], 5), thicket.ferns.map((f) => f.at), thicket.ferns.map((f) => f.tint));
   const docks = makeFronds(frondGeometry([{ plant: 'leaf', count: lite ? 6 : 8, length: 0.62, width: 0.34, rise: 0.55, steps }, { plant: 'leaf', count: 3, length: 0.5, width: 0.26, rise: 0.95, steps }], 6), thicket.docks.map((f) => f.at), thicket.docks.map((f) => f.tint));
+  yield;
   const tufts = makeTufts(thicket.tufts), life = smallLife(), flock = birds(), hills = farLand();
   group.add(land.mesh, grass, creek.mesh, solid, ...weeping, ferns, docks, tufts, hills, life, flock);
   const unmirrored: Object3D[] = [grass, tufts, life, ferns, docks, flock];

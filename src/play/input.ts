@@ -1,7 +1,10 @@
-// Keys, mouse and thumbs, reduced to: a direction, a look, one button, and pointing at things.
+// Keys, mouse and thumbs, reduced to: a direction, a look, jump, tail, use, and pointing at things.
 import type { Ui } from '../ui/contract.ts';
 
 export interface InputEvents {
+  jump(): void;
+  jumpRelease(): void;
+  light(): void;
   press(): void;
   release(): void;
   /** E, or a number for a later choice. */
@@ -30,9 +33,11 @@ export class Input {
       if (e.code === 'Escape') { on.escape(); return; }
       if (e.code === 'Tab' && !ui.busy && on.accept()) { e.preventDefault(); return; }
       if (ui.busy || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) on.press(); return; }
+      if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) on.jump(); return; }
       if (e.repeat) return;
       this.keys.add(e.code);
+      if (e.code === 'KeyF') { e.preventDefault(); on.press(); }
+      if (e.code === 'KeyQ') { e.preventDefault(); on.light(); }
       if (e.code === 'KeyE') on.choose(1);
       if (e.code === 'Enter' || e.code === 'KeyT') { e.preventDefault(); on.talk(); }
       const n = /^Digit([1-4])$/.exec(e.code);
@@ -40,9 +45,10 @@ export class Input {
     });
     addEventListener('keyup', (e) => {
       this.keys.delete(e.code);
-      if (e.code === 'Space' && !ui.busy) on.release();
+      if (e.code === 'Space') on.jumpRelease();
+      if (e.code === 'KeyF') on.release();
     });
-    addEventListener('blur', () => { this.keys.clear(); on.release(); });
+    addEventListener('blur', () => { this.keys.clear(); on.release(); on.jumpRelease(); });
 
     const live = new Map<number, { x: number; y: number; moved: number }>();
     let pinch = 0;

@@ -71,17 +71,46 @@ test('you can swim to the edge and climb out, then hop back over the rim', () =>
   const west = { x: -1, y: 0 };
   run(me, ground, 1.2, west);
   assert.ok(me.at.x > POND.b, 'walked through the rim');
-  me.press(); me.release();
+  me.jump(); run(me, ground, 0.15, west); me.jumpRelease();
   run(me, ground, 1.4, west);
   assert.ok(me.at.x < POND.b + 0.8, `could not hop the rim, x ${me.at.x.toFixed(2)} y ${me.at.y.toFixed(2)}`);
 });
 
-test('holding the button slaps, tapping hops, and a carried log does neither', () => {
-  const { ground } = world(), said: string[] = [];
-  const me = beaver({ slap: (h) => said.push(`slap ${h.toFixed(1)}`), hop: () => said.push('hop') });
-  me.place(-2, 0, 14, 0);
-  me.press(); run(me, ground, 0.05); me.release(); run(me, ground, 1.5);
-  me.press(); run(me, ground, 0.8); assert.equal(me.mode, 'rear'); me.release(); run(me, ground, 1);
-  me.carrying = true; me.press(); run(me, ground, 0.05); me.release();
-  assert.deepEqual(said, ['hop', 'slap 0.8']);
+test('Space jumps and F slaps, even a short tail press', () => {
+  const {ground} = world(), said: string[] = [];
+  const me = beaver({slap: h => said.push(`slap ${h.toFixed(1)}`), hop:()=>said.push('hop')});
+  me.place(-2,0,14,0);
+  me.jump(); run(me,ground,0.05); me.jumpRelease(); run(me,ground,1.5);
+  me.press(); run(me,ground,0.05); me.release(); run(me,ground,1);
+  me.press(); run(me,ground,0.8); assert.equal(me.mode,'rear'); me.release(); run(me,ground,1);
+  me.carrying=true; me.press(); run(me,ground,0.1); me.release(); me.jump();
+  assert.deepEqual(said,['hop','slap 0.1','slap 0.8','hop']);
+  assert.equal(me.vel.y,4);
+});
+
+test('a held jump goes higher than a tap', () => {
+ const {ground}=world();
+ const height=(hold:number)=>{const me=beaver();me.place(-2,0,14,0);me.jump();run(me,ground,hold);me.jumpRelease();let top=0;run(me,ground,1,undefined,undefined,()=>{top=Math.max(top,me.at.y);return false;});return top;};
+ assert.ok(height(0.2)>height(0.02)+0.5);
+});
+
+test('jump buffers a landing for 120 ms and forgives an edge for 100 ms', () => {
+ const floor=new Walk(()=>0), ground:Ground={walk:floor,gravity:1,inside:()=>true,water:()=>null};
+ const me=beaver(); me.place(0,0,0,0);me.thrown(0.4);run(me,ground,1,undefined,undefined,()=>me.vel.y<0&&me.at.y<0.15);me.jump();run(me,ground,0.1);
+ assert.ok(me.vel.y>0,'buffered press should jump on landing');
+ const ledge=new Walk((x)=>x>0?-5:0), edge={...ground,walk:ledge};
+ const late=beaver();late.place(0.1,0,0,0);run(late,edge,0.06);late.jump();assert.ok(late.vel.y>0,'edge grace');
+ const missed=beaver();missed.place(0.1,0,0,0);run(missed,edge,0.15);missed.jump();assert.ok(missed.vel.y<0,'grace expires');
+});
+
+test('tail charge on a stump and in water stays unchanged; Space leaps from water', () => {
+ const {ground}=world(), holds:number[]=[]; const me=beaver({slap:h=>holds.push(h)});
+ me.place(0,0.95,7,Math.PI);me.press();run(me,ground,0.9);me.release();assert.ok(Math.abs(holds[0]!-0.9)<0.03);assert.equal(me.stump,'A');
+ me.place(0,0.1,0,0);run(me,ground,0.5);assert.ok(me.inWater);me.press();run(me,ground,0.6);me.release();assert.ok(Math.abs(holds[1]!-0.6)<0.03);
+ me.jump();run(me,ground,0.15);assert.ok(me.inAir);assert.ok(me.at.y>POND.water);
+});
+
+test('a buffered jump expires before a late landing and F in the air flops without a tail wave',()=>{
+ const {ground}=world();let slapped=0;
+ const me=beaver({slap:()=>slapped++});me.place(-2,0,14,0);me.thrown(3);me.jump();me.press();me.release();run(me,ground,0.05);assert.equal(me.mode,'flop');assert.equal(slapped,0);run(me,ground,3);assert.equal(me.inAir,false);assert.equal(me.vel.y,0);
 });

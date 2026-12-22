@@ -1,3 +1,4 @@
+import { finish } from '../engine/slices.ts';
 // The wall that holds a lake above the town: chewed timber, the people who live in it, the stair, the crest,
 // three falls with a dry nook behind one of them, and the lake itself.
 import { AdditiveBlending, BufferAttribute, BufferGeometry, DoubleSide, FrontSide, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial } from 'three';
@@ -361,11 +362,12 @@ function bark(y: Yard, s: number, h: number): V3 {
   return blend(plain, [plain[0] * 1.6 + 0.05, plain[1] * 1.25 + 0.015, plain[2] * 0.95], near * 0.75);
 }
 
-function buildWall(y: Yard): void {
+function* buildWall(y: Yard): Generator<void> {
   const S0 = DAM.west * ARC, S1 = DAM.east * ARC;
   // Mud and moss packed behind the timber, so no gap ever shows daylight.
   const cols = LOW ? 36 : 110, rows = LOW ? 5 : 10;
   for (let part = 0; part < 3; part++) {
+    yield;
     const lo = [S0, -0.55 * ARC, 0.38 * ARC][part]!, hi = [-0.55 * ARC, 0.38 * ARC, S1][part]!, n = Math.round((cols * (hi - lo)) / (S1 - S0)), P: number[] = [], N: number[] = [], T: number[] = [], C: number[] = [], I: number[] = [];
     for (let j = 0; j <= rows; j++) for (let i = 0; i <= n; i++) {
       const s = mix(lo, hi, i / n), h = mix(-0.6, TOP - 0.45, j / rows), p = onWall(s, h, -0.22 + swell(s, h) + fbm(s * 0.5, h * 0.5, 2, 2) * 0.3), a = s / ARC;
@@ -378,6 +380,7 @@ function buildWall(y: Yard): void {
   // Stack timber the way it would really settle: each log lies on whatever is lowest.
   const cell = 0.4, pile = new Float32Array(Math.ceil((S1 - S0) / cell)).fill(-0.5), coarse = LOW ? 1.8 : tier === 'mid' ? 1.18 : 1;
   for (let guard = 0; guard < 4000; guard++) {
+    yield;
     let low = 0;
     for (let i = 1; i < pile.length; i++) if (pile[i]! < pile[low]! - 0.02) low = i;
     const h = pile[low]!, up = clamp(h / TOP);
@@ -414,6 +417,7 @@ function buildWall(y: Yard): void {
   // Sheaves: bundles thrown on together, each with its own lean and colour. They are the wall's brushstrokes.
   const taken: [number, number, number][] = [];
   for (let i = 0; i < 260 && taken.length < (LOW ? 11 : 26); i++) {
+    yield;
     const s = y.r(S0 + 3, S1 - 3), h = y.r(1.8, TOP - 2.4), reach = y.r(1.6, 2.8);
     if (taken.some(([q, v, w]) => Math.hypot(s - q, (h - v) * 1.4) < (w + reach) * 0.92) || Math.abs(s) < 6 && h > 5) continue;
     const lean = (y.r() < 0.5 ? -1 : 1) * y.r(0.28, 1.15), dx = Math.cos(lean), dy = Math.sin(lean), c = bark(y, s, h), n = Math.round(y.r(4, LOW ? 5 : 9)), fresh = y.r(0.6, 1);
@@ -437,6 +441,7 @@ function buildWall(y: Yard): void {
     log(y.kit(a), [from, plus(from, unit(aim), out + 0.45 + swell(s, h))], () => r, { tone: bark(y, s, h), sides: LOW ? 4 : r > 0.2 ? 7 : 5, moss: mix(0.8, 0.2, h / TOP), tipB: y.r(0.45, 0.9), fresh });
   };
   for (const c of CORDS) {
+    yield;
     const placed: [number, number, number][] = [];
     for (let i = 0; i < 900 * RICH; i++) {
       const s = c.s + y.r(-1, 1) * c.w, h = c.h + y.r(-1, 1) * c.t, r = y.r(0.15, i < 200 ? 0.46 : 0.27) * (LOW ? 1.3 : 1);
@@ -446,6 +451,7 @@ function buildWall(y: Yard): void {
     }
   }
   for (let i = 0; i < 116 * RICH; i++) {
+    yield;
     const s = y.r(S0, S1), h = 0.6 + Math.pow(y.r(), 0.85) * (TOP - 1.6), r = y.r(0.1, 0.36);
     if (inNook(s, h, 0.6) || inSlot(s, h + 0.4) || nearStair(s, h) || inCord(s, h, 1) || inHome(s, h, r + 0.1)) continue;
     end(s, h, r, y.r(0.15, 0.8), y.r(0.65, 1));
@@ -454,6 +460,7 @@ function buildWall(y: Yard): void {
   const gaps = [...FALLS.map((f) => [f.angle * ARC - f.width / 2 - 0.45, f.angle * ARC + f.width / 2 + 0.45] as const), [0.348 * ARC, 0.468 * ARC] as const].sort((p, q) => p[0] - q[0]);
   let at = S0;
   for (const [from, to] of [...gaps, [S1, S1] as const]) {
+    yield;
     const n = Math.round((from - at) / 5.2);
     for (let i = 0; i < n; i++) {
       const s = mix(at, from, i / n), t = mix(at, from, (i + 1) / n) - 0.12, mid = (s + t) / 2 + y.r(-0.4, 0.4);
@@ -464,8 +471,9 @@ function buildWall(y: Yard): void {
 }
 
 /** Whole trunks: props leaning on the wall, and two that were built in roots and all. */
-function buildTrunks(y: Yard): void {
+function* buildTrunks(y: Yard): Generator<void> {
   for (const [s, base, h, r, lean] of [[-57, 36.2, 9.4, 0.5, 1.2], [-39.4, 35.0, 10.6, 0.62, -1.6], [-33.2, 35.6, 8.2, 0.46, -1.1], [-7.6, 35.4, 11.8, 0.6, 1.5], [8.6, 35.8, 8.6, 0.48, -1.2], [16.6, 35.2, 11.4, 0.6, 0.8], [57.6, 36.4, 8.4, 0.5, -1.0]] as const) {
+    yield;
     const foot = damPoint(s / ARC, base), g = groundHeight(foot[0], foot[2]), top = onWall(s + lean, h, 0.75 + r), k = y.kit(s / ARC), a = s / ARC;
     const pts = curve([[foot[0], g - 0.5, foot[2]], plus(blend([foot[0], g, foot[2]], top, 0.34), [Math.cos(a), 0, Math.sin(a)], y.r(-0.25, 0.25)), plus(blend([foot[0], g, foot[2]], top, 0.7), inward(a), 0.18), top], LOW ? 1 : 3);
     log(k, pts, (t) => r * (1 + 0.75 * Math.exp(-t * 11)) * mix(1.05, 0.72, t), { tone: tone(CHIPS[4]!, 0.92), sides: LOW ? 6 : 11, kind: 'bark', moss: 0.65, tipB: 1.5, fresh: 0.9 });
@@ -476,6 +484,7 @@ function buildTrunks(y: Yard): void {
     y.fern(plus(foot, inward(a), r * 2 + 0.5), 0.9);
   }
   for (const [s0, h0, s1, h1, r] of [[-1.5, 7.6, -29.0, 12.1, 0.62], [15.4, 2.2, 5.2, 7.4, 0.55], [57, 3.2, 43.4, 6.7, 0.6]] as const) {
+    yield;
     const pts = curve([0, 0.33, 0.66, 1].map((t) => onWall(mix(s0, s1, t), mix(h0, h1, t) + Math.sin(t * Math.PI) * 0.5, 0.55 + swell(mix(s0, s1, t), h0))), LOW ? 1 : 4), k = y.kit((s0 + s1) / 2 / ARC);
     log(k, pts, (t) => r * mix(1.25, 0.68, Math.pow(t, 0.8)), { tone: tone(CHIPS[1]!, 0.95), sides: LOW ? 6 : 11, moss: 0.7, tipB: 1.6, fresh: 0.9 });
     // The root plate still holds stones.
@@ -490,26 +499,30 @@ function buildTrunks(y: Yard): void {
 }
 
 /** Boulders, stakes, moss and ferns, so the wall never meets bare ground. */
-function buildFoot(y: Yard): void {
+function* buildFoot(y: Yard): Generator<void> {
   const S0 = DAM.west * ARC + 2, S1 = DAM.east * ARC - 2;
   for (let s = S0; s < S1;) {
+    yield;
     const big = Math.pow(y.r(), 2.2), r = 0.32 + big * 1.05, a = s / ARC, rad = DAM.foot - 0.42 - r * 0.25 + y.r(-0.15, 0.2), p = damPoint(a, rad), t = stairT(a);
     if (!inNook(s, 0, 1.0) && !(t > -0.06 && t < 0.24) && !HOMES.some((o) => o.h < 1 && Math.abs(o.s - s) < 1.2 + r) && y.r() < 0.86) boulder(y.kit(a), [p[0], groundHeight(p[0], p[2]) + r * 0.22, p[2]], r, y.r(0.62, 0.95), 0.95);
     s += r * y.r(0.9, 1.9) + (LOW ? 1.2 : 0);
   }
   // Banks of leaning logs driven in at the foot.
   for (const [s, n, lean] of [[-38.6, 7, 0.45], [-10.4, 8, -0.42], [10.6, 8, 0.46], [36.4, 5, 0.3], [-53.6, 6, 0.4]] as const) for (let i = 0; i < n; i++) {
+    yield;
     const q = s + i * y.r(0.5, 0.62), r = y.r(0.17, 0.32), h = y.r(2.1, 4.2) * (1 - Math.abs(i - n / 2) * 0.06), foot = damPoint(q / ARC, DAM.foot - y.r(1.5, 1.9));
     if (nearStair(q + lean * h, h) || inHome(q + lean * h * 0.7, h * 0.7, 0.2)) continue;
     log(y.kit(q / ARC), [[foot[0], groundHeight(foot[0], foot[2]) - 0.3, foot[2]], plus(blend(foot, onWall(q + lean * h, h, 0.7 + r), 0.5), [0, y.r(-0.05, 0.1), 0]), onWall(q + lean * h, h, 0.62 + r)], (t) => r * mix(1.12, 0.94, t), { tone: tone(CHIPS[i % 2 ? 1 : 4]!, y.r(0.8, 1.05)), sides: LOW ? 5 : 8, moss: 0.55, tipB: 0.75, fresh: 1 });
   }
   for (let i = 0; i < 46 * (LOW ? 0.26 : RICH); i++) {
+    yield;
     const s = y.r(S0, S1), p = damPoint(s / ARC, DAM.foot - y.r(0.9, 2.1)), t = stairT(s / ARC);
     if (inNook(s, 0, 0.6) || (t > -0.05 && t < 0.3) || underFall(s, 1.5)) continue;
     y.fern([p[0], groundHeight(p[0], p[2]), p[2]], y.r(0.55, 1.05));
   }
   // Green things that found a crack higher up.
   for (let i = 0; i < 80 * (LOW ? 0.2 : RICH); i++) {
+    yield;
     const s = y.r(S0, S1), h = y.r(1.5, TOP - 1);
     if (nearStair(s, h) || inHome(s, h, 0.3) || inSlot(s, h, 0.4) || inNook(s, h, 0.5)) continue;
     const p = onWall(s, h, 0.55 + swell(s, h));
@@ -567,7 +580,7 @@ function bracket(y: Yard, k: Kit, world: World, x: number, h: number, z: number,
   y.lamp(world(x, h - 0.2 * scale, z + 0.12), radius, phase, 0.9);
 }
 
-function buildHomes(y: Yard): void {
+function* buildHomes(y: Yard): Generator<void> {
   for (const o of HOMES) y.hang(o.s / ARC, o.h, 0, (k, world) => {
     const wood = tone(CHIPS[[1, 4, 0, 4][Math.abs(Math.round(o.s)) % 4]!]!, 1.05), seen = (x: number, h: number, z: number, shape: Shape, w: number, t: number, phase: number, extra: Parameters<typeof pane>[9] = {}) => { pane(k, x, h, z, shape, w, t, phase, tone(wood, 0.8), extra); y.glow(world(x, h + t / 2, z + 0.35), 0.7 + w * 1.5, phase, 0.6); };
     const pots = (x: number, h: number, z: number, w: number) => { plank(k, [x - w / 2, h - 0.12, z], [x + w / 2, h - 0.12, z], 0.24, 0.2, tone(TIMBER, 0.9)); for (let i = 0; i < 3; i++) y.flowers(world(x + (i / 2 - 0.5) * w * 0.8, h, z), 0.16, LOW ? 2 : 4); if (y.r() < 0.6) y.trail(world(x + w * 0.3, h - 0.1, z + 0.08), 0.26, 0.7); };
@@ -678,10 +691,11 @@ function buildHomes(y: Yard): void {
 /** The way up: chewed steps on two long logs, a rope rail, and two landings where people stop to look. */
 const LANDINGS = [stairT(35.4 / ARC), stairT(26.4 / ARC)];
 const STAIR_TOP = 0.394;
-function buildStair(y: Yard): void {
+function* buildStair(y: Yard): Generator<void> {
   const k = y.kits[2]!, n = LOW ? 56 : 80, rad = (t: number) => Math.hypot(stairPoint(t)[0] - DAM.x, stairPoint(t)[2] - DAM.z), ang = (t: number) => mix(STAIR.from, STAIR.to, t);
   const at = (t: number, dr: number, dy = 0): V3 => damPoint(ang(t), rad(t) + dr, t * TOP + dy);
   for (let i = 0; i < n; i++) {
+    yield;
     const t = i / n, back = Math.max(1.12, face(t * TOP) - rad(t) - 0.12), patch = i === 23;
     plank(k, at(t, -1.14 - k.r(0, 0.12), -0.075 + k.r(-0.012, 0.012)), at(t + k.r(-0.0012, 0.0012), back, -0.075), LOW ? 0.64 : 0.47, 0.15, patch ? tone(HONEY, 0.8) : tone(CHIPS[i % 5 === 2 ? 2 : 4]!, 1.12), 0.18);
   }
@@ -689,6 +703,7 @@ function buildStair(y: Yard): void {
   // Rail: chewed posts, no two alike, and a rope that sags between them.
   let last: V3 | null = null;
   for (let i = 0; i <= 15; i++) {
+    yield;
     const t = i / 15 * 0.97 + 0.008, open = LANDINGS.some((q) => Math.abs(q - t) < 0.031), lamp = [1, 4, 9, 13].includes(i), high = lamp ? 2.35 : k.r(0.92, 1.12), p = at(t, -1.04);
     pole(k, plus(p, [0, -0.7, 0]), plus(p, [k.r(-0.05, 0.05), high, k.r(-0.05, 0.05)]), 0.115, 0.085, { tone: tone(TIMBER, k.r(0.9, 1.2)), moss: 0.25, tipA: 0.5, fresh: 0.95 });
     const tie = plus(p, [0, 0.84, 0]);
@@ -698,12 +713,14 @@ function buildStair(y: Yard): void {
   }
   // What holds it up.
   for (let i = 0; i < 9; i++) {
+    yield;
     const t = 0.08 + i * 0.1, top = at(t, -0.92, -0.45);
     if (t < 0.42) { const g = groundHeight(top[0], top[2]); if (top[1] - g > 0.6) { pole(k, [top[0], g - 0.3, top[2]], top, 0.21, 0.16, { tone: TIMBER, sides: LOW ? 5 : 7, moss: 0.6, tipA: 0 }); for (let j = 0; j < 3; j++) boulder(k, [top[0] + k.r(-0.4, 0.4), g + 0.08, top[2] + k.r(-0.4, 0.4)], k.r(0.2, 0.36), 0.7, 0.9); } }
     pole(k, plus(top, [0, 0.08, 0]), onWall(ang(t) * ARC + 0.4, Math.max(0.3, t * TOP - k.r(2.4, 3.2)), 0.35), 0.15, 0.13, { tone: tone(TIMBER, 0.95), moss: 0.4, tipA: 0.8 });
   }
   y.decks.push({ kind: 'ribbon', points: trace((q) => stairPoint(q), 48), width: STAIR.width });
   for (const t of LANDINGS) {
+    yield;
     const h = t * TOP, a = ang(t), b = (x: number, r: number, dy = 0): V3 => damPoint(a + x / r, r, h + dy);
     for (let i = 0; i < 6; i++) { const r = 37.0 - i * 0.37; plank(k, b(-1.2 - k.r(0, 0.12), r, -0.08), b(1.2 + k.r(0, 0.12), r, -0.08), 0.36, 0.11, tone(CHIPS[4]!, 1.15), 0.15); }
     for (const q of [-1, 1]) { pole(k, b(q * 0.95, 34.9, -0.24), b(q * 0.95, 38.6, -0.24), 0.13, 0.12, { tone: TIMBER }); pole(k, b(q * 0.95, 35.2, -0.3), damPoint(a + q * 0.02, 39.7, h - 4.0), 0.16, 0.14, { tone: tone(TIMBER, 0.95), moss: 0.4 }); rail(k, b(q * 1.16, 36.9), b(q * 1.16, 35.0), 2, 0.85); }
@@ -728,7 +745,7 @@ const atGate = (a: number) => Math.abs(a - gateAngle) < 0.078;
 const atStairTop = (a: number) => a > 0.352 && a < 0.462;
 const DOCK = PLACES.dock.angle;
 
-function buildCrest(y: Yard): void {
+function* buildCrest(y: Yard): Generator<void> {
   const A = 1.525;
   const board = LOW ? 0.0236 : 0.0132;
   for (let a = -A; a < A; a += board) { const k = y.kit(a); plank(k, damPoint(a, 40.95 + k.r(-0.12, 0.1), TOP - 0.06), damPoint(a + k.r(-0.001, 0.001), 44.62 + k.r(-0.12, 0.14), TOP - 0.06 + k.r(-0.01, 0.01)), board * 41.6, 0.12, tone(CHIPS[k.r() < 0.2 ? 2 : k.r() < 0.5 ? 1 : 4]!, 1.08), 0.22); }
@@ -736,6 +753,7 @@ function buildCrest(y: Yard): void {
   // Town side: a crooked rail. Lake side: a low kerb, so the water is right there.
   let prev: number | null = null;
   for (let a = -A; a < A; a += y.r(0.058, 0.076)) {
+    yield;
     const k = y.kit(a), clear = !atGate(a) && !atStairTop(a);
     if (clear) pole(k, damPoint(a, 41.12, TOP - 0.25), damPoint(a, 41.08, TOP + y.r(0.86, 1.12)), 0.1, 0.08, { tone: tone(TIMBER, y.r(0.9, 1.2)), sides: LOW ? 4 : 6, moss: 0.3, tipA: 0, fresh: 0.95 });
     if (clear && prev !== null && !(prev < gateAngle && a > gateAngle) && !(prev < 0.4 && a > 0.4)) for (const h of LOW ? [0.8] : [0.82, 0.44]) pole(k, damPoint(prev - 0.004, 41.0, TOP + h + y.r(-0.05, 0.05)), damPoint(a + 0.004, 41.0, TOP + h + y.r(-0.05, 0.05)), 0.066, 0.05, { tone: tone(TIMBER, y.r(1, 1.25)), sides: 5, tipA: y.r() < 0.3 ? 0.7 : 0 });
@@ -773,6 +791,7 @@ function buildCrest(y: Yard): void {
   for (const [a, r] of [[0.71, 44.0], [0.735, 43.6], [-1.3, 41.8], [-0.255, 43.9]] as const) { const p = damPoint(a, r, TOP), k = y.kit(a); k.turned([[0.24, 0], [0.31, 0.2], [0.33, 0.42], [0.3, 0.66], [0.26, 0.78], [0, 0.76]], { color: tone(CHIPS[4]!, 0.95), kind: 'wood' }, LOW ? 6 : 10, p[0], p[1], p[2]); for (const h of LOW ? [] : [0.16, 0.6]) k.tube(trace((q) => [p[0] + Math.cos(q * TAU) * 0.325, p[1] + h, p[2] + Math.sin(q * TAU) * 0.325], LOW ? 6 : 10), 0.025, { color: ROPE, kind: 'cloth' }, 3, false); y.solids.push({ x: p[0], z: p[2], y0: TOP - 0.3, y1: TOP + 0.8, r: 0.34 }); }
   // Young trees that took root in the wall. Nobody had the heart to pull them out.
   for (const [a, r, h] of [[-1.16, 41.2, 3.4], [-0.29, 44.7, 2.6], [0.795, 40.9, 3.9], [1.38, 41.1, 3.0]] as const) {
+    yield;
     const p = damPoint(a, r, TOP - 0.6), k = y.kit(a), lean = plus(inward(a), [0, 0, 0], 1), top = plus(plus(p, [0, h, 0]), lean, 0.5);
     log(k, curve([p, plus(plus(p, [0, h * 0.4, 0]), lean, 0.35), top], LOW ? 1 : 4), (t) => mix(0.14, 0.05, t), { tone: tone(CHIPS[2]!, 0.8), sides: LOW ? 4 : 6, kind: 'bark', moss: 0.4 });
     y.crown(k, top, h * 0.36);
@@ -785,8 +804,9 @@ function buildCrest(y: Yard): void {
 }
 
 /** Round watch-towers of upright logs that pin the wall to the hills, and the wing walls beyond them. */
-function buildEnds(y: Yard): void {
+function* buildEnds(y: Yard): Generator<void> {
   for (const q of [-1, 1]) {
+    yield;
     const a0 = q * 1.605, c = damPoint(a0, 42.9), g = groundHeight(c[0], c[2]) - 1.5, k = y.kits[q < 0 ? 0 : 2]!, R = 3.1, n = LOW ? 10 : 22;
     for (let i = 0; i < n; i++) {
       const b = (i / n) * TAU, d: V3 = [Math.cos(b), 0, Math.sin(b)], foot: V3 = [c[0] + d[0] * (R + 0.45), g, c[2] + d[2] * (R + 0.45)], top: V3 = [c[0] + d[0] * R, 15.95 + k.r(-0.15, 0.1), c[2] + d[2] * R], r = (Math.PI * R) / n * 1.12 * k.r(0.88, 1.15);
@@ -989,7 +1009,7 @@ function buildFalls(y: Yard): Mesh[] {
 }
 
 /** The dry ledge behind the west fall. A bench for two, one low lantern, and the town through moving water. */
-function buildNook(y: Yard): void {
+function* buildNook(y: Yard): Generator<void> {
   const a = PLACES.nook.angle, h = PLACES.nook.y;
   y.hang(a, h, 0, (k, world) => {
     const W = NOOK_HALF, back = -1.78, dim = tone(TIMBER, 0.72);
@@ -1027,11 +1047,12 @@ function buildNook(y: Yard): void {
 }
 
 /** The lake side: a jetty with four berths, drowned trees, lilies, and a line of lanterns leading out. */
-function buildLakeSide(y: Yard): void {
+function* buildLakeSide(y: Yard): Generator<void> {
   const a = DOCK, k = y.shore, o = dockPoint(), c = Math.cos(a), s = Math.sin(a), at = (x: number, out: number, h = 0): V3 => [o[0] + x * c + out * s, TOP + h, o[2] + x * s - out * c];
   for (let i = 0; i < 7; i++) plank(k, at(-3.6 - k.r(0, 0.2), -1.5 + i * 0.37, -0.07), at(3.6 + k.r(0, 0.2), -1.5 + i * 0.37, -0.07), 0.36, 0.11, tone(CHIPS[i === 3 ? 2 : 4]!, 1.1), 0.2);
   for (let i = 0; i < 17; i++) plank(k, at(-0.85 - k.r(0, 0.12), 1.1 + i * 0.38, -0.1), at(0.85 + k.r(0, 0.12), 1.1 + i * 0.38, -0.1 + k.r(-0.01, 0.01)), 0.36, 0.1, tone(CHIPS[i % 6 === 2 ? 2 : 4]!, 1.1), 0.2);
   for (const [x, out, h] of [[-3.5, 1.1, 0.75], [3.5, 1.1, 0.8], [-0.95, 3.4, 0.62], [0.95, 3.5, 0.7], [-0.95, 7.3, 0.8], [0.95, 7.4, 2.5], [-3.5, -1.2, 2.4]] as const) {
+    yield;
     const p = at(x, out); pole(k, [p[0], 9.4, p[2]], [p[0] + k.r(-0.08, 0.08), TOP + h, p[2] + k.r(-0.08, 0.08)], 0.17, 0.13, { tone: tone(TIMBER, 1.05), sides: LOW ? 5 : 8, moss: 0.4, tipA: 0, fresh: 1 });
     if (h < 1) for (let j = 0; j < 3; j++) k.tube(trace((q) => [p[0] + Math.cos(q * TAU) * 0.18, TOP + 0.32 + j * 0.06, p[2] + Math.sin(q * TAU) * 0.18], 7), 0.032, { color: ROPE, kind: 'cloth' }, 3, false);
     else { const arm = at(x * 0.62, out, h - 0.12); pole(k, [p[0], TOP + h - 0.12, p[2]], arm, 0.05, 0.04, { tone: DARK, sides: 4 }); lantern(k, arm[0], arm[1], arm[2], 0.8, 0.82); y.lamp(plus(arm, [0, -0.3, 0]), 9, 0.82); }
@@ -1060,6 +1081,7 @@ function buildLakeSide(y: Yard): void {
   for (const [b, out, tall] of [[0.5, 6, 2.4], [-0.66, 9, 3.2], [-0.95, 6, 1.5], [0.95, 8, 2.6], [0.24, 13, 1.2]] as const) snag(b, DAM.outer + out, tall, false);
   // Lily rafts, drawn together by whatever shelter there is.
   for (const [b, out, spread, n] of [[-0.36, 3.6, 1.9, 24], [-0.55, 5.5, 2.4, 26], [0.34, 3.4, 2.2, 30], [0.2, 7.5, 2.0, 16], [0.62, 3.0, 2.4, 22], [-0.9, 4.4, 2.6, 22], [-0.22, 11, 2.2, 14], [1.05, 4, 2.4, 16]] as const) for (let i = 0; i < n * (LOW ? 0.25 : 1); i++) {
+    yield;
     const q = y.r(0, TAU), d = Math.sqrt(y.r()) * spread, p = damPoint(b + (Math.cos(q) * d * 1.5) / 47, DAM.outer + Math.max(0.7, out + Math.sin(q) * d), DAM.lake + 0.025 + y.r(0, 0.012));
     y.pad(p, y.r(0.17, 0.42), y.r() < 0.13);
   }
@@ -1147,20 +1169,30 @@ function closeOff(y: Yard): void {
   for (let i = 0; i < 7; i++) { const t = i * 0.024; y.bar(mix(STAIR.from, STAIR.to, t + 0.024), mix(STAIR.from, STAIR.to, t), 37.2, 39.2, -2, t * TOP - 0.02); }
 }
 
-export function buildDam(): Part & { lake: Water } {
+export function buildDam(): Part & { lake: Water } { return finish(buildDamSteps()); }
+export function* buildDamSteps(): Generator<void, Part & { lake: Water }> {
   const y = new Yard(), group = new Group();
   group.name = 'dam';
-  buildWall(y); buildTrunks(y); buildFoot(y); buildHomes(y); buildStair(y); buildCrest(y); buildEnds(y); buildNook(y); buildLakeSide(y);
-  const wet = buildFalls(y), wash = buildWash(y);
+  yield* buildWall(y); yield* buildTrunks(y); yield* buildFoot(y); yield* buildHomes(y); yield* buildStair(y); yield* buildCrest(y); yield* buildEnds(y); yield* buildNook(y); yield* buildLakeSide(y);
+  yield;
+  const wet = buildFalls(y);
+  yield;
+  const wash = buildWash(y);
+  yield;
   closeOff(y);
   for (let i = 0; i < (LOW ? 7 : 18); i++) { const b = y.r(-0.95, 0.95), r = y.r(95, 330), p = damPoint(b, r, DAM.lake + y.r(1, 3.4)); y.mist.push(p[0], p[1], p[2], r * y.r(0.2, 0.36), y.r(2.2, 5) * (1 + r / 260), 0, y.r(), 0, y.r(0.2, 0.42)); }
 
   // Shadows come from the faces the sun sees, because the buried backs of the logs were never made.
   const wood = makePaint(); wood.shadowSide = FrontSide;
   const solid = (g: BufferGeometry, m = wood) => { const mesh = new Mesh(g, m); mesh.castShadow = mesh.receiveShadow = true; group.add(mesh); return mesh; };
-  const walls = y.kits.map((k) => solid(k.build())), leaves = solid(y.leaves.build(), paint({ doubleSided: true }));
+  const walls: Mesh[] = [];
+  for(const k of y.kits) { walls.push(solid(k.build())); yield; }
+  const leaves = solid(y.leaves.build(), paint({doubleSided:true}));
+  yield;
   solid(y.shore.build());
+  yield;
   group.add(canopy(canopyGeometry(y.ivy, { leaf: 'ivy', dark: '#22462c', mid: '#477a36', light: '#93b04c', size: 0.44, density: LOW ? 0.8 : 1.1, seed: 3 }), 'ivy', undefined, 0.05));
+  yield;
   group.add(canopy(canopyGeometry(y.crowns, { leaf: 'broad', dark: '#2a4a2c', mid: '#6c8a36', light: '#d2b04a', size: 0.62, density: LOW ? 0.9 : 1.25, seed: 4 }), 'broad', undefined, 0.1));
   const halos = sprites(y.halos, 6, 'halos', haloMaterial(), { aAt: [0, 3], aGlow: [3, 3] }), mist = sprites(y.mist, 9, 'mist', mistMaterial(), { aAt: [0, 3], aSize: [3, 4], aPace: [7, 2] });
   group.add(wash.mesh, ...wet, halos, mist);

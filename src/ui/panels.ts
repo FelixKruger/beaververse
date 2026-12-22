@@ -10,7 +10,7 @@ import type { Stock } from './cut.ts';
 import { copy, h } from './dom.ts';
 import { icon } from './icons.ts';
 import type { IconName } from './icons.ts';
-import { ABOUT, AGENT, BEADS, COMMON, ISLE, LAKE, ME, MENU, NEWS, PANEL, SAY, SETTINGS, SOURCE, WISHES, time } from './words.ts';
+import { ABOUT, AGENT, BEADS, COMMON, CONTROLS, ISLE, LAKE, ME, MENU, NEWS, PANEL, SAY, SETTINGS, SOURCE, WISHES, time } from './words.ts';
 
 /** The dyes the save file deals out to newcomers, in the order ME.scarves names them. */
 const SCARVES = ['#3c4a86', '#c4473a', '#d08a2e', '#4d7f57', '#8a4f7d', '#2f7f8c'];
@@ -284,7 +284,7 @@ export class Panels {
     const s = this.data!.settings;
     const flick = (key: 'sound' | 'quietPond' | 'steady' | 'tapToHold' | 'bigText') => this.toggle(SETTINGS[key][0], SETTINGS[key][1], s[key], (v) => this.set(key, v));
     const tiers = (['low', 'mid', 'high'] as const).map((q) => ({ on: s.quality === q, label: SETTINGS.qualities[q], fn: () => this.set('quality', q) }));
-    return [flick('sound'), flick('quietPond'), flick('steady'), flick('tapToHold'), flick('bigText'), section(SETTINGS.quality, this.oneOf(SETTINGS.quality, tiers), words(SETTINGS.qualityMore, 'dim'))];
+    return [h('div', { class: 'keys' }, h('b', {}, CONTROLS.keys), h('dl', { class: 'keylist' }, ...CONTROLS.list.flatMap(([key, does]) => [h('dt', {}, h('kbd', {}, key)), h('dd', {}, does)]))), flick('sound'), flick('quietPond'), flick('steady'), flick('tapToHold'), flick('bigText'), section(SETTINGS.quality, this.oneOf(SETTINGS.quality, tiers), words(SETTINGS.qualityMore, 'dim'))];
   }
   /** Shown at once; the game hears about it in the same breath. */
   private set<K extends keyof Settings>(key: K, value: Settings[K]): void {

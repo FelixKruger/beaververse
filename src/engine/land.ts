@@ -1,3 +1,4 @@
+import { finish } from './slices.ts';
 import { BufferAttribute, BufferGeometry, Color, DataTexture, DataUtils, DoubleSide, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshLambertMaterial, RGBAFormat, SRGBColorSpace } from 'three';
 import { GLSL_WORLD, U } from './uniforms.ts';
 import { quality, tier } from './quality.ts';
@@ -22,30 +23,16 @@ export interface Land {
 
 export const landUniforms = { uLandMap: { value: null as DataTexture | null }, uCoverMap: { value: null as DataTexture | null }, uLandHalf: { value: 1 }, uWaterY: { value: 0 } };
 
-export function makeLand(ground: Ground, cells = 512, waterY = 0): Land {
-  const { half } = ground, n = cells + 1, H = new Float32Array(n * n), step = (half * 2) / cells;
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) H[j * n + i] = ground.height(-half + i * step, -half + j * step);
+export function makeLand(ground: Ground, cells = 512, waterY = 0): Land { return finish(makeLandSteps(ground, cells, waterY)); }
+export function* makeLandSteps(ground: Ground, cells = 512, waterY = 0, cached?: BufferGeometry): Generator<void, Land> {
+  const baked = cached ?? (yield* bakeLandSteps(ground, cells));
+  const { half } = ground, n = cells + 1, step = half * 2 / cells;
+  const H = baked.getAttribute('height').array, map = baked.getAttribute('map').array as Uint16Array<ArrayBuffer>, cov = baked.getAttribute('cover').array as Uint8Array<ArrayBuffer>;
   const height = (x: number, z: number) => {
     const u = Math.min(cells - 0.001, Math.max(0, (x + half) / step)), v = Math.min(cells - 0.001, Math.max(0, (z + half) / step));
     const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, o = j * n + i;
     return (H[o]! * (1 - a) + H[o + 1]! * a) * (1 - b) + (H[o + n]! * (1 - a) + H[o + n + 1]! * a) * b;
   };
-  const map = new Uint16Array(n * n * 4), cov = new Uint8Array(n * n * 4), one = DataUtils.toHalfFloat(1), skip = tier === 'low' && cells % 2 === 0 ? 2 : 1;
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const o = j * n + i, x = -half + i * step, z = -half + j * step, y = H[o]!;
-    const l = H[j * n + Math.max(0, i - 1)]!, r = H[j * n + Math.min(cells, i + 1)]!, d = H[Math.max(0, j - 1) * n + i]!, u = H[Math.min(cells, j + 1) * n + i]!;
-    const nx = l - r, ny = step * 2, nz = d - u, len = Math.sqrt(nx * nx + ny * ny + nz * nz);
-    map[o * 4] = DataUtils.toHalfFloat(y); map[o * 4 + 1] = DataUtils.toHalfFloat(nx / len); map[o * 4 + 2] = DataUtils.toHalfFloat(nz / len); map[o * 4 + 3] = one;
-    // Phones work out the cover at every other point and fill in between.
-    if (i % skip || j % skip) continue;
-    const c = ground.cover(x, z, y);
-    for (let k = 0; k < 4; k++) cov[o * 4 + k] = Math.round(Math.min(1, Math.max(0, c[k]!)) * 255);
-  }
-  if (skip > 1) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    if (!(i % 2 || j % 2)) continue;
-    const o = (j * n + i) * 4, a = i % 2 ? 4 : 0, b = j % 2 ? n * 4 : 0;
-    for (let k = 0; k < 4; k++) cov[o + k] = (cov[o + k - a - b]! + cov[o + k + a - b]! + cov[o + k - a + b]! + cov[o + k + a + b]!) / 4;
-  }
   // Half floats: many phones cannot smooth full ones.
   const tex = (data: Uint16Array<ArrayBuffer> | Uint8Array<ArrayBuffer>) => {
     const t = data instanceof Uint16Array ? new DataTexture(data, n, n, RGBAFormat, HalfFloatType) : new DataTexture(data, n, n, RGBAFormat);
@@ -73,6 +60,38 @@ export function makeLand(ground: Ground, cells = 512, waterY = 0): Land {
   mesh.receiveShadow = true;
   mesh.name = 'land';
   return { mesh, map: mapTex, cover: covTex, height, half, use };
+}
+
+export function* bakeLandSteps(ground: Ground, cells: number): Generator<void, BufferGeometry> {
+  const { half } = ground, n = cells + 1, H = new Float32Array(n * n), step = (half * 2) / cells;
+  for (let j = 0; j < n; j++) {
+    yield;
+    for (let i = 0; i < n; i++) H[j * n + i] = ground.height(-half + i * step, -half + j * step);
+  }
+  const map = new Uint16Array(n * n * 4), cov = new Uint8Array(n * n * 4), one = DataUtils.toHalfFloat(1), skip = tier === 'low' && cells % 2 === 0 ? 2 : 1;
+  for (let j = 0; j < n; j++) {
+    yield;
+    for (let i = 0; i < n; i++) {
+    const o = j * n + i, x = -half + i * step, z = -half + j * step, y = H[o]!;
+    const l = H[j * n + Math.max(0, i - 1)]!, r = H[j * n + Math.min(cells, i + 1)]!, d = H[Math.max(0, j - 1) * n + i]!, u = H[Math.min(cells, j + 1) * n + i]!;
+    const nx = l - r, ny = step * 2, nz = d - u, len = Math.sqrt(nx * nx + ny * ny + nz * nz);
+    map[o * 4] = DataUtils.toHalfFloat(y); map[o * 4 + 1] = DataUtils.toHalfFloat(nx / len); map[o * 4 + 2] = DataUtils.toHalfFloat(nz / len); map[o * 4 + 3] = one;
+    // Phones work out the cover at every other point and fill in between.
+    if (i % skip || j % skip) continue;
+    const c = ground.cover(x, z, y);
+    for (let k = 0; k < 4; k++) cov[o * 4 + k] = Math.round(Math.min(1, Math.max(0, c[k]!)) * 255);
+  }
+  }
+  if (skip > 1) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    if (!(i % 2 || j % 2)) continue;
+    const o = (j * n + i) * 4, a = i % 2 ? 4 : 0, b = j % 2 ? n * 4 : 0;
+    for (let k = 0; k < 4; k++) cov[o + k] = (cov[o + k - a - b]! + cov[o + k + a - b]! + cov[o + k - a + b]! + cov[o + k + a + b]!) / 4;
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('height', new BufferAttribute(H, 1));
+  g.setAttribute('map', new BufferAttribute(map, 4));
+  g.setAttribute('cover', new BufferAttribute(cov, 4));
+  return g;
 }
 
 /** Colours of the ground, shared with the grass so blades melt into it at a distance. */

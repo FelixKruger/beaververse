@@ -1,3 +1,4 @@
+import { finish } from '../engine/slices.ts';
 // The Almost. Beavers chewed the biggest tree in the world nearly through, stopped, and have propped it up ever since.
 // Everything here is measured from the foot of the trunk: x east, y up from the town's ground, z south.
 import { ready } from '../engine/ready.ts';
@@ -8,7 +9,7 @@ import { RINGS } from '../../shared/log.ts';
 import { EMBER, TREE, groundHeight, trunkRadius } from '../../shared/plan.ts';
 import { SLOTS } from '../../shared/pond.ts';
 import type { Band } from '../../shared/protocol.ts';
-import { canopy, crownGeometry } from '../engine/foliage.ts';
+import { canopy, crownGeometrySteps } from '../engine/foliage.ts';
 import type { Shake, Spray } from '../engine/foliage.ts';
 import { AMBER, Kit, curve, hex, mixHex } from '../engine/kit.ts';
 import type { Look } from '../engine/kit.ts';
@@ -373,9 +374,10 @@ function smallLamps(lamps: Glow[], p: V3, n: V3): [number, number] {
 }
 
 /** Only a handful of lamps are live at once, and the tree is seen from everywhere, so its own light is baked in. */
-function bakeLamps(geo: BufferGeometry, lamps: Glow[]): void {
+function* bakeLamps(geo: BufferGeometry, lamps: Glow[]): Generator<void> {
   const p = geo.getAttribute('position'), n = geo.getAttribute('normal'), out = new Float32Array(p.count * 3);
   for (let i = 0; i < p.count; i++) {
+    if(i % 512 === 0) yield;
     const at: V3 = [p.getX(i), p.getY(i), p.getZ(i)], facing: V3 = [n.getX(i), n.getY(i), n.getZ(i)];
     const [small, phase] = smallLamps(lamps, at, facing);
     out[i * 3] = emberReach(at, facing); out[i * 3 + 1] = small; out[i * 3 + 2] = phase;
@@ -1014,7 +1016,8 @@ function raisedLogs(flare: { value: number }) {
 
 const SUN: V3 = unit([0.36, 0.29, 0.885]);
 
-export function buildTree(): Part & { setBands(bands: Band[]): void; shiver(strength: number): void } {
+export function buildTree(): Part & { setBands(bands: Band[]): void; shiver(strength: number): void } { return finish(buildTreeSteps()); }
+export function* buildTreeSteps(): Generator<void, Part & { setBands(bands: Band[]): void; shiver(strength: number): void }> {
   const group = new Group(), flare = { value: 1 }, shake: Shake = { value: 0 }, kit = new Kit(21);
   group.name = 'the Almost';
   group.position.set(TREE.x, 0, TREE.z);
@@ -1022,14 +1025,20 @@ export function buildTree(): Part & { setBands(bands: Band[]): void; shiver(stre
 
   kit.add(ready('trunk', () => sculptTrunk(...TRUNK_CELLS)));
   propUp(kit);
+  yield;
   balcony(kit, small, live, sprays);
+  yield;
   homes(kit, small, live, sprays);
+  yield;
   skirt(kit, sprays);
+  yield;
   branches(kit);
+  yield;
   hangings(kit, small, live, sprays);
+  yield;
   post(kit, [EMBER_AT[0] - 0.05, HOOK - 0.06, 2.2], [EMBER_AT[0] + 0.05, HOOK + 0.1, 4.5], 0.2, 0.17, { color: OLD, kind: 'bark', moss: 0.2 });
   const solid = kit.build();
-  bakeLamps(solid, small);
+  yield* bakeLamps(solid, small);
   const wood = new Mesh(solid, litPaint(flare, 'tree'));
   wood.castShadow = wood.receiveShadow = true;
 
@@ -1037,9 +1046,9 @@ export function buildTree(): Part & { setBands(bands: Band[]): void; shiver(stre
     const [some, phase] = smallLamps(small, at, out), ember = at[1] < 34 ? emberReach(at, out) : 0, sum = some + ember;
     return [sum * 1.5, sum > 0 ? (some * phase + ember * EMBER_GLOW.phase) / sum : 0];
   };
-  const crown = canopy(crownGeometry(MASSES.map(([x, y, z, r, squash, tone]) => ({ c: [x, y, z], r, squash, ...TONES[tone], mixed: tone === 'gold' ? 0.4 : 0.14, other: tone === 'gold' ? TONES.green : TONES.gold })), {
+  const crown = canopy((yield* crownGeometrySteps(MASSES.map(([x, y, z, r, squash, tone]) => ({ c: [x, y, z], r, squash, ...TONES[tone], mixed: tone === 'gold' ? 0.4 : 0.14, other: tone === 'gold' ? TONES.green : TONES.gold })), {
     size: LOW ? 1.9 : tier === 'mid' ? 1.6 : 1.25, density: tier === 'high' ? 2.7 : tier === 'mid' ? 2 : 1.15, detail: LOW ? 5 : 9, seed: 8, sun: SUN, warm, extra: sprays,
-  }), 'broad', undefined, 0.22, shake);
+  })), 'broad', undefined, 0.22, shake);
 
   const ember = new Mesh(emberGeometry(), makePaint({ gobo: 0 })), glass = (ember.material as MeshLambertMaterial).userData.flash as { value: number };
   ember.position.set(EMBER_AT[0], HOOK, EMBER_AT[2]);

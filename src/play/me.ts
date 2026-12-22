@@ -27,8 +27,8 @@ export interface MeEvents {
 }
 
 const RUN = 5.6, SWIM = 3.0, CARRY = 2.5, FLOAT = 0.62;
-/** Shorter than this and a press on dry land is a hop. */
-const TAP = 0.17;
+/** Give the tail a moment before the body rises into its wind-up pose. */
+const REAR_AFTER = 0.17;
 const turnTo = (from: number, to: number, k: number) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * k;
 
 export class Me {
@@ -55,6 +55,31 @@ export class Me {
   private swimming = false;
   private grounded = true;
   private top = 0;
+  private jumpHeld = false;
+  private jumping = false;
+  private jumpBuffer = 0;
+  private edgeGrace = 0;
+
+  jump(): void {
+    if (this.state !== 'free') return;
+    this.jumpHeld = true;
+    this.jumpBuffer = 0.12;
+    this.tryJump();
+  }
+  jumpRelease(): void {
+    this.jumpHeld = false;
+    if (this.jumping && this.vel.y > 2.5) this.vel.y = 2.5;
+  }
+  private tryJump(): void {
+    if (!this.jumpBuffer || (!this.grounded && !this.swimming && this.edgeGrace <= 0)) return;
+    this.jumping = true;
+    this.sitting = false;
+    this.holding = null;
+    this.vel.y = this.carrying ? 4 : this.swimming ? 7 : 6.5;
+    this.leave();
+    this.edgeGrace = this.jumpBuffer = 0;
+    this.on.hop();
+  }
   /** After a splash the beaver finds its own way onto this stump. */
   private seek: Stump | null = null;
   private readonly on: MeEvents;
@@ -73,7 +98,7 @@ export class Me {
   }
 
   press(): void {
-    if (this.state !== 'free' || this.holding !== null) return;
+    if (this.state !== 'free' || this.holding !== null || this.carrying) return;
     if (this.inAir) { this.flail = false; this.flopping = 0.6; return; }
     this.sitting = false;
     this.holding = 0;
@@ -83,7 +108,6 @@ export class Me {
     if (hold === null) return;
     this.holding = null;
     if (this.state !== 'free' || this.carrying) return;
-    if (hold < TAP && !this.swimming && !this.stump) { this.hop(5.5); return; }
     this.slapping = 0.42;
     if (hold > 2) this.dizzy = 1.1;
     this.on.slap(hold);
@@ -99,6 +123,7 @@ export class Me {
   thrown(height: number): void {
     this.sitting = false;
     this.holding = null;
+    this.jumping = false;
     this.vel.y = launchSpeed(height);
     // The column leans a little, towards the bell from the far side and home from the near one.
     this.vel.z += this.at.z < 0 ? -0.55 : 0.35;
@@ -111,6 +136,7 @@ export class Me {
   startRide(): void { this.state = 'ride'; this.ride = 0; this.speedAlong = 2; }
   /** Put the beaver somewhere, standing. */
   place(x: number, y: number, z: number, yaw: number): void {
+    this.jumpBuffer = this.edgeGrace = 0; this.jumpHeld = this.jumping = false;
     this.at.set(x, y, z); this.vel.set(0, 0, 0); this.yaw = yaw; this.state = 'free'; this.grounded = true; this.swimming = false; this.flail = false; this.seek = null; this.speedAlong = 0;
   }
   climbOnto(s: Stump | null): void { this.seek = s; }
@@ -122,6 +148,9 @@ export class Me {
     if (this.state === 'ride') { this.stepRide(dt, axis); return; }
     if (this.state !== 'free') { this.speedAlong = 0; this.turn = 0; return; }
 
+    this.edgeGrace = this.grounded ? 0.1 : Math.max(0, this.edgeGrace - dt);
+    this.tryJump();
+    this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
     let ax = axis.x, ay = axis.y, push = Math.min(1, Math.hypot(ax, ay));
     let heading = camYaw + Math.atan2(-ax, ay);
     if (push > 0.05) { this.seek = null; this.sitting = false; }
@@ -172,15 +201,17 @@ export class Me {
       this.vel.y -= GRAVITY * ground.gravity * dt;
       this.at.y += this.vel.y * dt;
       this.top = Math.max(this.top, this.at.y);
-      if (surface !== null && this.at.y < surface - 0.25 && floor.y < surface - 0.3) this.enterWater(this.top - surface);
+      if ((!this.jumping || this.vel.y <= 0) && surface !== null && this.at.y < surface - 0.25 && floor.y < surface - 0.3) this.enterWater(this.top - surface);
       else if (this.vel.y <= 0 && this.at.y <= floor.y) {
         const hit = -this.vel.y;
-        this.at.y = floor.y; this.vel.y = 0; this.grounded = true;
+        this.at.y = floor.y; this.vel.y = 0; this.grounded = true; this.jumping = false;
         if (hit > 9 || this.flail) { this.flopping = 0.5; if (hit > 11) this.dizzy = 1; }
         this.flail = false;
         this.on.land(this.at, hit, floor.on);
       }
     }
+    this.tryJump();
+    if (this.jumping && !this.jumpHeld && this.jumpBuffer === 0 && !this.flail && this.vel.y > 2.5) this.vel.y = 2.5;
     this.mode = this.pickMode(push);
   }
 
@@ -229,7 +260,7 @@ export class Me {
     if (this.inAir) return this.flopping > 0 ? 'flop' : this.flail ? 'flail' : 'air';
     if (this.slapping > 0) return 'slap';
     if (this.dizzy > 0) return 'dizzy';
-    if (this.holding !== null && this.holding > TAP) return 'rear';
+    if (this.holding !== null && this.holding > REAR_AFTER) return 'rear';
     if (this.swimming) return this.flopping > 0 ? 'flop' : 'swim';
     if (this.flopping > 0) return 'flop';
     if (this.carrying) return 'carry';

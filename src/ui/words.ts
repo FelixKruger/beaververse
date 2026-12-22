@@ -8,17 +8,19 @@ import type { ComposeKind, PanelKind } from './contract.ts';
 
 /* ---------- The first screen and the round button ---------- */
 export const DOOR = {
-  hold: 'Let go',
-  letGo: 'Now let go',
-  /** Shown if they let go before the town has finished loading. */
-  waiting: 'Loading',
+  title: 'Nearly',
+  subtitle: 'The town under a tree that beavers almost chewed through.',
+  hold: 'Loading',
+  letGo: 'Let go',
+  /** Pressed before the town was ready. It goes by itself. */
+  waiting: 'Almost ready',
   quiet: 'Skip the ride',
 };
 export const HUD = {
   menu: 'Pockets',
   say: 'Say something',
   news: 'Something happened while you were out',
-  key: 'Space',
+  key: 'F',
   /** The hint after a grey line: on a keyboard, and on a phone. */
   take: 'Tab',
   tap: 'tap',
@@ -273,4 +275,17 @@ export const ABOUT = {
     'On the town’s server: your name and looks, what you made, wished for or reported, your island, and when you were last here.',
     'What you say out loud is passed on and not kept. No email address, no password, no adverts.',
   ],
+};
+
+/* ---------- Which key does what ---------- */
+export const CONTROLS = {
+  jump: 'Jump', light: 'Your light',
+  /** Said once, the first time you stand in town. */
+  teachKeys: 'Space jumps. F slaps your tail, hold it for a bigger wave.',
+  teachTouch: 'The arrow jumps. The tail slaps, hold it for a bigger wave.',
+  keys: 'Keys',
+  list: [
+    ['W A S D', 'walk'], ['Space', 'jump, hold it to go higher'], ['F', 'slap your tail, hold it for a bigger wave'], ['E', 'use what is in front of you'],
+    ['Q', 'talk to your light'], ['T', 'say something'], ['Tab', 'use the grey text'], ['Esc', 'close'],
+  ] as const,
 };

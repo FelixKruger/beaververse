@@ -41,6 +41,10 @@ export interface PanelData {
 
 /** Everything the player can do through the screen. */
 export interface UiEvents {
+  jump(): void;
+  jumpRelease(): void;
+  use(): void;
+  light(): void;
   press(): void;
   release(): void;
   quiet(): void;
@@ -62,8 +66,10 @@ export interface UiEvents {
 }
 
 export interface Ui {
-  /** The one button. `label` changes with what a press would do; `charge` fills its ring; null hides it. */
+  /** The tail button, or the gate action before arriving. `label` changes with what a press would do; `charge` fills its ring; null hides it. */
   button(look: { label: string; icon: 'paw' | 'tail' | 'hop' | 'bite' | 'none'; charge?: number; small?: string } | null): void;
+  lightTarget(at: { x: number; y: number } | null, name: string): void;
+  readonly lightNear: boolean;
   prompt(p: Prompt | null): void;
   ghost(text: string | null): void;
   /** A quiet line at the lower middle that fades by itself. Newer lines replace older ones. */

@@ -1,18 +1,19 @@
 // Puts Nearly together, piece by piece, so the first frame can be on screen before the last lamp is hung.
 import { Group, Vector3 } from 'three';
 import type { Object3D } from 'three';
+import { sliced } from '../engine/slices.ts';
 import type { Stage } from '../engine/stage.ts';
 import { Walk } from '../engine/walk.ts';
 import type { Part } from '../contract.ts';
 import type { Ground } from '../play/me.ts';
 import { buildFlume } from '../town/flume.ts';
-import { buildTree, TRUNK_CELLS } from '../town/almost.ts';
+import { buildTreeSteps, buildTree, TRUNK_CELLS } from '../town/almost.ts';
 import { carveAhead } from '../engine/ready.ts';
 import { tier } from '../engine/quality.ts';
-import { buildDam } from '../town/dam.ts';
-import { buildVillage, ELDER_CELL, HERON_CELL } from '../town/village.ts';
-import { buildWild } from '../town/wild.ts';
-import { buildPond } from '../town/pond.ts';
+import { buildDamSteps, buildDam } from '../town/dam.ts';
+import { buildVillageSteps, buildVillage, ELDER_CELL, HERON_CELL } from '../town/village.ts';
+import { buildWildSteps, buildWild } from '../town/wild.ts';
+import { buildPondSteps, buildPond } from '../town/pond.ts';
 import { makeFarIsles } from '../isle/far.ts';
 import { makePlonk } from '../play/plonk.ts';
 import { inPond, POND, stumpAt } from '../../shared/pond.ts';
@@ -24,7 +25,7 @@ export class Town implements Ground {
   readonly group = new Group();
   readonly walk = new Walk(groundHeight);
   readonly gravity = 1;
-  readonly flume = buildFlume();
+  readonly flume: ReturnType<typeof buildFlume>;
   plonk!: ReturnType<typeof makePlonk>;
   tree!: ReturnType<typeof buildTree>;
   dam!: ReturnType<typeof buildDam>;
@@ -36,7 +37,8 @@ export class Town implements Ground {
   private readonly parts: Part[] = [];
   private readonly stage: Stage;
 
-  constructor(stage: Stage) {
+  constructor(stage: Stage, flume = buildFlume()) {
+    this.flume = flume;
     this.stage = stage;
     stage.scene.add(this.group);
     this.add(this.flume);
@@ -54,18 +56,27 @@ export class Town implements Ground {
 
   /** Build the rest, giving the page a frame between pieces. `step` runs 0 to 1. */
   async build(step: (done: number) => void): Promise<void> {
-    const carved = carveAhead([{ name: 'trunk', args: TRUNK_CELLS }, { name: 'plonk', args: [tier === 'high' ? 1 : 0] }, { name: 'elder-west', args: [ELDER_CELL] }, { name: 'elder-east', args: [ELDER_CELL] }, { name: 'heron', args: [HERON_CELL] }]);
+    const carved = carveAhead([{ name: 'trunk', args: TRUNK_CELLS }, { name: 'town-land', args: [] }, { name: 'plonk', args: [tier === 'high' ? 1 : 0] }, { name: 'elder-west', args: [ELDER_CELL] }, { name: 'elder-east', args: [ELDER_CELL] }, { name: 'heron', args: [HERON_CELL] }]);
     const cut = (...names: string[]) => Promise.all(names.map((n) => carved.get(n)));
     const plan: (() => Promise<void>)[] = [
-      async () => { this.pond = await this.place(buildPond()); },
-      async () => { this.dam = await this.place(buildDam()); },
-      async () => { this.wild = await this.place(buildWild()); },
+      async () => { this.pond = await this.place(await sliced(buildPondSteps())); },
+      async () => { this.dam = await this.place(await sliced(buildDamSteps())); },
+      async () => { await cut('town-land'); this.wild = await this.place(await sliced(buildWildSteps())); },
       async () => { await cut('plonk'); this.plonk = makePlonk(); await this.stage.prepare(this.plonk.group); },
-      async () => { await cut('elder-west', 'elder-east', 'heron'); this.village = await this.place(buildVillage()); },
-      async () => { await cut('trunk'); this.tree = await this.place(buildTree()); },
+      async () => { await cut('elder-west', 'elder-east', 'heron'); this.village = await this.place(await sliced(buildVillageSteps())); },
+      async () => { await cut('trunk'); this.tree = await this.place(await sliced(buildTreeSteps())); },
       async () => { this.far = await this.place(makeFarIsles([])); },
     ];
-    for (const [i, make] of plan.entries()) { await breath(); await make(); step((i + 1) / plan.length); }
+    // Weights are measured desktop build costs (tools/loading.ts), rather than equal-sized pretend steps.
+    const weights = [375, 580, 460, 40, 580, 900, 1], total = weights.reduce((a,b)=>a+b,0);
+    let complete = 0;
+    for (const [i, make] of plan.entries()) {
+      await breath();
+      const start = performance.now();
+      await make();
+      performance.measure(`build-${i}`, {start, end:performance.now()});
+      complete += weights[i]!; step(complete / total);
+    }
     const [x, z] = stumpAt('B');
     this.plonk.group.position.set(x, POND.water + 0.25, z);
     this.group.add(this.plonk.group);

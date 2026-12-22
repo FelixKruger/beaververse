@@ -135,7 +135,7 @@ export class Picture {
     U.uRes.value.set(w, h);
   }
 
-  render(scene: Scene, camera: PerspectiveCamera): void {
+  render(scene: Scene, camera: PerspectiveCamera, output: WebGLRenderTarget | null = null): void {
     const { gl, grade } = this;
     const u = (p: Pass) => p.mat.uniforms;
     gl.setRenderTarget(this.main);
@@ -195,6 +195,6 @@ export class Picture {
     (f.shadowTint!.value as Color).copy(grade.shadowTint);
     (f.lightTint!.value as Color).copy(grade.lightTint);
     f.time!.value = U.uTime.value;
-    this.final.run(gl, null);
+    this.final.run(gl, output);
   }
 }

@@ -338,3 +338,26 @@
 @media (prefers-reduced-motion: reduce) {
   #ui *, #ui *::before { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* Two separate paws, each with its own job. Keep the bottom right clear for both. */
+#ui .jump { position:absolute;right:max(1rem,calc(var(--sar) + .6rem));bottom:max(8.8rem,calc(var(--sab) + 8rem));width:64px;height:64px;display:grid;place-content:center;z-index:6;touch-action:none; }
+#ui .jump kbd { position:absolute;bottom:-1.1rem;left:0;right:0;text-align:center; }
+#ui:not(.hud) .jump { display:none; }
+#ui[data-hand=touch]:not(.door) #grip { --size:76px;right:max(.7rem,calc(var(--sar) + .6rem));bottom:max(2rem,calc(var(--sab) + 1rem)); }
+#ui[data-hand=touch]:not(.door) #grip .strap { display:none; }
+#ui .light-target {position:absolute;left:0;top:0;width:36px;height:36px;border-radius:50%;z-index:12;touch-action:none;}
+#ui[data-hand=touch] .light-target {width:44px;height:44px;}
+#ui .light-target:hover, #ui .light-target:focus-visible { background:radial-gradient(circle,#ffcf7355,transparent 70%); }
+#ui .light-target span,#ui .light-target kbd {display:none;position:absolute;bottom:100%;left:50%;transform:translateX(-50%);white-space:nowrap;background:#20191be6;border-radius:.4rem;padding:.2rem .5rem;}
+#ui .light-target:hover span,#ui .light-target:focus-visible span {display:block;}
+#ui .light-target kbd {top:100%;bottom:auto;}
+#ui .light-target:hover kbd,#ui .light-target:focus-visible kbd {display:block;}
+#ui:not(.door) #grip .strap kbd {display:inline;}
+#ui[data-hand=touch] kbd {display:none!important;}
+
+#ui .jump { border-radius:50%;background:#d5a264;border:3px solid #6d452b;box-shadow:0 3px 0 #21130d; }
+#ui .jump > .icon { position:absolute;left:16px;top:16px;width:28px;height:28px;color:#2a1710; }
+
+#ui[data-hand=touch] .low { right:max(6.4rem,calc(var(--sar) + 5.8rem)); }
+#ui .keylist { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .4rem .8rem; align-items: center; margin: .5rem 0 0; }
+#ui .keylist dd { margin: 0; }

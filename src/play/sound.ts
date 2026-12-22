@@ -1,3 +1,4 @@
+import { BufferAttribute, BufferGeometry } from 'three';
 // Every sound in Nearly, made from sums and dice. There are no recordings.
 //
 // The first half draws sounds onto tapes: plain functions that know nothing about the browser, so a test can listen to
@@ -791,10 +792,37 @@ function tapeFor(name: string, take = 0): AudioBuffer {
   shelf.set(key, buffer);
   return buffer;
 }
-function record({ sides, rate, length }: Tape): AudioBuffer {
+function record({ sides, rate, length }: Pick<Tape, 'sides' | 'rate' | 'length'>): AudioBuffer {
   const buffer = new AudioBuffer({ length, numberOfChannels: sides.length, sampleRate: rate });
   sides.forEach((side, i) => buffer.copyToChannel(side, i));
   return buffer;
+}
+const OPENING_TAPES = ['space', 'roar', 'river', 'ride', 'tunnel', 'falls', 'night', 'wind', 'under'];
+/** Pure sample drawing can run in the same worker as the town's other slow shapes. */
+export function sculptOpeningSound(): BufferGeometry {
+  const shape = new BufferGeometry();
+  for (const name of OPENING_TAPES) {
+    const tape = make(name);
+    tape.sides.forEach((side,i) => shape.setAttribute(`${name}-${i}`, new BufferAttribute(side,1)));
+    shape.setAttribute(`${name}-rate`, new BufferAttribute(new Float32Array([tape.rate]),1));
+  }
+  return shape;
+}
+export function useOpeningSound(shape: BufferGeometry): void {
+  for(const name of OPENING_TAPES) {
+    const sides: Float32Array<ArrayBuffer>[] = [];
+    for(let i=0;shape.hasAttribute(`${name}-${i}`);i++) sides.push(shape.getAttribute(`${name}-${i}`).array as Float32Array<ArrayBuffer>);
+    shelf.set(`${name} 0`, record({sides,length:sides[0]!.length,rate:shape.getAttribute(`${name}-rate`).getX(0)}));
+  }
+  openingDone();
+}
+let openingDone: () => void;
+const openingReady = new Promise<void>(ok => { openingDone = ok; });
+/** No audio is played here: finish the sounds needed for the opening before offering the gate. */
+export function prepareOpeningSound(): Promise<void> {
+  if (typeof AudioBuffer === 'undefined') return Promise.resolve();
+  stock();
+  return openingReady;
 }
 let stocked = false;
 /** Draw every tape in the background, a few thousandths of a second per frame, so nothing has to wait when the lake lets go. */
@@ -802,6 +830,7 @@ function stock(): void {
   if (stocked || typeof AudioBuffer === 'undefined') return;
   stocked = true;
   const todo = Object.entries(BOOK).flatMap(([name, { takes }]) => Array.from({ length: takes }, (_, take) => ({ name, take, key: `${name} ${take}` })));
+  todo.sort((a,b) => Number(!OPENING_TAPES.includes(a.name)) - Number(!OPENING_TAPES.includes(b.name)));
   let drawing: Drawing | null = null;
   const next = () => {
     const until = performance.now() + 6;
@@ -814,6 +843,7 @@ function stock(): void {
       if (step?.done) shelf.set(key, record(step.value));
       drawing = null;
       todo.shift();
+      if(OPENING_TAPES.every(name => shelf.has(`${name} 0`))) openingDone();
     }
     if (todo.length) setTimeout(next, 10);
   };
