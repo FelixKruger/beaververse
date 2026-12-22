@@ -19,6 +19,7 @@ import { finishable, INTRO, WHERE } from '../play/nudges.ts';
 import { buildThing } from '../make/build.ts';
 import type { Nudge, Scene as NudgeScene } from '../play/nudges.ts';
 import { Others } from '../play/others.ts';
+import { POST } from '../town/friends.ts';
 import type { Other } from '../play/others.ts';
 import { prepareOpeningSound, Sound } from '../play/sound.ts';
 import { LEANINGS, Taste } from '../play/taste.ts';
@@ -648,6 +649,7 @@ export class Game {
     add({ id: 'nook', kind: 'nook', at: V(nook), r: 1.8, text: words.nook.text, choices: [{ id: 'sit', label: words.sit }], pick: () => this.sit() });
     const dock = dockPoint();
     add({ id: 'dock', kind: 'dock', at: V(dock), r: 3, text: words.dock.text, choices: [{ id: 'mine', label: this.save.islands.length > 1 ? ISLE.all : this.save.isle ? words.dock.mine : words.dock.start }, { id: 'new', label: ISLE.new }, { id: 'lake', label: words.dock.look }], pick: (c) => (c === 'new' ? this.sailing.ask('start') : c === 'mine' ? this.sailing.ask(this.save.islands.length > 1 ? 'list' : this.save.islands.length ? 'go' : 'start') : this.open('lake')) });
+    add({ id: 'friends', kind: 'friends', at: V(POST), r: 1.5, weight: 0.2, text: words.friends.text, small: words.friends.small, choices: [{ id: 'go', label: words.friends.go }, { id: 'no', label: words.notNow, quiet: true }], pick: (c) => { if (c === 'go') open(words.friends.url, '_blank', 'noopener'); else this.dismiss(); } });
     add({ id: 'gate', kind: 'gate', at: new Vector3(GATE.x, DAM.crest, GATE.z - 1.6), r: 2.4, text: words.gate.text, choices: [{ id: 'ride', label: words.gate.ride }], pick: () => this.rideAgain() });
     if (this.plonk.state === 'home') add({ id: 'plonk', kind: 'plonk', at: this.plonk.at.clone(), r: 3.1, weight: -0.1, text: words.plonk.text(this.making.hatName), small: this.making.hatTag, choices: [{ id: 'hat', label: words.plonk.make }, { id: 'no', label: words.plonk.leave, quiet: true }], pick: (c) => (c === 'hat' ? this.making.hat() : this.dismiss()) });
     for (const o of this.others.all.values()) if (!o.person.place) add(this.personInterest(o));

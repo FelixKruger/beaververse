@@ -59,6 +59,12 @@ export const lines = {
   fire: { text: 'Room by the fire.' },
   nook: { text: 'A dry seat behind the waterfall. Nothing to do here.' },
   dock: { text: 'Boats leave here for your island and other people’s.', start: 'Start my own island', mine: 'Sail to my island', look: 'Visit other islands' },
+  /** Real people, so real words: who they are, that they are friends, and that this is not theirs. */
+  friends: {
+    arms: [['Hamburg', 'AI Beavers, friends'], ['The islands', 'yours included'], ['The sea', 'eventually']] as const,
+    text: 'Hamburg. The AI Beavers meet there and build things together.', small: 'Real people, and friends of this town. Nearly is not their official project.',
+    go: 'Visit their page', url: 'https://ai-beavers.com/',
+  },
   gate: { text: 'Top of the flume. The lake pushes behind this log.', ride: 'Ride the flume again' },
   plonk: { text: (hat: string | null) => (hat ? `Old Plonk is wearing: ${hat.toLowerCase()}.` : 'Old Plonk would like a hat.'), make: 'Make him a hat', leave: 'Leave him be' },
 

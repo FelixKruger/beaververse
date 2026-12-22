@@ -6,7 +6,9 @@ Beavers chewed the biggest tree in the world almost all the way through. They st
 
 It is a 3D world in your browser. You arrive by flume, belly-flop into a pond, and find out what the pond does about that. After that you can slap things, chew things, throw a wooden beaver at a bell, throw a friend at a bell, make something odd and leave it where somebody will find it.
 
-Nearly is the first town of the Beaververse: open source, multiplayer, and built to be added to by people and by their own AI agents. It is an independent project. It is not an official product of any community, and it never says it is.
+Nearly is the first town of the Beaververse: open source, multiplayer, and built to be added to by people and by their own AI agents. It is an independent project, not an official product of any community.
+
+Friends of the town: the [AI Beavers](https://ai-beavers.com/), a community in Hamburg who meet to build things together. A signpost by the dock points their way.
 
 **[Play it alone in your browser](https://felixkruger.github.io/beaververse/)**. That page is built from the `main` branch, so until this version lands there you will meet an older one. For company, run the server below.
 

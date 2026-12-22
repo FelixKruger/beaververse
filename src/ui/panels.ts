@@ -309,7 +309,7 @@ export class Panels {
     return [
       words(ABOUT.story, 'lead'),
       section(ABOUT.open, words(ABOUT.openMore), h('p', {}, h('a', { href: SOURCE, target: '_blank', rel: 'noreferrer' }, ABOUT.source))),
-      section(ABOUT.own, words(ABOUT.ownMore)), ...tipJar(),
+      section(ABOUT.own, words(ABOUT.ownMore), h('p', {}, h('a', { href: ABOUT.ownUrl, target: '_blank', rel: 'noreferrer' }, ABOUT.ownGo))), ...tipJar(),
       section(ABOUT.kept, h('ul', { class: 'stitched' }, ...ABOUT.keptMore.map((t) => h('li', {}, t)))),
     ];
   }

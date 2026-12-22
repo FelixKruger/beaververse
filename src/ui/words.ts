@@ -301,8 +301,9 @@ export const ABOUT = {
   open: 'Open source',
   openMore: 'It is all open source, under the AGPL. Read it, run your own, change it. If you put your version online, share its source too.',
   source: 'Read the source',
-  own: 'Not official',
-  ownMore: 'This is an independent project. It is not an official AI Beavers product.',
+  own: 'Friends of the town',
+  ownMore: 'The AI Beavers are a community in Hamburg who meet to build things together. If you like it here, you would like them. Nearly is an independent project, not an official product of theirs.',
+  ownGo: 'Visit the AI Beavers', ownUrl: 'https://ai-beavers.com/',
   kept: 'What is stored',
   keptMore: [
     'In this browser: your key, your name and looks, your settings, your island, and what your light has guessed.',
