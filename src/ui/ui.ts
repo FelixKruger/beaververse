@@ -104,6 +104,7 @@ export const createUi: CreateUi = (root, on) => {
 
   panels.changed = (kind) => {
     shade.hidden = !kind;
+    root.classList.toggle('reading', !!kind);
     if (kind) stick.drop();
     if (kind === 'news' && panels.data) { news = panels.data.news.length; dot.hidden = true; }
   };
