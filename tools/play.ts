@@ -43,7 +43,7 @@ const state = (p: Page) => p.evaluate(() => { const g = (window as never as { be
 const built = (p: Page) => p.waitForFunction(() => (window as never as { beaver?: { town: { built: boolean } } }).beaver?.town.built, undefined, { timeout: 60000 });
 
 try {
-  const t0 = performance.now(), a = await join_('a', flags.includes('--low') ? 'q=low' : flags.includes('--high') ? 'q=high' : '');
+  const t0 = performance.now(), a = await join_('a', flags.includes('--low') ? 'q=low' : flags.includes('--high') ? 'q=high' : scene === 'dam' && phone ? 'q=low' : '');
   await a.waitForFunction(() => 'beaver' in window, undefined, { timeout: 30000 });
   console.log('first script running after', Math.round(performance.now() - t0), 'ms');
   await wait(500); await snap(a, 'gate');

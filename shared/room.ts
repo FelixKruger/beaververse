@@ -417,6 +417,8 @@ export class Ledger {
   private weight = 0;
   private nextLook = 0;
   private nextFlush = 0;
+  // Absolute centimetres let the last stroke on a cell win, even across undo.
+  private readonly digging = new Map<string, { id: string; start: number; last: number; at: number; cells: Map<number, number>; springs?: EarthPatch['springs']; dams?: EarthPatch['dams'] }>();
 
   constructor(store: Store, now: number, random: () => number) {
     this.store = store; this.random = random;
@@ -430,11 +432,39 @@ export class Ledger {
 
   /** Keep a fact, then let it change the world, then let every room show it. Throws, changing nothing, if it cannot be kept. */
   record(fact: Fact): void {
+    if (fact.k === 'isle-put' || fact.k === 'isle-delete' || fact.k === 'isle-restore') this.finishEarth(fact.by);
     this.store.append(fact);
     this.take(fact);
+    this.count(fact);
+  }
+
+  /** Make the stroke visible now, including to somebody arriving before the next write. */
+  stroke(by: string, id: string, patch: EarthPatch, now: number, at: number): void {
+    if (this.digging.get(by)?.id !== id) this.finishEarth(by);
+    const batch = this.digging.get(by) ?? { id, start: now, last: now, at, cells: new Map<number, number>(), springs: undefined, dams: undefined };
+    for (const [i, v] of patch.cells) batch.cells.set(i, v);
+    batch.springs = patch.springs ?? batch.springs;
+    batch.dams = patch.dams ?? batch.dams;
+    batch.last = now; batch.at = at;
+    this.digging.set(by, batch);
+    this.take({ k: 'isle-earth', by, id, patch, at });
+  }
+
+  finishEarth(by: string): void {
+    const batch = this.digging.get(by);
+    if (!batch) return;
+    const { id, at, cells, springs, dams } = batch;
+    // The wire limit applies to one incoming stroke. A durable batch is bounded by the field.
+    const fact: Fact = { k: 'isle-earth', by, id, at, patch: { cells: [...cells], ...(springs && { springs }), ...(dams && { dams }) } };
+    this.store.append(fact); // leave queued for retry on a failed write
+    this.digging.delete(by);
+    this.count(fact); // already applied and sent
+  }
+
+  private count(fact: Fact): void {
     for (const listen of this.recorded) listen(fact);
     // Islands are heavy, and a browser tab only has about 5 MB to keep a town in.
-    this.weight += fact.k === 'isle' || fact.k === 'isle-put' ? JSON.stringify(fact).length : 500;
+    this.weight += fact.k === 'isle' || fact.k === 'isle-put' || fact.k === 'isle-earth' ? JSON.stringify(fact).length : 500;
     if (++this.since >= 400 || this.weight > 1_500_000) this.save();
   }
   private take(fact: Fact): void {
@@ -459,6 +489,8 @@ export class Ledger {
     if (!this.store.erase) throw new Error('This store cannot erase a person.');
     this.catchUp();
     const here = this.present.get(owner); if (here) here.room.leave(here.client);
+    // A dig still waiting to be written would put them back in the town's memory a moment later.
+    this.digging.delete(owner);
     this.store.privateSet?.(`forgot:${sha256('erased:'+key)}`,'1');
     const next = forgotten(this.world, owner, take);
     this.store.erase(next, owner);
@@ -484,6 +516,7 @@ export class Ledger {
   plonkThrown(hat: string): void { this.thrown.set(hat, (this.thrown.get(hat) ?? 0) + 1); }
 
   tick(now: number): void {
+    for (const [by, batch] of this.digging) if (now - batch.start >= 3000 || now - batch.last >= 350) this.finishEarth(by);
     if (this.world.full !== null && now >= this.world.full + RULES.raiseAfterMs) this.record({ k: 'raise', at: now, rim: freshRing(now, this.random) });
     if (now >= this.nextLook) { this.nextLook = now + 2000; this.catchUp(); }
     if (now < this.nextFlush) return;
@@ -498,7 +531,7 @@ export class Ledger {
   catchUp(): void { for (const f of this.store.others()) this.take(f); }
   private save(): void { this.catchUp(); this.store.snapshot(this.world); this.since = 0; this.weight = 0; }
   /** Before the lights go out. */
-  close(now: number): void { this.flush(now); this.save(); }
+  close(now: number): void { for (const by of this.digging.keys()) this.finishEarth(by); this.flush(now); this.save(); }
 
   isle(id: string): Isle | null {
     const found = Object.values(this.world.isles).find((i) => i.id === id);
@@ -697,6 +730,7 @@ export class Room {
   leave(client: string): void {
     const p = this.people.get(client);
     if (!p) return;
+    try { this.ledger.finishEarth(p.me.id); } catch (error) { console.error(error); }
     this.saveLater(p);
     this.people.delete(client);
     this.flops.forget(p.me.id); this.pitches.delete(p.me.id);
@@ -791,10 +825,13 @@ export class Room {
         const old = ownIsles(this.ledger.world, me).find(i => i.id === m.id && p.me.place === i.id), patch = readEarthPatch(m.patch);
         if (!old) return 'Stand on your island to shape its land.';
         if (!patch) return 'That paw-print is too large or unreadable.';
-        const isle = { ...old.isle, earth: patchEarth(old.isle.earth, patch) };
-        if (JSON.stringify(isle).length > ISLE_BYTES || !fitsIslands(this.ledger.world, me, isle, old.id)) return 'That island is too heavy to keep.';
+        // A packed bed is fixed length. Only the first cut or a changed list can grow it.
+        if (!old.isle.earth?.dig || patch.springs || patch.dams) {
+          const isle = { ...old.isle, earth: patchEarth(old.isle.earth, patch) };
+          if (JSON.stringify(isle).length > ISLE_BYTES || !fitsIslands(this.ledger.world, me, isle, old.id)) return 'That island is too heavy to keep.';
+        }
         const at = Math.max(now, old.at + 1); this.remember(p, now); p.wrote.set(old.id, at);
-        this.ledger.record({ k: 'isle-earth', at, by: me, id: old.id, patch }); return null;
+        this.ledger.stroke(me, old.id, patch, now, at); return null;
       }
       case 'isle-save': {
         const own = ownIsles(this.ledger.world, me), target = m.id ?? p.me.place;
@@ -955,6 +992,7 @@ export class Room {
     const saved = Object.entries(this.ledger.world.isles).find(([, i]) => i.id === where);
     if (saved && (saved[1].by ?? saved[0]) !== p.me.id && saved[1].isle.door === 'me') return 'That island is just for its owner.';
     const isle = where && this.friends ? saved?.[1].isle ?? (m.isle && JSON.stringify(m.isle).length < ISLE_BYTES ? readIsle(m.isle) : null) : null;
+    if (where !== p.me.place) this.ledger.finishEarth(p.me.id);
     p.me.place = where; p.isle = isle; p.reach = Infinity;
     this.everyone({ t: 'place', id: p.me.id, where, ...(isle ? { isle } : {}) }, p.client);
     return null;
@@ -1132,6 +1170,9 @@ export class Room {
         const isle = Object.values(w.isles).find(i => i.id === f.id)?.isle;
         for (const p of this.people.values()) {
           if (p.me.place === f.id) p.isle = isle;
+          // A rate-limited rename may still be waiting with a copy of the old bed.
+          const later = p.isleLater.get(f.id);
+          if (later) later.isle = { ...fields(later.isle), earth: isle?.earth };
           if (p.me.place === f.id || p.me.id === f.by) this.send(p.client, { t: 'isle-earth', id: f.id, patch: f.patch, at: f.at, by: f.by });
         }
         break;

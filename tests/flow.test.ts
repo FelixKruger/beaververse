@@ -49,6 +49,18 @@ test('invalid and overlarge earth and patches cannot enter island files', () => 
   assert.equal(readIsle(plainIsle())?.earth, undefined);
   assert.equal(patchEarth(undefined, { cells: [] }).dig, '');
 });
+test('a new hill shows a running channel without a tool and later edits leave it alone', () => {
+  const hill = dream('a grassy hill', 41).isle;
+  assert.ok(hill.earth?.dig);
+  const field = new EarthField(hill), source = hill.earth.springs[0]!;
+  assert.equal(field.protected[source.cell], 0);
+  const flow = new Flow(97, field.step, field.bed, field.lake);
+  flow.sources.set(source.cell, source.rate);
+  for (let i = 0; i < 90; i++) flow.step();
+  assert.ok(flow.depth.filter(h => h > 0.025).length > 4);
+  assert.deepEqual(dream('night', 42, hill).isle.earth, hill.earth);
+});
+
 test('water words put actual springs and beds in island files', () => {
   for (const words of ['a stream', 'a waterfall', 'a spring on the hill', 'a river through the middle']) {
     const d = dream(words, 24); assert.ok(d.got.length); assert.equal(d.isle.earth?.springs.length, 1); assert.ok(readIsle(d.isle));

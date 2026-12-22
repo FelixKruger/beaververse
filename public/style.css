@@ -78,6 +78,33 @@
 #ui .round-peg .icon { width: 52%; height: 52%; }
 #ui .dot { position: absolute; top: -.15rem; right: -.15rem; width: .8rem; height: .8rem; background: var(--amber); border: 2px solid #2a170e; transform: rotate(12deg); }
 
+/* A tool roll within reach of the working thumb. Pockets stay at the top. */
+body.shaping-earth #ui .thumb { pointer-events: none !important; }
+#ui .earth-tools { position: absolute; isolation: isolate; z-index: 7; display: flex; align-items: center; gap: 8px; padding: 9px 12px; bottom: max(1rem, calc(var(--sab) + .5rem)); left: 50%; transform: translateX(-50%); pointer-events: auto; color: var(--cream); }
+#ui .earth-tools > .cut { filter: drop-shadow(0 4px 5px #160d0a85); }
+#ui .earth-tools .tools, #ui .earth-tools .finish { display: flex; gap: 3px; align-items: center; }
+#ui .earth-tools button { flex-direction: column; gap: 2px; min-width: 62px; padding: 4px 6px; font-size: .94rem; font-weight: 600; line-height: 1.05; }
+#ui .earth-tools [aria-pressed=false] > .cut { visibility: hidden; }
+#ui .earth-tools [aria-pressed=false] { color: var(--cream); }
+#ui .earth-tools [aria-pressed=false]:hover { color: var(--amber); }
+#ui .earth-tools [aria-pressed=true] { color: var(--rust); transform: rotate(-2deg); }
+#ui .earth-tools label { display: grid; justify-items: center; padding-inline: 8px; font: 600 .88rem var(--plain); }
+#ui .earth-tools input { appearance: none; background: linear-gradient(#24170e,#24170e) center / 100% 5px no-repeat; height: 30px; width: 108px; margin: 0; touch-action: none; cursor: pointer; }
+#ui .earth-tools input::-webkit-slider-thumb { appearance: none; width: 23px; height: 23px; border: 2px solid #643612; border-radius: 50%; background: radial-gradient(circle at 44% 46%, #bd7339 12%, #ffda8f 14% 37%, #cb9056 40% 47%, #f6c580 51%); }
+body.shaping-earth #ui .low:not(:has(.note)) { bottom: calc(6rem + var(--sab)) !important; }
+@media (max-width: 900px) {
+  body.shaping-earth #ui :is(#grip,.jump) { display: none; }
+  #ui .earth-tools { padding: 8px; gap: 4px; }
+  #ui .earth-tools button { min-width: 53px; font-size: .85rem; }
+}
+@media (max-width: 620px) {
+  #ui .earth-tools { flex-direction: column; width: min(350px, calc(100vw - 16px)); bottom: calc(var(--sab) + 9px); }
+  #ui .earth-tools .tools, #ui .earth-tools .finish { width: 100%; justify-content: space-evenly; }
+  #ui .earth-tools .tools button { flex: 1; min-width: 0; padding-inline: 0; min-height: 51px; }
+  #ui .earth-tools .finish button { min-width: 61px; }
+  body.shaping-earth #ui .low:not(:has(.note)) { bottom: calc(8.5rem + var(--sab)) !important; }
+}
+
 /* ---------- Thumb stick ---------- */
 #ui .thumb { position: absolute; z-index: 3; left: 0; bottom: 0; width: 46%; height: 62%; pointer-events: none; touch-action: none; }
 #ui.hud[data-hand=touch] .thumb { pointer-events: auto; }

@@ -26,6 +26,29 @@ test('Cloud store loads a 6 MB town, then later facts, with atomic small-row sna
   store.append({k:'seen',at:2,by:'somebody'});
   assert.deepEqual(cloudStore(storage).load().facts,[{k:'seen',at:2,by:'somebody'}]); db.close();
 });
+test('the Cloud SQL adapter keeps a gathered bed once, including more than one wire packet', () => {
+  const db = new DatabaseSync(':memory:');
+  const storage = { sql: { exec: (sql: string, ...args: (string | number)[]) => db.prepare(sql).all(...args) }, transactionSync: <T>(run: () => T) => run() };
+  const store = cloudStore(storage);
+  let now = 10000;
+  const room = new Room({ id: 'mud', friends: false, store, now: () => now, send() {} });
+  room.join('a', { t: 'hello', v: PROTOCOL, key: null, name: null, coat: null, room: null });
+  assert.equal(room.handle('a', { t: 'isle-act', action: 'new', isle: plainIsle(1) }), null);
+  const { id } = Object.values(room.ledger.world.isles)[0]!;
+  room.handle('a', { t: 'place', where: id });
+  for (let i = 0; i < 2; i++) {
+    const cells = Array.from({length: 200}, (_, k) => [k + i * 200, -14]);
+    assert.equal(room.handle('a', { t: 'isle-earth', id, patch: { cells } }), null);
+    now += 125;
+  }
+  assert.equal(store.load().facts.filter(f => f.k === 'isle-earth').length, 0);
+  room.leave('a');
+  const facts = store.load().facts.filter(f => f.k === 'isle-earth');
+  assert.equal(facts.length, 1); assert.equal(facts[0]!.patch.cells.length, 400);
+  assert.deepEqual(ledgerOf(cloudStore(storage)).world.isles, room.ledger.world.isles);
+  db.close();
+});
+
 test('a server link cannot take another town key, including fragment and canonical-origin tricks', () => {
   const page='https://page.example/', usual='https://town.example', key='private-key-123456789';
   assert.equal(serverOrigin(page,usual),usual);

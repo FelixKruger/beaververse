@@ -15,7 +15,7 @@ import { U } from '../engine/uniforms.ts';
 import type { buildThing } from '../make/build.ts';
 import { makeLeafBoat } from './boat.ts';
 import type { LeafBoat } from './boat.ts';
-import { IsleGround, isleGrass, isleUniforms, setTones } from './ground.ts';
+import { IsleGround, isleGrass, isleUniforms, setTones, trimBank } from './ground.ts';
 import { dressIsle, nameBoard, ribbons } from './props.ts';
 import type { Props } from './props.ts';
 import { makeShape, plant } from './shape.ts';
@@ -57,6 +57,7 @@ export interface IsleView extends Part {
   hear(on: Hears, at: P3, reach?: number): void;
   /** Set this to give the things here a voice. `inBeats` is how far off the note is. */
   onNote: ((midi: number, at: P3, inBeats: number) => void) | null;
+  onBreak?: Stream['onBreak'];
   stream: Stream;
   sculpt(patch: EarthPatch): void;
   dispose(): void;
@@ -77,7 +78,7 @@ export function buildIsle(first: Isle, stage: Stage): IsleView {
   setTones(u, tones);
   u.uSnow.value = snowOn(isle);
   let ground = new IsleGround(shape, u, null);
-  let stream = new Stream(isle, u);
+  let stream = new Stream(isle, u, stage);
   if (isle.earth?.dig) ground.sculpt((x, z) => stream.earth.difference(x, z));
   const grass = isleGrass(u), board = nameBoard(isle.name), ridges = horizon(isle);
   let change = 1, wide = { land: false, level: isle.water.level, was: isle.water.level };
@@ -110,7 +111,7 @@ export function buildIsle(first: Isle, stage: Stage): IsleView {
   if (billows) group.add(billows.mesh);
 
   const view: IsleView = {
-    group, lamps: [...lampPool, ...weather.lamps, boat.lamp], solids: solidPool, decks: [...ribbonPool, ...discPool], unmirrored: [], floor,
+    group, lamps: [...lampPool, ...weather.lamps, boat.lamp, stream.lamp], solids: solidPool, decks: [...ribbonPool, ...discPool], unmirrored: [], floor,
     water(x, z) {
       const running = stream.water(x, z);
       const pool = shape.pool(x, z);
@@ -121,7 +122,7 @@ export function buildIsle(first: Isle, stage: Stage): IsleView {
     spawn: { at: [0, 0, 0], yaw: 0 }, gravity: isle.air.gravity, hour: isle.sky.hour, trees: [], boat: boatOut, onNote: null,
     patch, tick, stream,
     sculpt(p) {
-      stream.patch(p); isle.earth = stream.earth.earth;
+      stream.onBreak = view.onBreak; stream.patch(p); isle.earth = stream.earth.earth;
       if (p.cells.length) { ground.sculpt((x, z) => stream.earth.difference(x, z)); roots(); for (const g of groves) g.place(floor); for (const s of things.values()) { s.to.copy(seat(s.spec)); s.from.copy(s.to); } pools(); }
     },
     drawMirror() { water.drawMirror(stage, [grass, ...view.unmirrored]); },
@@ -141,6 +142,7 @@ export function buildIsle(first: Isle, stage: Stage): IsleView {
   growTrees(null);
   for (const g of groves) { g.step(1); g.place(floor); }
   props = dressIsle(isle, shape, (x, z) => ground.natural(x, z), tones, allPlants(), board.face);
+  trimBank(props.unmirrored, u);
   roots = rooted(props, stream.earth); roots();
   group.add(props.group);
   settle(); place(isle.things, true); pools();
@@ -171,6 +173,11 @@ export function buildIsle(first: Isle, stage: Stage): IsleView {
     // Whoever steps ashore should be looking at the best thing here. Under floating land that is the stair.
     const { at, end, yaw } = props.spawn, [hx, hz] = shape.heart, inland = Math.sin(yaw) * (hx - at[0]) + Math.cos(yaw) * (hz - at[2]) > 0, from = shape.chunks.length || inland ? at : end;
     view.spawn = { at: from, yaw: shape.chunks.length ? yaw : Math.atan2(hx - from[0], hz - from[2]) };
+    const spring = stream.earth.earth.springs[0];
+    if (spring && !shape.chunks.length) {
+      const [x, z] = stream.earth.point(spring.cell);
+      view.spawn.yaw = Math.atan2(x - from[0], z - from[2]);
+    }
     boatOut.position.set(...props.berth.at); boatOut.rotation.y = props.berth.yaw;
     view.unmirrored = [grass, ...props.unmirrored];
     group.name = `isle ${isle.name}`;
@@ -227,7 +234,7 @@ export function buildIsle(first: Isle, stage: Stage): IsleView {
     if (next.name !== was.name) board.write(next.name);
     const land = !same(was.land, next.land) && (was.land.shape !== next.land.shape || was.land.size !== next.land.size || was.land.height !== next.land.height) || was.seed !== next.seed, level = was.water.level !== next.water.level;
     wide = { land, level: next.water.level, was: u.uWaterY.value };
-    if (land || level) { stream.dispose(); stream = new Stream(next, u); group.add(stream.group); view.stream = stream; }
+    if (land || level) { stream.dispose(); stream = new Stream(next, u, stage, stream.lamp); group.add(stream.group); view.stream = stream; }
     else if (!same(was.earth, next.earth)) stream.load(next.earth ?? { v: 1, dig: '', springs: [], dams: [] });
     if (land) {
       const old = ground, cloudy = (was.land.shape === 'cloud') !== (next.land.shape === 'cloud'), floats = next.land.shape === 'cloud' || was.land.shape === 'cloud';
@@ -247,6 +254,7 @@ export function buildIsle(first: Isle, stage: Stage): IsleView {
     if (land || level || replant || was.land.color !== next.land.color || !same(was.things, next.things) || (was.falls.what === 'snow') !== (next.falls.what === 'snow') || was.air.gravity !== next.air.gravity) {
       const old = props; board.face.removeFromParent();
       props = dressIsle(next, shape, (x, z) => ground.natural(x, z), tones, allPlants(), board.face);
+      trimBank(props.unmirrored, u);
       roots = rooted(props, stream.earth); roots();
       group.add(props.group);
       // Only a change of land or water sends the stones under and brings new ones up. Otherwise they swap where they stand.

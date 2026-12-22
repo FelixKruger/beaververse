@@ -362,7 +362,7 @@ export function dream(words: string, seed: number, from?: Isle): Dream {
   }
   let isle = readIsle(m.isle) ?? plainIsle(seed);
   if (running) { isle = withSpring(isle, !/^spring/i.test(running[0])); got.push(running[0]); }
-  else if (fresh && !m.bare && isle.land.shape === 'round' && isle.land.height >= 5 && seed % 4 === 0) isle = withSpring(isle, false);
+  else if (fresh && !m.bare && isle.land.shape === 'round' && isle.land.height >= 5) isle = withSpring(isle, true, true);
   isle.keep = m.isle.keep.map((k) => [k[0], k[1]]);
   return { isle, got, missed: [...new Set(missed)], surprise };
 }

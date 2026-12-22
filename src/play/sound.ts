@@ -1052,6 +1052,23 @@ export class Sound implements Ears {
   thunk(at: P3, strength: number): void { this.play('thunk', 0.72 * (0.4 + 0.6 * push(strength)), { at, rate: vary(40), echo: 0.24 }); }
   creak(at: P3, strength: number): void { this.play('creak', 0.34 * (0.3 + 0.7 * push(strength)), { at, rate: vary(260) * (1.1 - 0.35 * clamp(strength)), bright: 1800 + 7000 * clamp(strength), echo: 0.3 }); }
 
+  breach(at: P3, size: number): void {
+    this.creak(at, 0.8);
+    this.play('crunch', 0.54, { at, when: 0.17, rate: 0.74, echo: 0.31 });
+    this.play('thunk', 0.39, { at, when: 0.21, rate: 0.72 });
+    if (size > 0.04) {
+      this.play('roar', 0.58 * size, { at, when: 0.24, rate: 1.09, echo: 0.29 });
+      this.play('splash big', 0.45 * size, { at, when: 1.14, rate: 0.89 });
+    }
+  }
+
+  dig(at: P3, on: 'grass' | 'sand' | 'water'): void {
+    if (on === 'water') this.play('splash small', 0.23, { at, rate: vary(160) });
+    else if (on === 'sand') this.play('step grass', 0.23, { at, rate: 0.59 * vary(95), bright: 2800 });
+    else this.play('crunch', 0.19, { at, rate: 0.68 * vary(140), bright: 1900 });
+    this.play('slap ground', 0.1, { at, when: 0.07, rate: vary(110) });
+  }
+
   step(at: P3, on: 'wood' | 'grass' | 'stone' | 'water', speed: number): void {
     const level = { wood: 0.17, grass: 0.1, stone: 0.11, water: 0.17 }[on];
     this.play(`step ${on}`, level * clamp(0.4 + 0.12 * speed, 0.4, 1) * vary(200), { at, rate: vary(130), echo: 0.12 });

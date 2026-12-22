@@ -6,8 +6,8 @@
 
 import type { ComposeKind, PanelKind } from './contract.ts';
 export const EARTH = {
-  shape: 'Shape the land', teach: 'Dig here. The spring will follow.',
-  dig: 'Dig', pile: 'Pile', smooth: 'Smooth', log: 'Log dam', spring: 'Spring', pull: 'Pull log',
+  shape: 'Shape the land', teach: 'Hold to dig. A spring will follow the cut.',
+  dig: 'Dig', pile: 'Pile', smooth: 'Smooth', log: 'Dam', spring: 'Spring', pull: 'Pull', damHint: 'Tap a dam to let the water go.',
   undo: 'Undo', done: 'Done', size: 'Paw size', camera: 'Drag the right edge to look. A mouse can use the right button.',
 };
 

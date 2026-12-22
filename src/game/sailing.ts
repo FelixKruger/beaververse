@@ -19,7 +19,6 @@ import type { Isle } from '../../shared/isle.ts';
 import type { Offer } from '../../shared/protocol.ts';
 import type { Thing } from '../../shared/thing.ts';
 import { Paws } from '../isle/paws.ts';
-import { patchEarth } from '../../shared/earth.ts';
 import type { EarthPatch } from '../../shared/earth.ts';
 import { EARTH } from '../ui/words.ts';
 
@@ -29,6 +28,8 @@ export class Sailing implements Ground {
   readonly paws: Paws;
   private earthQueue: EarthPatch[] = [];
   private earthClock = 0;
+  private unsavedEarth = false;
+  private sinceKeep = 0;
   private wadeClock = 0;
   private damClock = 0;
   walk = new Walk(() => 0);
@@ -45,6 +46,9 @@ export class Sailing implements Ground {
   constructor(game: Game) {
     this.game = game;
     this.paws = new Paws(game, () => this.view, () => this.mine && !!this.view && !this.going && !game.ui.busy, p => this.shape(p));
+    const settle = () => { while (this.earthQueue.length && this.isle && this.where) this.flushEarth(); this.keepEarth(); };
+    addEventListener('pagehide', settle);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) settle(); });
     const q = new URLSearchParams(location.search).get('isle');
     if (q) void this.whenReady().then(() => this.sail(q));
   }
@@ -178,6 +182,7 @@ export class Sailing implements Ground {
     this.isle = isle; this.mine = mine; this.title = name; this.where = where;
     game.link.send({ t: 'place', where, ...(mine ? { isle } : {}) });
     const view = this.view = buildIsle(isle, game.stage);
+    view.onBreak = (at, size) => game.ears.breach(at, size);
     view.onNote = (midi, at, beats) => game.ears.log(midi, at, 0.5, Math.max(0, beats) * 0.6);
     this.walk = new Walk((x, z) => view.floor(x, z));
     this.walk.add(view.decks, view.solids);
@@ -223,6 +228,7 @@ export class Sailing implements Ground {
   tick(dt: number): void {
     this.view?.tick?.(dt, this.game.stage.gl.info.render.frame / 60); this.paws.tick(dt);
     this.earthClock += dt; if (this.earthClock > 0.12) this.flushEarth();
+    if (this.unsavedEarth && ((this.sinceKeep += dt) >= 3 || (!this.paws.working && !this.earthQueue.length))) this.keepEarth();
     const v = this.view, me = this.game.me;
     this.wadeClock += dt; this.damClock += dt;
     if (v && me.speed > 0.3 && v.water(me.at.x, me.at.z) !== null && this.wadeClock > 0.45) { v.splash(me.at.x, me.at.z, 0.25); this.wadeClock = 0; }
@@ -237,7 +243,11 @@ export class Sailing implements Ground {
     this.view.sculpt(p); this.isle = { ...this.isle, earth: this.view.stream.earth.earth };
     this.earthQueue.push(p);
   }
-  private async drainEarth(): Promise<void> { this.paws.close(); while (this.earthQueue.length) { this.flushEarth(); if (this.earthQueue.length) await wait(130); } }
+  private async drainEarth(): Promise<void> { this.paws.close(); while (this.earthQueue.length) { this.flushEarth(); if (this.earthQueue.length) await wait(130); } this.keepEarth(); }
+  private keepEarth(): void {
+    if (!this.unsavedEarth) return;
+    this.game.keep(); this.unsavedEarth = false; this.sinceKeep = 0;
+  }
   private flushEarth(): void {
     if (!this.where || !this.isle || !this.earthQueue.length) return;
     this.earthClock = 0;
@@ -248,12 +258,16 @@ export class Sailing implements Ground {
       this.earthQueue.shift(); for (const [i, v] of p.cells) cells.set(i, v); springs = p.springs ?? springs; dams = p.dams ?? dams;
     }
     this.game.link.send({ t: 'isle-earth', id: this.where, patch: { cells: [...cells], ...(springs ? { springs } : {}), ...(dams ? { dams } : {}) } });
-    this.game.save.islands = this.game.save.islands.map(i => i.id === this.where ? { ...i, isle: this.isle! } : i); this.game.save.isle = this.isle; this.game.keep();
+    this.game.save.islands = this.game.save.islands.map(i => i.id === this.where ? { ...i, isle: this.isle! } : i); this.game.save.isle = this.isle; this.unsavedEarth = true;
   }
   shaped(id: string, p: EarthPatch, at: number, by: string): void {
-    this.game.save.islands = this.game.save.islands.map(i => i.id === id ? { ...i, at, isle: { ...i.isle, earth: patchEarth(i.isle.earth, p) } } : i);
-    if (id === this.where && this.isle && by !== this.game.myId) { this.view?.sculpt(p); this.isle = { ...this.isle, earth: patchEarth(this.isle.earth, p) }; }
-    this.game.keep();
+    // Our view already includes any strokes still in flight. An echo only advances its revision.
+    if (by === this.game.myId) {
+      const own = this.game.save.islands.find(i => i.id === id);
+      if (own) own.at = at;
+    } else if (id === this.where && this.isle && this.view) {
+      this.view.sculpt(p); this.isle = { ...this.isle, earth: this.view.stream.earth.earth };
+    }
   }
   mirror(): void { const { gl, scene, camera } = this.game.stage; this.view?.drawMirror?.(gl, scene, camera); }
 

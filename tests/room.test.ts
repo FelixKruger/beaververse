@@ -7,7 +7,7 @@ import { SPOTS } from '../shared/plan.ts';
 import { CROSS, POND, SLOTS, facing, msOf, stumpAt } from '../shared/pond.ts';
 import { MODES, PHRASES, PROTOCOL } from '../shared/protocol.ts';
 import type { ToYou } from '../shared/protocol.ts';
-import { KeyValueStore, MemoryStore, NIGHT, Room, ledgerOf, looksFine, newId, ownIsles, readTown, sha256, thingSize, tooBig, writeTown } from '../shared/room.ts';
+import { KeyValueStore, Ledger, MemoryStore, NIGHT, Room, ledgerOf, looksFine, newId, ownIsles, readTown, sha256, thingSize, tooBig, writeTown } from '../shared/room.ts';
 import type { KeyValue, Store } from '../shared/room.ts';
 import type { Thing } from '../shared/thing.ts';
 import { friendlyName, hasBadWords, isFriendlyName, readName, withoutLinks } from '../shared/words.ts';
@@ -57,8 +57,60 @@ test('earth patches are owner-gated, bounded, sent live, replayed and sent to a 
   assert.equal(t.all('a', 'isles').length, 1, 'strokes do not rebroadcast whole islands');
   t.come(r, 'late'); const arrived = t.all('late', 'place').find(p => p.id === a.you.id)!;
   assert.equal(arrived.isle!.earth!.dig.slice(4000, 4004), 'ffb0');
-  const replay = new Town(t.store), rr = replay.room();
-  assert.deepEqual(ownIsles(rr.ledger.world, a.you.id)[0]!.isle.earth, arrived.isle!.earth);
+  t.pass(400);
+  const replay = new Ledger(t.store, t.ms, () => 0.37);
+  assert.deepEqual(ownIsles(replay.world, a.you.id)[0]!.isle.earth, arrived.isle!.earth);
+});
+
+test('a minute at eight strokes per second reaches a friend 480 times and disk 20 times', () => {
+  const t = new Town(), r = t.room('bank', true), a = t.come(r, 'a'); t.come(r, 'b');
+  r.handle('a', { t: 'isle-act', action: 'new', isle: { ...plainIsle(41), door: 'link' } });
+  const id = ownIsles(r.ledger.world, a.you.id)[0]!.id;
+  for (const who of ['a', 'b']) r.handle(who, { t: 'place', where: id });
+  const writes = () => t.store.load().facts.filter(f => f.k === 'isle-earth');
+  for (let i = 0; i < 480; i++) {
+    assert.equal(r.handle('a', { t: 'isle-earth', id, patch: { cells: [[1000, -i], [2000 + i, i]] } }), null);
+    assert.equal(t.all('b', 'isle-earth').length, i + 1);
+    t.pass(125);
+  }
+  t.pass(500);
+  assert.equal(writes().length, 20);
+  assert.equal(t.all('b', 'isle-earth').length, 480);
+  assert.deepEqual(writes().at(-1)!.patch.cells[0], [1000, -479]);
+  assert.deepEqual(new Ledger(t.store, t.ms, () => 0.37).world.isles, r.ledger.world.isles);
+});
+
+test('a queued island rename cannot overwrite a newer dig on disconnect', () => {
+  const t = new Town(), r = t.room(), a = t.come(r, 'a');
+  r.handle('a', { t: 'isle-act', action: 'new', isle: plainIsle(41) });
+  const id = ownIsles(r.ledger.world, a.you.id)[0]!.id;
+  r.handle('a', { t: 'place', where: id });
+  for (let i = 0; i < 7; i++) assert.equal(r.handle('a', { t: 'isle-save', id, isle: { ...plainIsle(41), name: `Bank ${i}` } }), null);
+  assert.equal(ownIsles(r.ledger.world, a.you.id)[0]!.isle.name, 'Bank 5');
+  assert.equal(r.handle('a', { t: 'isle-earth', id, patch: { cells: [[5, -42]] } }), null);
+  r.leave('a');
+  const kept = ownIsles(new Ledger(t.store, t.ms, () => 0.37).world, a.you.id)[0]!.isle;
+  assert.equal(kept.name, 'Bank 6');
+  assert.equal(kept.earth?.dig.slice(20, 24), 'ffd6');
+});
+
+for (const stop of ['idle', 'sail', 'disconnect', 'replace']) test(`gathered earth survives ${stop}, including undo, dam and spring removal`, () => {
+  const t = new Town(), r = t.room(), a = t.come(r, 'a');
+  r.handle('a', { t: 'isle-act', action: 'new', isle: plainIsle(41) });
+  const id = ownIsles(r.ledger.world, a.you.id)[0]!.id;
+  r.handle('a', { t: 'place', where: id });
+  const stroke = (patch: object) => assert.equal(r.handle('a', { t: 'isle-earth', id, patch }), null);
+  stroke({ cells: [[5, -42]], springs: [{ cell: 5, rate: 1 }], dams: [{ cell: 9, axis: 0 }] });
+  stroke({ cells: [[5, 0]], springs: [], dams: [] });
+  const writes = () => t.store.load().facts.filter(f => f.k === 'isle-earth');
+  assert.equal(writes().length, 0);
+  if (stop === 'idle') t.pass(400);
+  if (stop === 'sail') r.handle('a', { t: 'place', where: null });
+  if (stop === 'disconnect') r.leave('a');
+  if (stop === 'replace') r.handle('a', { t: 'isle-save', id, isle: plainIsle(42) });
+  assert.equal(writes().length, 1);
+  assert.deepEqual(writes()[0]!.patch, { cells: [[5, 0]], springs: [], dams: [] });
+  assert.deepEqual(new Ledger(t.store, t.ms, () => 0.37).world.isles, r.ledger.world.isles);
 });
 
 test('SHA-256 agrees with the real one at every length that matters', () => {

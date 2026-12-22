@@ -33,6 +33,7 @@ export interface Pose {
   lean: number;
   turn: number;
   wet: number;
+  digging?: boolean;
   /** World point the head turns to. */
   look?: Vector3 | null;
   /** Somersault in radians about the middle of the body. Positive tips forward. Leave it out and a long flail turns its own. */
@@ -593,7 +594,7 @@ export function sculptBeaver(detail: Detail): BufferGeometry {
 
 const COAT_GLSL = /* glsl */ `
 uniform vec3 uCoat, uCoatDark, uBelly, uScarf;
-uniform float uWet, uWooden;
+uniform float uWet, uWooden, uMud;
 varying vec3 vRestN, vFlow;
 // Brush strokes that run the way hair lies: down the sides, back over the top.
 float strokes(vec3 p, vec3 w, vec2 k) {
@@ -626,6 +627,8 @@ vec3 beaverSurface(vec3 code) {
     float tone = smoothstep(0.26, 0.74, h);
     c *= mix(vec3(1.0), mix(vec3(0.66, 0.60, 0.62), vec3(1.30, 1.22, 1.08), tone), mix(0.45, 1.0, near) * mix(0.9, 0.55, cream) * plainness);
     c *= mix(1.0, mix(0.60, 0.84, smoothstep(0.36, 0.66, clump)), uWet);
+    float dirt = max(1.0-smoothstep(0.12,0.42,p.y), smoothstep(0.28,0.42,abs(p.x)));
+    c = mix(c, vec3(0.102,0.048,0.018)*(0.5+clump), uMud*smoothstep(0.22,0.79,dirt+clump-0.5));
     c *= shade * low * (1.0 + 0.10 * n.y);
     paintGloss = mix(0.05, 0.75, uWet);
     vec3 across = normalize(cross(n, vFlow));
@@ -681,10 +684,10 @@ vec3 beaverSurface(vec3 code) {
 }
 `;
 
-interface Dye { uCoat: { value: Color }; uCoatDark: { value: Color }; uBelly: { value: Color }; uScarf: { value: Color }; uWet: { value: number }; uWooden: { value: number } }
+interface Dye { uCoat: { value: Color }; uCoatDark: { value: Color }; uBelly: { value: Color }; uScarf: { value: Color }; uWet: { value: number }; uMud: { value: number }; uWooden: { value: number } }
 
 function coatMaterial(): { material: MeshLambertMaterial; dye: Dye } {
-  const dye: Dye = { uCoat: { value: new Color() }, uCoatDark: { value: new Color() }, uBelly: { value: new Color() }, uScarf: { value: new Color() }, uWet: { value: 0 }, uWooden: { value: 0 } };
+  const dye: Dye = { uCoat: { value: new Color() }, uCoatDark: { value: new Color() }, uBelly: { value: new Color() }, uScarf: { value: new Color() }, uWet: { value: 0 }, uMud: { value: 0 }, uWooden: { value: 0 } };
   const material = makePaint({ local: true, gobo: 0.45 }), shared = material.onBeforeCompile;
   material.onBeforeCompile = (s, gl) => {
     shared.call(material, s, gl);
@@ -997,6 +1000,19 @@ const sit: Act = (f, m) => {
   f.tail += -112 * RAD; f.tailCurl += -0.34; f.tailYaw = 0; f.lidL += 0.12; f.lidR += 0.12;
 };
 
+const dig: Act = (f, m) => {
+  const a = m.clock * TAU * 2.35, scoop = (1 + Math.sin(a)) / 2;
+  f.y = -0.07 - 0.095 * scoop; f.pitch = (17 + 26 * scoop) * RAD;
+  f.bend = (10 + 9 * scoop) * RAD; f.headPitch = 0.17 - 0.15 * scoop;
+  f.tail = -0.18 + scoop * 0.35; f.ears = -0.24; f.browTilt = 0.85; f.jaw = 0.14 * scoop;
+  for (const [side, x] of SIDES) {
+    const r = a + x * 0.2, pull = Math.cos(r);
+    reach(f, side, [0.19 - 0.065 * pull, 0.24 - 0.15 * Math.sin(r), 0.28 + 0.19 * pull],
+      [0.1, -0.78, 0.6], [-0.43, -0.4, -0.7], 0.55 - pull * 0.34, 0, 0.44);
+    step(f, side, [0.19, LEG.ankle[1], -0.07 + x * 0.06], 0.18);
+  }
+};
+
 const chew: Act = (f, m) => {
   const s = m.clock, bite = wave(s * 5), nibble = Math.max(0, bite), along = Math.sin(s * 1.15);
   sit(f, m);
@@ -1073,8 +1089,8 @@ function treadWater(f: Figure, clock: number): void {
 }
 
 /** A run below galloping speed is a brisk walk, and a long stand becomes a sit. */
-type Doing = Mode | 'gallop';
-const ACTS: Record<Doing, Act> = { stand, walk, run: walk, gallop, swim, air, flail, flop, ride, hold, rear, slap, sit, chew, carry, shove, wave: greet, shake, dizzy };
+type Doing = Mode | 'gallop' | 'dig';
+const ACTS: Record<Doing, Act> = { stand, walk, run: walk, gallop, swim, air, flail, flop, ride, hold, rear, slap, sit, dig, chew, carry, shove, wave: greet, shake, dizzy };
 /** Seconds to melt from the last pose into this one. */
 /** Things that can be done in deep water without having left it. */
 const AFLOAT: ReadonlySet<Mode> = new Set<Mode>(['swim', 'rear', 'slap', 'flop', 'dizzy']);
@@ -1255,6 +1271,7 @@ export class Beaver {
     this.settle(dt);
     this.footfalls(was, pose.speed);
     this.springs(dt, pose);
+    this.dye.uMud.value = clamp(this.dye.uMud.value + dt * (pose.digging ? 2.8 : -0.055 - pose.wet * 0.65));
     this.dye.uWet.value += (pose.wet - this.dye.uWet.value) * Math.min(1, dt * 6);
     this.shapeUp(pose.flip ?? this.somersault(dt));
     this.mount(dt);
@@ -1290,7 +1307,7 @@ export class Beaver {
   private choose(pose: Pose, dt: number): void {
     this.stood = pose.mode === 'stand' && Math.abs(pose.turn) < 0.2 ? this.stood + dt : 0;
     const quick = pose.speed > (this.doing === 'gallop' ? GALLOP - 0.4 : GALLOP);
-    const next: Doing = (pose.mode === 'run' || pose.mode === 'walk') && quick ? 'gallop' : this.stood > 6 ? 'sit' : pose.mode;
+    const next: Doing = pose.digging ? 'dig' : (pose.mode === 'run' || pose.mode === 'walk') && quick ? 'gallop' : this.stood > 6 ? 'sit' : pose.mode;
     // A second slap or flop in a row starts again only when the game leaves the mode in between.
     if (next === this.doing && pose.mode === this.asked) return;
     const same = ACTS[next] === ACTS[this.doing];

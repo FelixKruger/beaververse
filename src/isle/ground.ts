@@ -1,6 +1,6 @@
 // The ground of an island, and the grass on it. Its own colours and its own height map, so the town's land is never touched.
-import { BufferAttribute, BufferGeometry, Color, DataTexture, DataUtils, HalfFloatType, LinearFilter, Mesh, MeshLambertMaterial, RGBAFormat } from 'three';
-import type { IUniform } from 'three';
+import { BufferAttribute, BufferGeometry, Color, DataTexture, DataUtils, HalfFloatType, LinearFilter, Mesh, MeshLambertMaterial, RGBAFormat, Vector4 } from 'three';
+import type { IUniform, Object3D } from 'three';
 import { makeGrass } from '../engine/land.ts';
 import { clamp, fbm, lerp, noise3, smoothstep as ease } from '../engine/noise.ts';
 import { quality } from '../engine/quality.ts';
@@ -20,6 +20,8 @@ export function isleUniforms() {
   const c = () => ({ value: new Color() });
   return {
     uLandMap: { value: null as DataTexture | null }, uCoverMap: { value: null as DataTexture | null }, uMudMap: { value: null as DataTexture | null }, uLandHalf: { value: 1 }, uWaterY: { value: 0 },
+    uPrints: { value: Array.from({ length: 8 }, () => new Vector4(0, 0, -1000, 0)) },
+    uPress: { value: new Vector4() },
     uTone: { value: [new Color(), new Color(), new Color(), new Color()] },
     uShore: c(), uEarth: c(), uEarthDark: c(), uRock: c(), uRockDark: c(), uBed: c(), uShallow: c(), uDeepCol: c(), uSnow: { value: 0 },
   };
@@ -48,6 +50,7 @@ export class Field {
 }
 
 const GROUND_GLSL = /* glsl */ `
+uniform vec4 uPrints[8];
 uniform sampler2D uLandMap, uCoverMap, uMudMap; uniform float uLandHalf, uWaterY, uSnow;
 uniform vec3 uTone[4]; uniform vec3 uShore, uEarth, uEarthDark, uRock, uRockDark, uBed;
 vec2 landUv(vec2 xz) { return ((xz + uLandHalf) / (2.0 * uLandHalf) * ${CELLS.toFixed(1)} + 0.5) / ${N.toFixed(1)}; }`;
@@ -64,11 +67,14 @@ function groundMaterial(u: IsleUniforms): MeshLambertMaterial {
   m.defines = { ...(m.defines ?? {}), LAMPS: quality.lamps };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U, u);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos, vWN;').replace('#include <project_vertex>', 'vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normal;\n#include <project_vertex>');
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos, vWN; uniform vec4 uPress;').replace('#include <project_vertex>', 'transformed.y -= uPress.w*(1.0-smoothstep(0.0,uPress.z+0.001,distance(transformed.xz,uPress.xy))); vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normal;\n#include <project_vertex>');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\n${GLSL_WORLD}\n${GROUND_GLSL}\n${TONE_GLSL}\nvarying vec3 vWPos, vWN; vec3 gN; vec3 sunSeen = vec3(0.0);
+      .replace('#include <common>', `#include <common>\n${GLSL_WORLD}\n${GROUND_GLSL}\n${TONE_GLSL}\nvarying vec3 vWPos, vWN; vec3 gN; float gloss; vec3 sunSeen = vec3(0.0);
         vec3 groundColor() {
-          vec2 p = vWPos.xz; vec4 cv = texture2D(uCoverMap, landUv(p));
+          vec2 p = vWPos.xz;
+          vec3 mud = texture2D(uMudMap, ((p+uLandHalf)/(2.0*uLandHalf)*96.0+0.5)/97.0).rgb;
+          p += (texture2D(uDetailN,p*0.19+vec2(0.04,-0.023)*uTime).rg-0.5)*0.19*mud.b;
+          vec4 cv = texture2D(uCoverMap, landUv(p));
           float dist = length(cameraPosition - vWPos), near = 1.0 - smoothstep(8.0, 60.0, dist), up = vWPos.y - uWaterY;
           vec4 big = texture2D(uDetail, p * 0.031), fine = texture2D(uDetail, p * 0.21), grit = texture2D(uDetail, p * 0.83);
           float rag = (fine.r - 0.5) * 0.75 + (grit.a - 0.5) * 0.35;
@@ -104,7 +110,23 @@ function groundMaterial(u: IsleUniforms): MeshLambertMaterial {
           c = mix(c, uBed * (0.6 + 0.6 * fine.r), smoothstep(0.0, 2.6, -up) * 0.75);
           vec4 dent = WALLN(vec2(0.36), vec2(0.0)), ledge = WALLN(vec2(0.045, 0.17), wob * 0.35); vec3 cut = (mix(vec3(0.0, 0.0, 1.0), vec3(1.0, 0.0, 0.0), turn) * (dent.x - 0.5) * 0.9 + vec3(0.0, (dent.y - 0.5) * 0.9 + (ledge.w - 0.5) * 0.55, 0.0)) * steep;
           gN = normalize(n0 - vec3(tilt.x, 0.0, tilt.y) * near - cut * (0.35 + 0.65 * near));
-          return c * (1.0 - 0.38 * texture2D(uMudMap, (p + uLandHalf) / (uLandHalf * 2.0)).r);
+          float soil=smoothstep(0.11,0.68,mud.g+rag*0.42);
+          vec3 crumbs=mix(vec3(0.092,0.043,0.022),vec3(0.39,0.185,0.083),smoothstep(0.24,0.76,grit.r+0.26*rag));
+          crumbs*=0.36+0.64*grit.a+0.42*grit.g+0.53*pebble;
+          if(mud.g>0.12) for(int i=0;i<8;i++){
+            vec4 print=uPrints[i]; float age=uTime-print.z; if(age>32.0)continue;
+            vec2 a=p-print.xy;
+            a.x+=a.y*0.26*print.w;
+            a.x=abs(a.x);
+            float pad=length(a*vec2(0.85,1.3))-0.105;
+            float toes=min(length(a-vec2(0.047,0.135)),length(a-vec2(0.127,0.082)))-0.041;
+            crumbs*=1.0-0.63*(1.0-smoothstep(0.0,0.022,min(pad,toes)))*(1.0-age/32.0);
+          }
+          c=mix(c,crumbs,soil);
+          vec3 gravel=mix(vec3(0.072,0.049,0.038),vec3(0.37,0.31,0.23),smoothstep(0.18,0.68,grit.b+0.48*(grit.r-0.5)))*(0.32+fine.r+0.44*grit.a);
+          c=mix(c,gravel,mud.b);
+          gloss=max(mud.r,mud.g*0.54);
+          return c * (1.0 - 0.39 * gloss);
         }`)
       .replace('#include <lights_lambert_pars_fragment>', `
         varying vec3 vViewPosition; struct LambertMaterial { vec3 diffuseColor; float specularStrength; };
@@ -121,6 +143,8 @@ function groundMaterial(u: IsleUniforms): MeshLambertMaterial {
       .replace('vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;', `
         vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + diffuseColor.rgb * lampLight(vWPos + vec3(0.0, 0.15, 0.0), gN);
         outgoingLight += uRimCol * diffuseColor.rgb * pow(1.0 - max(dot(gN, normalize(cameraPosition - vWPos)), 0.0), 3.0) * 0.35;
+        vec3 eye=normalize(cameraPosition-vWPos);
+        outgoingLight += gloss*gloss*(0.22*skyColor(reflect(-eye,gN))*pow(1.0-clamp(dot(gN,eye),0.0,1.0),2.0)+0.58*uSunCol*pow(max(dot(gN,normalize(eye+uSunDir)),0.0),54.0));
         if (vWPos.y < uWaterY) { // sunlight broken by ripples, dancing on the bed
           vec2 q = vWPos.xz * 0.16; float k = min(texture2D(uDetail, q + uTime * 0.013).b, texture2D(uDetail, q * 1.31 - uTime * 0.011).b);
           outgoingLight += diffuseColor.rgb * uSunCol * pow(smoothstep(0.24, 0.0, k), 2.0) * 0.24 * smoothstep(-2.6, -0.3, vWPos.y - uWaterY); }`)
@@ -261,6 +285,26 @@ function floating(shape: Shape): BufferGeometry {
   return g;
 }
 
+/** The planted flower and fern cards have fixed seats, unlike the wrapping meadow. */
+export function trimBank(plants: Object3D[], u: IsleUniforms): void {
+  for (const mesh of plants) {
+    if (!(mesh instanceof Mesh) || !['tufts', 'fronds'].includes(mesh.name)) continue;
+    const kept = mesh.material as MeshLambertMaterial, m = Object.assign(kept.clone(), { defines: { ...kept.defines } });
+    const base = mesh.name === 'tufts' ? 'aSeat.xz' : 'instanceMatrix[3].xz';
+    m.onBeforeCompile = (s, gl) => {
+      kept.onBeforeCompile(s, gl);
+      Object.assign(s.uniforms, u);
+      s.vertexShader = s.vertexShader.replace('void main()', 'uniform sampler2D uMudMap;\nvoid main()').replace('vWPos = transformed;', `
+        vec3 bank = texture2D(uMudMap, ((${base} + uLandHalf) / (2.0*uLandHalf)*96.0+0.5)/97.0).rgb;
+        if(max(bank.b,bank.g)>0.055) transformed.y -= 8.0;
+        vWPos = transformed;`);
+    };
+    m.customProgramCacheKey = () => 'bank-' + kept.customProgramCacheKey();
+    mesh.geometry.addEventListener('dispose', () => m.dispose());
+    mesh.material = m;
+  }
+}
+
 /** The engine's grass, standing on this island and dyed its colours. */
 export function isleGrass(u: IsleUniforms): Mesh {
   const low = quality.land < 130, span = low ? 30.5 : 42.5, grass = makeGrass(span, low ? 3200 : quality.land > 200 ? 16500 : 11000, CELLS);
@@ -271,7 +315,7 @@ export function isleGrass(u: IsleUniforms): Mesh {
       kept.onBeforeCompile(s, gl);
       Object.assign(s.uniforms, u as Record<string, IUniform>);
       s.vertexShader = s.vertexShader.replace(/vec3 grassTone\(vec2 xz\) \{[\s\S]*?\n\}/, `uniform vec3 uTone[4]; uniform float uSnow;\n${TONE_GLSL}`);
-      s.vertexShader = s.vertexShader.replace('void main()', 'uniform sampler2D uMudMap;\nvoid main()').replace('float gust = gustAt(xz);', 'keep *= 1.0 - texture2D(uMudMap, (xz + uLandHalf) / (2.0 * uLandHalf)).r; float gust = gustAt(xz);');
+      s.vertexShader = s.vertexShader.replace('void main()', 'uniform sampler2D uMudMap;\nvoid main()').replace('float gust = gustAt(xz);', 'vec3 mud=texture2D(uMudMap, ((xz+uLandHalf)/(2.0*uLandHalf)*96.0+0.5)/97.0).rgb; keep *= 1.0-smoothstep(0.02,0.14,max(mud.g,max(mud.b,mud.r*0.28))); float gust = gustAt(xz);');
     };
     m.customProgramCacheKey = () => key;
     mesh.material = m;
