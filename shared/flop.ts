@@ -68,6 +68,8 @@ export class FlopBook {
     Object.assign(flop, judge(flop)); this.pending.push(flop); return flop;
   }
   forget(by: string): void { this.flights.delete(by); this.board.delete(by); }
+  /** Not only their flight: their name comes off the board too. */
+  erase(by: string): void { this.forget(by); this.last.delete(by); this.best = this.best.filter((f) => f.by !== by); this.pending = this.pending.filter((f) => f.by !== by); }
   private resetNight(now: number): void { const n = Math.floor((now - 12 * 3600000) / 86400000); if (n !== this.night) { this.night = n; this.best = []; this.pending = []; this.last.clear(); this.flights.clear(); this.board.clear(); } }
   step(now: number): Flop[] {
     this.resetNight(now);

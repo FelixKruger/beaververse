@@ -94,7 +94,7 @@ export async function open(settings: Settings): Promise<Running> {
     socket.on('close', () => { clearTimeout(late); live.disconnect(line); });
     socket.on('message', (data, binary) => {
       line.alive = true;
-      if (closing || !line.allow.take(now())) return;
+      if (closing || !live.mayHear(line)) return;
       const text = binary ? '' : String(data);
       let message: unknown = null;
       try { message = JSON.parse(text); } catch { /* answered below, like anything else that makes no sense */ }

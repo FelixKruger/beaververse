@@ -198,7 +198,7 @@ export class Panels {
 
   isle(): (Node | null)[] {
     const { isle } = this.data!, on = this.on;
-    const opener = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async () => { const file = opener.files?.[0]; if (file) on.isle('open-file', await file.text()); opener.value = ''; } });
+    const opener = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async () => { const file = opener.files?.[0]; if (file) on.isle('open-file', file.size > 1_000_000 ? '' : await file.text()); opener.value = ''; } });
     const open = press(ISLE.open, () => opener.click(), 'card');
     const git = section(ISLE.git, words(isle.repo ? ISLE.gitLinked(isle.repo) : ISLE.gitMore), isle.repo ? null : this.field(ISLE.gitField, [ISLE.gitGhost], ISLE.gitGo, (text) => {
       const repo = /^(?:https?:\/\/)?(?:www\.)?(?:github\.com\/)?([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(text)?.[1];

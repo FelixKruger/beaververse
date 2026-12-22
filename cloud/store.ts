@@ -8,7 +8,7 @@ export function cloudStore(storage: Storage, seed?: unknown): Store {
   sql.exec('CREATE TABLE IF NOT EXISTS picture (part INTEGER PRIMARY KEY, seq INTEGER NOT NULL, body TEXT NOT NULL)');
   sql.exec('CREATE TABLE IF NOT EXISTS private (key TEXT PRIMARY KEY, body TEXT NOT NULL)');
   return {
-    seed,
+    seed, roomy: true,
     privateGet(key) { return String([...sql.exec('SELECT body FROM private WHERE key = ?', key)][0]?.body ?? '') || null; },
     privateSet(key, value) { storage.transactionSync(() => { sql.exec("UPDATE private SET body = printf('%*s', length(CAST(body AS BLOB)), '') WHERE key = ?", key); if (value === null) sql.exec('DELETE FROM private WHERE key = ?', key); else sql.exec('INSERT INTO private VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET body=excluded.body', key, value); }); },
     erase(world, owner) {
@@ -34,6 +34,11 @@ export function cloudStore(storage: Storage, seed?: unknown): Store {
       const body = JSON.stringify(world);
       storage.transactionSync(() => {
         const seq = Number([...sql.exec('SELECT coalesce(max(seq),0) AS seq FROM events')][0]!.seq);
+        const before = Number([...sql.exec('SELECT coalesce(max(seq),0) AS seq FROM picture')][0]!.seq);
+        // The picture holds every island as it is now, so the heavy steps that led there may go, wiped first. The small facts stay for good,
+        // and so does the newest row, whatever its size: without it the next fact would be given a number the picture already covers.
+        sql.exec("UPDATE events SET body = printf('%*s', length(CAST(body AS BLOB)), '') WHERE seq > ? AND seq < ? AND length(body) > 4000", before, seq);
+        sql.exec("DELETE FROM events WHERE seq > ? AND seq < ? AND body LIKE ' %'", before, seq);
         sql.exec("UPDATE picture SET body = printf('%*s', length(CAST(body AS BLOB)), '')");
         sql.exec('DELETE FROM picture');
         // 128k UTF-16 units is at most 512k UTF-8 bytes, comfortably below 2 MB.

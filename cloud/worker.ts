@@ -44,7 +44,7 @@ export class Town extends DurableObject<Env> {
       const late = setTimeout(() => { if (!line.said) socket.close(4000,'No hello'); }, 10_000);
       socket.addEventListener('message', event => {
         line.alive = true;
-        if (!line.allow.take(Date.now())) return;
+        if (!this.town.mayHear(line)) return;
         if (typeof event.data !== 'string' || new TextEncoder().encode(event.data).length > HEAVIEST) { socket.close(1009,'Too big'); return; }
         let message: unknown; try { message = JSON.parse(event.data); } catch { message = null; }
         try { this.town.hear(line, message, event.data.length); } catch (error) { console.error(error); socket.close(1011,'Please return'); }

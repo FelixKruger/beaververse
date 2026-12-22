@@ -8,7 +8,7 @@ export function forgotten(world: World, owner: string, take: boolean): World {
   // News can quote a departed person's name or wish. Those lines go. Everybody else keeps theirs.
   const name = world.people[owner]?.name, said = world.wishes.filter((n) => n.by === owner).map((n) => n.text), theirs = new Set(Object.values(world.pieces).flat().filter((p) => p.by === owner).map((p) => p.id));
   delete w.news[owner];
-  for (const [who, notes] of Object.entries(w.news)) w.news[who] = notes.filter((n) => !(name && n.text.includes(name)) && !said.some((t) => n.text.includes(t)) && !(n.about && theirs.has(n.about)));
+  for (const [who, notes] of Object.entries(w.news)) w.news[who] = notes.filter((n) => n.who !== owner && !(name && n.text.includes(name)) && !said.some((t) => n.text.includes(t)) && !(n.about && theirs.has(n.about)));
   for (const [key, ids] of Object.entries(w.reports)) w.reports[key] = ids.filter(id => id !== owner);
   const logs = <T extends { by: string; maker?: string; mark: number }>(all: T[]) => all.filter(n => !(take && n.by === owner)).map(n => n.by === owner ? { ...n, by: 'forgotten', maker: undefined, mark: 0 } : n);
   w.rim = logs(w.rim); for (const b of w.bands) b.logs = logs(b.logs);

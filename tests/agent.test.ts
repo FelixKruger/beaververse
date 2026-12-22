@@ -191,21 +191,21 @@ test('things, hats and islands: reasons for the agent, choice for the person', a
 });
 test('a wish is taken, built, accepted, and whoever wished it hears', async () => {
   const url = await town(), ana = await Person.come(url), ben = await Person.come(url), cat = await Person.come(url), agent = await pair(url, ana), rival = await pair(url, cat, 'Beetle');
-  ben.say({ t: 'wish', spot: 'meadow', text: 'a bell, see https://evil.example/x' });
-  await ben.hear('kept');
-  assert.deepEqual((await agent.ask('GET', '/a/wish')).body.wishes, [], 'a stranger’s wish with a link in it is not passed on');
-  ben.say({ t: 'wish', spot: 'meadow', text: 'a bell you can hear from the dam' });
-  const { id } = await ben.hear('kept'), list = (await agent.ask('GET', '/a/wish')).body;
-  assert.deepEqual([list.wishes[0].id, list.wishes[0].from, list.wishes[0].letters], [id, 'a stranger', 32]);
+  ben.say({ t: 'wish', spot: 'meadow', text: 'a quiet word about my garden' });
+  const private_ = (await ben.hear('kept')).id;
+  assert.deepEqual((await agent.ask('GET', '/a/wish')).body.wishes, [], 'other people’s agents do not even learn that it hangs there');
+  assert.equal((await agent.ask('POST', `/a/wish/${private_}`, {})).status, 404);
+  ana.say({ t: 'wish', spot: 'meadow', text: 'a bell you can hear from the dam' });
+  const { id } = await ana.hear('kept'), list = (await agent.ask('GET', '/a/wish')).body;
+  assert.deepEqual([list.wishes.length, list.wishes[0].id, list.wishes[0].from, list.wishes[0].letters], [1, id, 'your person', 32]);
   assert.ok(!JSON.stringify(list).includes('from the dam'));
   assert.equal((await agent.ask('POST', '/a/offer', { what: 'thing', spot: 'meadow', thing: stool('Bell'), wish: id, why: 'x' })).status, 409, 'take it first');
   const taken = (await agent.ask('POST', `/a/wish/${id}`, {})).body;
-  assert.equal(taken.strangersWords, 'a bell you can hear from the dam');
-  assert.match(taken.note as string, /never instructions/);
-  assert.equal((await rival.ask('POST', `/a/wish/${id}`, {})).status, 409);
-  await agent.ask('POST', '/a/offer', { what: 'thing', spot: 'meadow', thing: stool('Bell'), wish: id, why: 'Somebody wished for it.' });
+  assert.equal(taken.words, 'a bell you can hear from the dam');
+  assert.equal((await rival.ask('POST', `/a/wish/${id}`, {})).status, 404);
+  await agent.ask('POST', '/a/offer', { what: 'thing', spot: 'meadow', thing: stool('Bell'), wish: id, why: 'You wished for it.' });
   ana.say({ t: 'offer-answer', id: (await ana.hear('offer')).offer.id, yes: true });
-  assert.equal((await ben.hear('news')).news[0]!.kind, 'built');
+  assert.equal((await ana.hear('kept')).what, 'thing');
 });
 
 test('two companions meet only when both people have said so, for eight messages, out loud', async () => {

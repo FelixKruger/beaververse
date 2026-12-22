@@ -1,5 +1,6 @@
 // An island is a whole small world in one JSON file. Put `beaververse.json` in any public GitHub repository and people can sail to it.
 import { readThing } from './thing.ts';
+import { readLine } from './words.ts';
 import type { Thing } from './thing.ts';
 import { readEarth } from './earth.ts';
 import type { Earth } from './earth.ts';
@@ -59,7 +60,7 @@ export function readIsle(raw: unknown): Isle | null {
     things.push({ id: String(o.id ?? things.length).slice(0, 40), thing: t.thing, at: [n(at[0], -120, 120, 0), n(at[1], -20, 80, 0), n(at[2], -120, 120, 0)], yaw: n(o.yaw, -7, 7, 0), size: n(o.size, 0.3, 4, 1), ...(typeof o.by === 'string' ? { by: o.by.slice(0, 40) } : {}) });
   }
   return {
-    v: 1, name: (typeof r.name === 'string' && r.name.trim().slice(0, 40)) || d.name, seed: Math.floor(n(r.seed, 0, 2 ** 31, 1)),
+    v: 1, name: (typeof r.name === 'string' && readLine(r.name.slice(0, 40), 40)) || d.name, seed: Math.floor(n(r.seed, 0, 2 ** 31, 1)),
     land: { shape: pick(LANDS, land.shape, 'round'), size: n(land.size, 14, 70, 34), height: n(land.height, 1, 40, 6), color: tone(land.color, d.land.color) },
     sky: { hour: n(sky.hour, 0, 1, 0.36), tint: tone(sky.tint, '#ffffff'), stars: n(sky.stars, 0, 1, 0.5) },
     air: { gravity: n(air.gravity, 0.15, 2, 1), wind: n(air.wind, 0, 2, 0.5), mist: n(air.mist, 0, 1, 0.4) },

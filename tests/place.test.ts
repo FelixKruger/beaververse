@@ -15,7 +15,7 @@ function meet(friends: boolean) {
 }
 
 test('a friend is sent the island you sailed to, and so is one who arrives later', () => {
-  const { room, come, places } = meet(true), isle = { ...plainIsle(7), name: 'Up' };
+  const { room, come, places } = meet(true), isle = { ...plainIsle(7), name: 'Up', door: 'link' as const };
   assert.equal(room.handle('a', { t: 'place', where: 'own:abc', isle }), null);
   assert.equal(places('b')[0]?.isle?.name, 'Up');
   assert.equal(places('a').length, 0, 'you do not need telling');
@@ -28,7 +28,7 @@ test('a friend is sent the island you sailed to, and so is one who arrives later
 test('strangers learn that you left, but are never sent an island you wrote', () => {
   const { room, places } = meet(false);
   room.handle('a', { t: 'place', where: 'own:abc', isle: plainIsle(7) });
-  assert.equal(places('b')[0]?.where, 'own:abc');
+  assert.equal(places('b')[0]?.where, 'away', 'not even which one');
   assert.equal(places('b')[0]?.isle, undefined);
 });
 

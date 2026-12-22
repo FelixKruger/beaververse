@@ -1,6 +1,6 @@
 // The town is both resource and authorization server. Only token digests reach durable storage.
 import { createHash, randomBytes } from 'node:crypto';
-import { Allowance } from '../shared/room.ts';
+import { Allowance, paced } from '../shared/room.ts';
 import type { Ledger, Store } from '../shared/room.ts';
 import { editNotebook, emptyNotebook } from '../shared/notes.ts';
 import type { Notebook, NoteEdit } from '../shared/notes.ts';
@@ -93,10 +93,8 @@ export class OAuth {
   challenge(origin: string): string { return `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp", scope="light"`; }
   /** Each address has its own pace for each thing it asks. Big services send everybody's agents from a few addresses, so tickets are generous. */
   private pace(address: string, what: 'signup' | 'ask' | 'ticket'): void {
-    if (this.rates.size > 5000) this.rates.clear();
     const id = `${what} ${address}`, [most, perSecond] = ({ signup: [20, 0.1], ask: [30, 0.3], ticket: [120, 2] } as const)[what];
-    let r = this.rates.get(id); if (!r) this.rates.set(id, r = new Allowance(most, perSecond));
-    if (!r.take(this.now()) || (what === 'signup' && !this.signups.take(this.now()))) throw new Error('Too many tries. Give it a minute.');
+    if (!paced(this.rates, id, () => new Allowance(most, perSecond)).take(this.now()) || (what === 'signup' && !this.signups.take(this.now()))) throw new Error('Too many tries. Give it a minute.');
   }
   /** Programs that signed up and were never let in make room for new ones, the oldest first. */
   private room(): boolean {
@@ -114,6 +112,7 @@ export class OAuth {
   }
   private async findClient(id: string): Promise<Client> {
     const known = this.state.clients.find(c => c.client_id === id); if (known && (!id.startsWith('https:') || this.now()-known.at<3600_000)) return known;
+    if (!this.cimd) throw new Error('Use dynamic registration for this client.');
     const u = new URL(id);
     // No general-purpose server-side URL fetch. Official client documents are public; other clients can use DCR.
     if (u.protocol !== 'https:' || u.username || u.password || u.port || u.hash || u.search || !['claude.ai','chatgpt.com','openai.com','developers.openai.com'].includes(u.hostname)) throw new Error('Use dynamic registration for this client.');
@@ -135,32 +134,37 @@ export class OAuth {
       if (p.startsWith('/me/')) {
         const key = request.headers.get('authorization')?.replace(/^Bearer /,'') ?? '', person = this.ledger.remember(key);
         if (!person) return json({ why:'Your beaver key is needed.' },401);
-        if(this.owners.size>5000)this.owners.clear();let allowance=this.owners.get(person.id);if(!allowance)this.owners.set(person.id,allowance=new Allowance(30,2));if(!allowance.take(this.now()))return json({why:'Give the notebook a moment.'},429);
+        if(!paced(this.owners,person.id,()=>new Allowance(30,2)).take(this.now()))return json({why:'Give the notebook a moment.'},429);
+        const still = () => this.ledger.find(key)?.keeper.id === person.id;
         if(p === '/me/identity' && request.method === 'GET') return json({name:person.name,coat:person.coat});
         if(p === '/me/archive' && request.method === 'GET') {const w=this.ledger.world;return json({v:1,name:person.name,coat:person.coat,islands:Object.entries(w.isles).filter(([key,i])=>(i.by??key)===person.id).map(([,i])=>i),logs:[...w.rim,...w.bands.flatMap(b=>b.logs)].filter(n=>n.by===person.id),things:Object.values(w.pieces).flat().filter(p=>p.by===person.id),wishes:w.wishes.filter(n=>n.by===person.id)});}
         if (request.method !== 'GET' && (request.headers.get('origin') !== origin || !request.headers.get('content-type')?.startsWith('application/json'))) return json({ why:'Use the town page.' },403);
         if (p === '/me/notebook') {
           if (request.method === 'GET') return json(this.book(person.id));
           if (request.method === 'POST') {
-            const op = await smallJson(request, 40_000), b = this.book(person.id);
+            const op = await smallJson(request, 40_000);
+            // They may have asked to be forgotten while this was still arriving.
+            if (!still()) return json({ why:'Your beaver key is needed.' },401);
+            const b = this.book(person.id);
             if (op.action === 'allow') { if (typeof op.yes !== 'boolean') throw new Error('Choose yes or no.'); b.agent = op.yes; this.putBook(person.id,b); return json(b); }
             const next = editNotebook(b, op as unknown as NoteEdit, person.name,this.now(),secret()); this.putBook(person.id,next); return json(next);
           }
         }
         if (p === '/me/agents') {
           if (request.method === 'GET') return json(this.state.grants.filter(g => g.owner === person.id).map(({ id,name,last,client }) => ({id,name,last,client})));
-          if (request.method === 'POST') { const b = await smallJson(request,2000); const g = this.state.grants.find(g => g.id === b.id && g.owner === person.id); if (g) this.revoke(g.id); return json({ok:true}); }
+          if (request.method === 'POST') { const b = await smallJson(request,2000); if (!still()) return json({ why:'Your beaver key is needed.' },401); const g = this.state.grants.find(g => g.id === b.id && g.owner === person.id); if (g) this.revoke(g.id); return json({ok:true}); }
         }
         if (p === '/me/forget' && request.method === 'POST') {
           if (!this.farewells.take(this.now())) return json({why:'Give it a minute, then try again.'},429);
           const b = await smallJson(request,2000); if (b.confirm !== 'forget' || typeof b.take !== 'boolean') throw new Error('Please choose clearly.');
+          if (!still()) return json({ why:'Your beaver key is needed.' },401);
           for (const g of this.state.grants.filter(g => g.owner === person.id)) this.revoke(g.id);
           this.revoked(person.id); this.ledger.forget(person.id,b.take,key); this.erased(); return json({ok:true});
         }
       }
       if (p === '/oauth/register' && request.method === 'POST') {
         this.pace(address, 'signup'); if (!this.room()) return json({error:'temporarily_unavailable'},429);
-        const c = this.client(await smallJson(request,16_000), secret()); this.state.clients.push(c); this.save(); return json({...c, client_id_issued_at: Math.floor(c.at/1000), grant_types:['authorization_code','refresh_token'], response_types:['code']},201);
+        const c = this.client(await smallJson(request,16_000), secret()); if (!this.room()) return json({error:'temporarily_unavailable'},429); this.state.clients.push(c); this.save(); return json({...c, client_id_issued_at: Math.floor(c.at/1000), grant_types:['authorization_code','refresh_token'], response_types:['code']},201);
       }
       if (p === '/oauth/authorize' && request.method === 'GET') {
         this.pace(address, 'ask');
@@ -174,7 +178,7 @@ export class OAuth {
         const id = secret(), csrf = secret(), cookie = secret();
         this.pending.set(id, { client:c, redirect, challenge:q.get('code_challenge')!, state:q.get('state') ?? '', resource:origin+'/mcp', csrf:hash(csrf), cookie:hash(cookie), until:this.now()+10*MIN });
         const nonce = secret();
-        return new Response(connectPage(id,csrf,c.client_name,redirect,nonce), { headers:{ 'Content-Type':'text/html; charset=utf-8', 'Cache-Control':'no-store', 'Referrer-Policy':'no-referrer', 'X-Frame-Options':'DENY', 'Content-Security-Policy':`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`, 'Set-Cookie':`nearly_oauth=${cookie}; Path=/oauth; HttpOnly; SameSite=Strict; Max-Age=600${url.protocol === 'https:' ? '; Secure' : ''}` } });
+        return new Response(connectPage(id,csrf,c.client_name,redirect,nonce,c.client_id), { headers:{ 'Content-Type':'text/html; charset=utf-8', 'Cache-Control':'no-store', 'Referrer-Policy':'no-referrer', 'X-Frame-Options':'DENY', 'Content-Security-Policy':`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`, 'Set-Cookie':`nearly_oauth=${cookie}; Path=/oauth; HttpOnly; SameSite=Strict; Max-Age=600${url.protocol === 'https:' ? '; Secure' : ''}` } });
       }
       if (p === '/oauth/approve' && request.method === 'POST') {
         if (request.headers.get('origin') !== origin || !request.headers.get('content-type')?.startsWith('application/json')) return json({error:'access_denied'},403);
@@ -193,10 +197,10 @@ export class OAuth {
         if (!request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded')) throw new Error('Use form fields.');
         const b = new URLSearchParams(await smallText(request,8000));
         if(b.has('client_assertion') || b.has('client_secret') || request.headers.has('authorization'))return json({error:'invalid_client'},400);
+        const d = hash(b.get('code') ?? ''), c = this.codes.get(d); if (b.has('code')) this.codes.delete(d);
         if ([...b.keys()].some(k => b.getAll(k).length !== 1) || b.get('resource') !== origin+'/mcp') return json({error:'invalid_target'},400);
         let g: Remembered | undefined, family = secret();
         if (b.get('grant_type') === 'authorization_code') {
-          const d = hash(b.get('code') ?? ''), c = this.codes.get(d); this.codes.delete(d);
           if (!c || c.until < this.now() || c.client !== b.get('client_id') || c.resource !== b.get('resource') || c.redirect !== b.get('redirect_uri') || !/^[\w.~\-]{43,128}$/.test(b.get('code_verifier') ?? '') || createHash('sha256').update(b.get('code_verifier')!).digest('base64url') !== c.challenge) return json({error:'invalid_grant'},400);
           // Only now does it exist: a yes that was never collected leaves nothing behind.
           if (!this.ledger.world.people[c.owner]) return json({error:'invalid_grant'},400);
@@ -208,7 +212,8 @@ export class OAuth {
           const again = part === g.before && this.now() - (g.turned ?? 0) < GRACE;
           if (part !== g.refresh && !again) { this.revoke(g.id); return json({error:'invalid_grant'},400); }
           family = t.slice(43, 86);
-          if (!again) { g.before = g.refresh; g.turned = this.now(); }
+          // The lost answer is repeated once. A third use of the same ticket is somebody else.
+          if (again) delete g.before; else { g.before = g.refresh; g.turned = this.now(); }
         } else return json({error:'unsupported_grant_type'},400);
         if (!g) return json({error:'invalid_grant'},400);
         const access = secret(), part = secret();

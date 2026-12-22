@@ -5,7 +5,7 @@ import type { Settings } from '../ui/contract.ts';
 import { saveKey, currentTown } from '../net/town.ts';
 import { tier } from '../engine/quality.ts';
 
-export interface Save { key: string | null; name: string | null; coat: Coat; visits: number; rode: boolean; done: string[]; taste: string | null; settings: Settings; isle: Isle | null; islands: OwnIsle[]; pendingIslands: OwnIsle[]; removed: RemovedIsle | null; last: number }
+export interface Save { key: string | null; name: string | null; coat: Coat; visits: number; rode: boolean; done: string[]; taste: string | null; settings: Settings; isle: Isle | null; islands: OwnIsle[]; pendingIslands: OwnIsle[]; removed: RemovedIsle | null; /** Whose islands these are. */ isleOwner?: string; last: number }
 
 const SCARVES = ['#3c4a86', '#c4473a', '#d08a2e', '#4d7f57', '#8a4f7d', '#2f7f8c'];
 const fresh = (): Save => ({

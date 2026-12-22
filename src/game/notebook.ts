@@ -1,6 +1,6 @@
 import { checkNotebook, editNotebook, emptyNotebook } from '../../shared/notes.ts';
 import type { Notebook, NoteEdit } from '../../shared/notes.ts';
-import { newId } from '../../shared/room.ts';
+import { newId, sha256 } from '../../shared/room.ts';
 import { currentTown, saveKey } from '../net/town.ts';
 export const privateKey = (): string => { try { return JSON.parse(localStorage.getItem(saveKey()) ?? (currentTown()===location.origin?localStorage.getItem('beaver.save'):null) ?? '{}').key ?? ''; } catch { return ''; } };
 export async function privateCall(path: string, body?: unknown): Promise<Response> {
@@ -10,12 +10,22 @@ export async function privateCall(path: string, body?: unknown): Promise<Respons
 interface Local { book: Notebook; pending: NoteEdit[] }
 export class Notes {
   book = emptyNotebook(); pending = false;
-  private readonly slot = saveKey()+':notes';
+  /** One drawer for each beaver who has used this browser. */
+  private get slot(): string {
+    const key = privateKey(), plain = saveKey()+':notes';
+    if (!key) return plain;
+    const own = plain+':'+sha256(key).slice(0,16), loose = localStorage.getItem(plain);
+    // Written before the town had given this beaver a key, or by an older version that had a single drawer.
+    if (loose) { if (localStorage.getItem(own) === null) localStorage.setItem(own, loose); localStorage.removeItem(plain); }
+    return own;
+  }
   changed: () => void = () => {};
   constructor() { this.read(); window.addEventListener('storage',e => { if(e.key === this.slot){this.read();this.changed();} }); }
   private read(): Local { let local:Local = {book:emptyNotebook(),pending:[]}; try {local=JSON.parse(localStorage.getItem(this.slot)??JSON.stringify(local));}catch{/* empty */} this.book=local.book;this.pending=!!local.pending.length;return local; }
   private write(local: Local): void { const text=JSON.stringify(local),changed=text!==localStorage.getItem(this.slot);localStorage.setItem(this.slot,text);this.book=local.book;this.pending=!!local.pending.length;if(changed)this.changed(); }
   private async lock(run: () => Promise<void> | void): Promise<void> { if(navigator.locks) await navigator.locks.request(this.slot,run);else await run(); }
+  /** Everything this browser holds of this beaver's notes. Call it while their key is still known. */
+  wipe(): void { localStorage.removeItem(this.slot); this.book = emptyNotebook(); this.pending = false; }
   async edit(op: NoteEdit): Promise<void> {
     await this.lock(() => {
       const local=this.read(),book=editNotebook(local.book,op,'You',Date.now(),newId('n')),earlier=local.pending.find(q=>q.id===op.id);

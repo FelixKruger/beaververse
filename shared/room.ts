@@ -34,10 +34,16 @@ export const RULES = {
   glowing: 10,
   lineLetters: 240,
   hat: 1.4,
+  /** What the whole town can hold. One stubborn visitor must never be able to fill it for everybody. */
+  versions: 80, wishesEach: 12, wishes: 20_000, beavers: 60_000, isles: 4_000, isleLetters: 30_000_000,
+  /** Lasting facts in one UTC day, from everybody together. Cloudflare's free day has room for about four times as many rows. */
+  factsADay: 24_000,
 } as const;
 /** The spot where Old Plonk's hats stand. */
 export const PLONK = 'plonk';
 export const RIVER = 'river';
+/** What others are told when somebody is on an island that is not theirs to know about. */
+export const AWAY = 'away';
 /** Whoever builds wishes while everyone sleeps. */
 export const NIGHT = 'night';
 
@@ -48,7 +54,8 @@ export interface Keeper { id: string; hash: string; name: string; chosen: boolea
 /** One version of something standing in a spot. `room` is the friends room it was made in. */
 export interface Piece { id: string; spot: string; thing: Thing; by: string; mark: number; at: number; from?: string; rings: { by: string; mark: number }[]; state: 'shown' | 'waiting'; room: string | null }
 export interface KeptWish extends Wish { room: string | null }
-interface Note extends News { about?: string; n?: number }
+/** `who` is the person the line talks about, so it can go when they do. It never leaves the server. */
+interface Note extends News { about?: string; n?: number; who?: string }
 
 export interface World {
   /** Which ring is on the rim now, counting from 1. */
@@ -104,6 +111,8 @@ export interface Store {
   snapshot(world: World): void;
   /** Facts somebody else has written to the same place since we last looked. */
   others(): Fact[];
+  /** True where there is far more room than in a browser tab, so the whole picture is written less often. */
+  readonly roomy?: boolean;
   /** A town file (see writeTown) to start from when nothing has been kept yet. */
   readonly seed?: unknown;
 }
@@ -223,6 +232,14 @@ export class Allowance {
   }
 }
 
+/** One allowance for each name, for at most five thousand names. The oldest makes room, so nobody can wipe everybody's by turning up with many. */
+export function paced(all: Map<string, Allowance>, name: string, fresh: () => Allowance): Allowance {
+  const allow = all.get(name) ?? fresh();
+  all.delete(name); all.set(name, allow);
+  if (all.size > 5000) all.delete(all.keys().next().value!);
+  return allow;
+}
+
 type Fields = Record<string, unknown>;
 const fields = (v: unknown): Fields => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Fields) : {});
 const within = (v: unknown, lo: number, hi: number): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi ? v : null);
@@ -282,7 +299,7 @@ function freshRing(at: number, random: () => number): RimLog[] {
 // ---------------------------------------------------------------- facts into world
 
 const emptyWorld = (): World => ({ ring: 1, rim: [], full: null, bands: [], pieces: {}, verdicts: {}, reports: {}, wishes: [], isles: {}, links: {}, people: {}, news: {}, removed: {} });
-const NEWS_KEPT = 20;
+const NEWS_KEPT = 20, MONTH = 30 * 86_400_000;
 const slotPlace = (slot: number): P3 => { const { x, z } = slotAt(slot); return [round(x, 100), POND.rim, round(z, 100)]; };
 const spotPlace = (spot: string): P3 => SPOTS.find((s) => s.id === spot)?.at ?? [BELL.x, POND.rim, -POND.f];
 
@@ -335,7 +352,7 @@ function change(w: World, f: Fact): Told[] {
       if (k) k.logs++;
       if (w.rim.length === SLOTS) w.full = f.at;
       const across = w.rim.find((l) => l.slot === facing(log.slot));
-      if (across && across.by !== log.by) tell(across.by, { kind: 'answered', at: f.at, text: `${nameOf(w, log.by)} set a log across the water from yours. They sound together now.`, go: slotPlace(log.slot) });
+      if (across && across.by !== log.by) tell(across.by, { kind: 'answered', at: f.at, who: log.by, text: `${nameOf(w, log.by)} set a log across the water from yours. They sound together now.`, go: slotPlace(log.slot) });
       break;
     }
     case 'raise': {
@@ -346,8 +363,10 @@ function change(w: World, f: Fact): Told[] {
     }
     case 'piece': {
       const { piece } = f, before = piece.from ? pieceById(w, piece.from) : null;
-      (w.pieces[piece.spot] ??= []).push(piece);
-      if (before && before.by !== piece.by && piece.state === 'shown') tell(before.by, { kind: 'changed', at: f.at, text: piece.spot === PLONK ? `${nameOf(w, piece.by)} gave Old Plonk a new hat. Yours is safe in the box.` : `${nameOf(w, piece.by)} carried on with your "${before.thing.name}". Your mark is still on it.`, go: spotPlace(piece.spot) });
+      const versions = (w.pieces[piece.spot] ??= []);
+      versions.push(piece);
+      if (versions.length > RULES.versions) { const [old] = versions.splice(0, 1); delete w.verdicts[old!.id]; delete w.reports[old!.id]; }
+      if (before && before.by !== piece.by && piece.state === 'shown') tell(before.by, { kind: 'changed', at: f.at, who: piece.by, text: piece.spot === PLONK ? `${nameOf(w, piece.by)} gave Old Plonk a new hat. Yours is safe in the box.` : `${nameOf(w, piece.by)} carried on with your "${before.thing.name}". Your mark is still on it.`, go: spotPlace(piece.spot) });
       break;
     }
     case 'undo': {
@@ -391,7 +410,7 @@ function change(w: World, f: Fact): Told[] {
     }
     case 'isle-earth': { const i = Object.values(w.isles).find(i => i.id === f.id); if (i) { i.isle = { ...i.isle, earth: patchEarth(i.isle.earth, f.patch) }; i.at = f.at; } break; }
     case 'isle-put': { const key = Object.keys(w.isles).find((k) => w.isles[k]!.id === f.id) ?? f.id; w.isles[key] = { id: f.id, by: f.by, isle: f.isle, at: f.at, ...(f.repo ? { repo: f.repo } : {}) }; break; }
-    case 'isle-delete': { const key = Object.keys(w.isles).find((k) => w.isles[k]!.id === f.id); if (key) { const i = w.isles[key]!; w.removed[f.by] = { id: i.id, isle: i.isle, at: i.at, deleted: f.at, ...(i.repo ? { repo: i.repo } : {}) }; delete w.isles[key]; if (key === f.by) delete w.links[f.by]; } break; }
+    case 'isle-delete': { const key = Object.keys(w.isles).find((k) => w.isles[k]!.id === f.id); if (key) { const i = w.isles[key]!; w.removed[f.by] = { id: i.id, isle: i.isle, at: i.at, deleted: f.at, ...(i.repo ? { repo: i.repo } : {}) }; delete w.isles[key]; if (key === f.by) delete w.links[f.by]; } for (const [by, i] of Object.entries(w.removed)) if (f.at - i.deleted > MONTH) delete w.removed[by]; break; }
     case 'isle-restore': { const i = w.removed[f.by]; if (i?.id === f.id) { w.isles[i.id] = { id: i.id, by: f.by, isle: i.isle, at: f.at, ...(i.repo ? { repo: i.repo } : {}) }; delete w.removed[f.by]; } break; }
     case 'isle': w.isles[f.by] = { id: f.id, isle: f.isle, at: f.at }; break;
     case 'link': w.links[f.by] = { id: f.id, repo: f.repo, at: f.at }; break;
@@ -418,6 +437,8 @@ export class Ledger {
   private readonly thrown = new Map<string, number>();
   private since = 0;
   private weight = 0;
+  private readonly heavy = new Map<string, number>();
+  private spent = { day: 0, facts: 0 };
   private nextLook = 0;
   private nextFlush = 0;
   // Absolute centimetres let the last stroke on a cell win, even across undo.
@@ -429,6 +450,8 @@ export class Ledger {
     if (base) Object.assign(this.world, base);
     for (const f of facts) change(this.world, f);
     this.since = facts.length;
+    for (const i of [...Object.values(this.world.isles), ...Object.values(this.world.removed)]) this.heavy.set(i.id, JSON.stringify(i.isle).length);
+    try { const kept = JSON.parse(store.privateGet?.('spent') ?? 'null') as { day: number; facts: number } | null; if (kept && Number.isSafeInteger(kept.day) && Number.isSafeInteger(kept.facts)) this.spent = kept; } catch { /* counted afresh */ }
     for (const k of Object.values(this.world.people)) if (k.hash) this.byHash.set(k.hash, k);
     if (!base && !facts.length) this.record(readTown(store.seed, now) ?? { k: 'begin', at: now, ring: 1, rim: firstRing(now), bands: [], pieces: [], people: [] });
   }
@@ -464,15 +487,29 @@ export class Ledger {
     this.count(fact); // already applied and sent
   }
 
+  /** Why nothing more can be kept just now, or null. Playing, walking and talking always go on. */
+  full(now: number, isle?: Isle): string | null {
+    if (this.spent.day === dayOf(now) && this.spent.facts >= RULES.factsADay) return 'The town has written down all it can for one day. It has room again after midnight, UTC. You still have what you made.';
+    if (!isle) return null;
+    let letters = JSON.stringify(isle).length;
+    for (const n of this.heavy.values()) letters += n;
+    return this.heavy.size >= RULES.isles || letters > RULES.isleLetters ? 'The lake is full just now. Save your island as a file, and it will fit when there is room again.' : null;
+  }
+
   private count(fact: Fact): void {
+    const day = dayOf(Date.now());
+    this.spent = { day, facts: (this.spent.day === day ? this.spent.facts : 0) + 1 };
+    if (this.spent.facts % 100 === 0) this.store.privateSet?.('spent', JSON.stringify(this.spent));
     for (const listen of this.recorded) listen(fact);
     // Islands are heavy, and a browser tab only has about 5 MB to keep a town in.
     this.weight += fact.k === 'isle' || fact.k === 'isle-put' || fact.k === 'isle-earth' ? JSON.stringify(fact).length : 500;
-    if (++this.since >= 400 || this.weight > 1_500_000) this.save();
+    if (++this.since >= 400 || this.weight > (this.store.roomy ? 8_000_000 : 1_500_000)) this.save();
   }
   private take(fact: Fact): void {
     const f = copy(fact), told = change(this.world, f);
     if (f.k === 'person' && f.keeper.hash) this.byHash.set(f.keeper.hash, f.keeper);
+    if (f.k === 'isle-put' || f.k === 'isle') this.heavy.set(f.id, JSON.stringify(f.isle).length);
+    if (f.k === 'isle-delete') { const left = new Set([...Object.values(this.world.isles), ...Object.values(this.world.removed)].map((i) => i.id)); for (const id of this.heavy.keys()) if (!left.has(id)) this.heavy.delete(id); }
     for (const room of [...this.rooms]) room.heard(f);
     // Whoever is here saw Plonk fly; the count is for people who were away.
     for (const { to, note } of told) if (note.kind !== 'thrown') this.present.get(to)?.room.tell(to, { t: 'news', news: [wireNews(note)] });
@@ -500,6 +537,9 @@ export class Ledger {
     Object.assign(this.world, next);
     for (const [hash, p] of this.byHash) if (p.id === owner) this.byHash.delete(hash);
     for (const [hash, p] of this.expected) if (p.keeper.id === owner) this.expected.delete(hash);
+    for (const hat of this.thrown.keys()) if (!next.people[pieceById(next, hat)?.by ?? '']) this.thrown.delete(hat);
+    this.heavy.clear(); for (const i of [...Object.values(next.isles), ...Object.values(next.removed)]) this.heavy.set(i.id, JSON.stringify(i.isle).length);
+    for (const room of this.rooms) room.erased(owner);
     this.since = 0; this.weight = 0;
   }
   erased(key: string): boolean { return this.store.privateGet?.(`forgot:${sha256('erased:'+key)}`) === '1'; }
@@ -532,7 +572,7 @@ export class Ledger {
   }
   /** Take in what another program has written to the same store. */
   catchUp(): void { for (const f of this.store.others()) this.take(f); }
-  private save(): void { this.catchUp(); this.store.snapshot(this.world); this.since = 0; this.weight = 0; }
+  private save(): void { this.catchUp(); if (!this.since) return; this.store.snapshot(this.world); this.since = 0; this.weight = 0; let letters = 0; for (const n of this.heavy.values()) letters += n; this.spent.facts += Math.ceil(letters / 400_000); }
   /** Before the lights go out. */
   close(now: number): void { for (const by of this.digging.keys()) this.finishEarth(by); this.flush(now); this.save(); }
 
@@ -541,6 +581,7 @@ export class Ledger {
     return found && found.isle.door !== 'me' ? found.isle : null;
   }
 }
+const dayOf = (ms: number): number => Math.floor(ms / 86_400_000);
 const wireNews = ({ kind, at, text, go }: Note): News => ({ kind, at, text, ...(go ? { go } : {}) });
 
 const ledgers = new WeakMap<Store, Ledger>();
@@ -604,6 +645,8 @@ const PACE_OF: Record<Kind, [most: number, perSecond: number]> = {
   'agent-remember': [2, 0.02],
   'agent-invite': [4, 0.1], 'agent-mine': [4, 0.5], 'agent-home': [6, 1], 'agent-tell': [6, 0.5], 'agent-allow': [6, 0.5], 'offer-answer': [10, 1], 'isle-save': [6, 0.012], 'isle-earth': [24, 12], 'isle-act': [12, 0.05], 'isle-link': [3, 0.02], place: [8, 0.5], ping: [6, 1],
 };
+/** What writes something down for good. */
+export const LASTS: ReadonlySet<string> = new Set<Kind>(['log', 'thing', 'plonk-hat', 'wish', 'coat', 'report', 'isle-save', 'isle-earth', 'isle-act', 'isle-link']);
 /** Metres a second. The flume is fast; nobody walks this fast. */
 const TOP_SPEED: Partial<Record<Mode, number>> = { ride: 32, air: 24, flail: 24, flop: 16 };
 const MOVES_EVERY_MS = 80;
@@ -629,6 +672,8 @@ export interface Here {
   moved: boolean;
   /** Metres a second, upwards. */
   vy: number;
+  /** Where this person was last told each other person is. */
+  knows: Map<string, string | null>;
   /** What their screen shows in each slot and spot. */
   saw: Map<string, { id: string; stamp: string }>;
   warned: number;
@@ -713,7 +758,7 @@ export class Room {
     else if (name !== keeper.name || JSON.stringify(coat) !== JSON.stringify(keeper.coat)) try { this.ledger.record({ k: 'coat', at: now, by: keeper.id, coat, name, chosen }); } catch (error) { console.error(error); }
 
     const me: Person = { id: keeper.id, name, coat, at: [GATE.x, GATE.y, GATE.z], yaw: GATE.yaw, mode: 'hold', companion: null };
-    const p: Here = { client, me, keeper, allow: known?.allow ?? new Map(), reach: Infinity, movedAt: now, moved: false, vy: 0, saw: new Map(), warned: 0, isleLater: new Map(), wrote: new Map() };
+    const p: Here = { client, me, keeper, allow: known?.allow ?? new Map(), reach: Infinity, movedAt: now, moved: false, vy: 0, knows: new Map(), saw: new Map(), warned: 0, isleLater: new Map(), wrote: new Map() };
     this.people.set(client, p);
     this.ledger.present.set(me.id, { room: this, client });
     this.ledger.expect(keeper, p.allow, Infinity);
@@ -721,13 +766,13 @@ export class Room {
     for (const l of rim) p.saw.set(`slot ${l.slot}`, logStamp(l));
     for (const t of standing) p.saw.set(t.spot, { id: t.id, stamp: t.state });
     this.send(client, {
-      t: 'welcome', you: { ...me }, key, room: this.id, friends: this.friends, zero: this.zero, now, people: [...this.people.values()].filter((q) => q !== p).map((q) => ({ ...q.me })), rim,
+      t: 'welcome', you: { ...me }, key, room: this.id, friends: this.friends, zero: this.zero, now, people: [...this.people.values()].filter((q) => q !== p).map((q) => this.seenBy(q, p)), rim,
       bands: w.bands.slice(-RULES.bandsSent).map((b) => this.dressBand(b, me.id)), things: standing.filter((t) => t.spot !== PLONK), hat: standing.find((t) => t.spot === PLONK) ?? null, waves: this.sim.waves.map((wave) => ({ ...wave })),
       wishes: w.wishes.slice(-60).map((q) => this.dressWish(q, me.id)), isles: this.islesFor(me.id), isle: ownIsles(w, me.id)[0]?.isle ?? null, own: ownIsles(w, me.id), removed: removedIsle(w, me.id, now), news: (w.news[me.id] ?? []).filter((n) => n.at > keeper.seen).map(wireNews), logs: w.rim.length + w.bands.reduce((n, b) => n + b.logs.length, 0),
     });
     this.send(client, { t: 'flops', flop: null, best: this.flops.best });
     if (wanted && !wanted.ok) this.no(client, 'coat', wanted.why);
-    for (const o of this.people.values()) if (o !== p && o.me.place && o.isle) this.send(client, { t: 'place', id: o.me.id, where: o.me.place, isle: o.isle });
+    for (const o of this.people.values()) if (o !== p && this.placeFor(o, p).isle) this.tellPlace(p, o, true);
     this.everyone({ t: 'join', person: { ...me } }, client);
     this.folk.join(me.id);
     this.door?.arrived(this, me.id);
@@ -768,7 +813,7 @@ export class Room {
       return why;
     }
     try {
-      const why = this.act(p, t, m, now);
+      const why = (LASTS.has(t) ? this.ledger.full(now) : null) ?? this.act(p, t, m, now);
       return why === null ? null : this.no(client, t, why);
     } catch (error) {
       console.error(error);
@@ -793,6 +838,9 @@ export class Room {
         const text = readLine(m.text, RULES.lineLetters), spot = m.spot === null ? null : SPOTS.find((s) => s.id === m.spot)?.id;
         if (!text || text.length < 3) return `A wish is 3 to ${RULES.lineLetters} letters.`;
         if (spot === undefined) return 'There is no such spot in town.';
+        const { wishes } = this.ledger.world;
+        if (wishes.filter((q) => q.by === me && q.state === 'waiting').length >= RULES.wishesEach) return `You have ${RULES.wishesEach} wishes waiting. Let somebody build one first.`;
+        if (wishes.length >= RULES.wishes) return 'The wish tree has no branch left. Tell whoever looks after the town.';
         this.remember(p, now);
         const id = newId('w');
         this.ledger.record({ k: 'wish', at: now, wish: { id, spot, text, by: me, at: now, state: 'waiting', room: this.friends ? this.id : null } });
@@ -895,6 +943,7 @@ export class Room {
   /** Nothing is written about a visitor until they do something that lasts. */
   private remember(p: Here, now: number): void {
     if (this.known(p.keeper)) return;
+    if (Object.keys(this.ledger.world.people).length >= RULES.beavers) throw new Error('The town knows as many beavers as it can.');
     this.ledger.record({ k: 'person', at: now, keeper: p.keeper });
     p.keeper = this.ledger.world.people[p.me.id]!;
   }
@@ -1000,6 +1049,7 @@ export class Room {
   private place(p: Here, m: Fields): string | null {
     const { where } = m;
     if (where !== null && (typeof where !== 'string' || !/^[\w@:/.~-]{1,160}$/.test(where))) return 'I do not know that place.';
+    if (where === AWAY) return 'I do not know that place.';
     if (typeof where === 'string' && /^i[a-z0-9]{10}$/.test(where) && !Object.values(this.ledger.world.isles).some((i) => i.id === where)) return 'That island is no longer on the lake.';
     // An island somebody made may say anything, so it only travels between friends.
     const saved = Object.entries(this.ledger.world.isles).find(([, i]) => i.id === where);
@@ -1007,13 +1057,40 @@ export class Room {
     const isle = where && this.friends ? saved?.[1].isle ?? (m.isle && JSON.stringify(m.isle).length < ISLE_BYTES ? readIsle(m.isle) : null) : null;
     if (where !== p.me.place) this.ledger.finishEarth(p.me.id);
     p.me.place = where; p.isle = isle; p.reach = Infinity;
-    this.everyone({ t: 'place', id: p.me.id, where, ...(isle ? { isle } : {}) }, p.client);
+    this.showPlaces(p, true);
     return null;
   }
   private standingOn(stump: Stump): string[] {
     const [x, z] = stumpAt(stump);
     return [...this.people.values()].filter(({ me }) => !me.place && flat(me.at[0] - x, me.at[2] - z) <= RULES.stand && me.at[1] < POND.rim + 1 && !['air', 'flail', 'ride'].includes(me.mode)).map((p) => p.me.id);
   }
+
+  /** Where somebody is, as far as this other person may know. An island with its door shut, or one kept for people with a link, is only "away". */
+  private placeFor(p: Here, to: Here): { where: string | null; isle?: Isle } {
+    const where = p.me.place ?? null;
+    if (where === null || p === to) return { where };
+    const kept = Object.values(this.ledger.world.isles).find((i) => i.id === where), door = kept?.isle.door ?? p.isle?.door ?? (where.startsWith('own:') ? 'me' : where.startsWith('gh:') ? 'link' : 'open');
+    if (door === 'me') return { where: AWAY };
+    if (door === 'link' && !this.friends && to.me.place !== where) return { where: AWAY };
+    return { where, ...(this.friends && p.isle ? { isle: p.isle } : {}) };
+  }
+  private seenBy(p: Here, to: Here): Person { const { where } = this.placeFor(p, to); to.knows.set(p.me.id, where); return { ...p.me, place: where }; }
+  private tellPlace(to: Here, p: Here, always = false): void {
+    const place = this.placeFor(p, to);
+    if (!always && (to.knows.get(p.me.id) ?? null) === place.where) return;
+    to.knows.set(p.me.id, place.where);
+    this.send(to.client, { t: 'place', id: p.me.id, ...place });
+  }
+  /** Somebody moved, or a door opened or closed: put right what everyone knows about them, and what they know about everyone. */
+  private showPlaces(p: Here, always = false): void { for (const o of this.people.values()) if (o !== p) { this.tellPlace(o, p, always); this.tellPlace(p, o); } }
+  /** Off an island and back to town, with a reason. */
+  private sendHome(p: Here, why: string): void {
+    p.me.place = null; p.isle = null; p.reach = Infinity;
+    this.send(p.client, { t: 'isle-home', why });
+    this.showPlaces(p, true);
+  }
+  /** Somebody has been forgotten. Nothing this room still holds in its head may name them. */
+  erased(person: string): void { this.flops.erase(person); this.pitches.delete(person); this.unplan(person); for (const q of this.people.values()) q.knows.delete(person); this.everyone({ t: 'flops', flop: null, best: this.flops.best }); }
 
   // ------------------------------------------------------------ making things that last
 
@@ -1088,10 +1165,10 @@ export class Room {
     try { const why = this.isle(p, m, this.now()); if (why) this.no(p.client, 'isle-save', why); } catch (error) { console.error(error); }
   }
   private isle(p: Here, m: Fields, now: number): string | null {
-    if (new TextEncoder().encode(JSON.stringify(m.isle ?? null)).length > ISLE_BYTES) return 'That island is too heavy to keep.';
+    if (bytesOf(m.isle ?? null) > ISLE_BYTES) return 'That island is too heavy to keep.';
     const isle = readIsle(m.isle);
     if (!isle) return 'That is not an island I can read. It needs "v": 1.';
-    if (JSON.stringify(isle).length > ISLE_BYTES) return 'The island has grown too heavy to keep. Take a few things off it and try again.';
+    if (bytesOf(isle) > ISLE_BYTES) return 'The island has grown too heavy to keep. Take a few things off it and try again.';
     if (isle.door === 'open' && [isle.name, ...isle.things.map((t) => t.thing.name)].some((n) => hasBadWords(n) || hasLink(n))) return 'Something on the island has a name that will not do with the door open. Rename it, or close the door.';
     this.remember(p, now);
     const w = this.ledger.world, old = ownIsles(w, p.me.id).find((i) => i.id === m.id) ?? (m.id === undefined ? ownIsles(w, p.me.id).find((i) => i.id === p.me.place) : undefined);
@@ -1112,8 +1189,10 @@ export class Room {
     if (m.action === 'new') {
       if (own.length >= 8) return 'You have eight islands. Save one as a file or remove one to make room.';
       const isle = readIsle(m.isle);
-      if (!isle || new TextEncoder().encode(JSON.stringify(m.isle)).length > ISLE_BYTES || hasBadWords(isle.name) || hasLink(isle.name) || (isle.door === 'open' && isle.things.some((t) => hasBadWords(t.thing.name) || hasLink(t.thing.name)))) return 'That island needs a readable file and a kind name.';
+      if (!isle || bytesOf(m.isle) > ISLE_BYTES || bytesOf(isle) > ISLE_BYTES || hasBadWords(isle.name) || hasLink(isle.name) || (isle.door === 'open' && isle.things.some((t) => hasBadWords(t.thing.name) || hasLink(t.thing.name)))) return 'That island needs a readable file and a kind name.';
       if (!fitsIslands(w, p.me.id, isle)) return 'Your islands together are too heavy. Save one as a file or make it smaller.';
+      const crowded = this.ledger.full(now, isle);
+      if (crowded) return crowded;
       const id = typeof m.id === 'string' && /^i[a-z0-9]{10}$/.test(m.id) ? m.id : newId('i');
       if ([...Object.values(w.isles), ...Object.values(w.removed)].some((i) => i.id === id)) return 'That island already exists.';
       this.remember(p, now); p.wrote.set(id, now); this.ledger.record({ k: 'isle-put', at: now, by: p.me.id, id, isle, fresh: true });
@@ -1128,7 +1207,7 @@ export class Room {
       return this.kept(p, gone.id, 'isle-act');
     }
     if (!old) return 'Only the owner can change this island.';
-    if (m.action === 'copy') return this.isleAct(p, { action: 'new', isle: { ...old.isle, door: 'me' } }, now);
+    if (m.action === 'copy') return this.isleAct(p, { action: 'new', isle: { ...old.isle, door: old.isle.door === 'open' ? 'link' : old.isle.door } }, now);
     if (m.action === 'door') { if (!['me', 'link', 'open'].includes(String(m.door))) return 'Choose who can come.'; return this.isle(p, { id: old.id, isle: { ...old.isle, door: m.door } }, now); }
     if (m.action === 'rename') {
       const name = readLine(m.name, 40);
@@ -1210,13 +1289,15 @@ export class Room {
         break;
       }
       case 'isle-delete':
-        for (const p of this.people.values()) if (p.me.place === f.id || p.me.place === `own:${f.by}`) {
-          p.me.place = null; p.isle = null; p.reach = Infinity;
-          this.send(p.client, { t: 'isle-home', why: 'The owner removed this island. You are back in town.' });
-          this.everyone({ t: 'place', id: p.me.id, where: null });
-        }
+        for (const p of [...this.people.values()]) if (p.me.place === f.id || p.me.place === `own:${f.by}`) this.sendHome(p, 'The owner removed this island. You are back in town.');
       // falls through: every owner receives their current list, including other tabs.
-      case 'isle-put': case 'isle-restore': case 'isle': case 'link': for (const p of this.people.values()) this.send(p.client, { t: 'isles', isles: this.islesFor(p.me.id), own: ownIsles(w, p.me.id), removed: removedIsle(w, p.me.id, this.now()) }); break;
+      case 'isle-put': case 'isle-restore': case 'isle': case 'link':
+        if (f.k === 'isle-put') for (const p of [...this.people.values()]) if (p.me.place === f.id) {
+          if (f.isle.door === 'me' && p.me.id !== f.by) { this.sendHome(p, 'The owner closed the door. You are back in town.'); continue; }
+          if (p.isle) p.isle = f.isle;
+          this.showPlaces(p);
+        }
+        for (const p of this.people.values()) this.send(p.client, { t: 'isles', isles: this.islesFor(p.me.id), own: ownIsles(w, p.me.id), removed: removedIsle(w, p.me.id, this.now()) }); break;
     }
   }
   private refresh(): void {
@@ -1246,7 +1327,7 @@ export class Room {
     const p = this.person(person);
     if (!p || JSON.stringify(p.me.companion) === JSON.stringify(companion)) return;
     p.me.companion = companion;
-    this.everyone({ t: 'join', person: { ...p.me } }, p.client);
+    for (const o of this.people.values()) if (o !== p) this.send(o.client, { t: 'join', person: this.seenBy(p, o) });
   }
   /** Something a companion says out loud to the whole room. */
   aloud(person: string, text: string): void { this.everyone({ t: 'said', by: person, text, from: 'companion' }); }
@@ -1269,6 +1350,7 @@ export const ownIsles = (w: World, by: string): import('./protocol.ts').OwnIsle[
   const repo = i.repo ?? (key === by ? w.links[by]?.repo : undefined);
   return { id: i.id, isle: i.isle, at: i.at, ...(repo ? { repo } : {}) };
 });
-export const removedIsle = (w: World, by: string, now: number): import('./protocol.ts').RemovedIsle | null => { const i = w.removed[by]; return i && now - i.deleted < 30 * 86400000 ? i : null; };
+export const removedIsle = (w: World, by: string, now: number): import('./protocol.ts').RemovedIsle | null => { const i = w.removed[by]; return i && now - i.deleted < MONTH ? i : null; };
 
+const bytesOf = (v: unknown): number => new TextEncoder().encode(JSON.stringify(v)).length;
 const fitsIslands = (w: World, by: string, isle: Isle, replacing?: string): boolean => JSON.stringify([isle, ...ownIsles(w, by).filter((i) => i.id !== replacing).map((i) => i.isle), ...(w.removed[by] && w.removed[by]!.id !== replacing ? [w.removed[by]!.isle] : [])]).length <= 1_000_000;

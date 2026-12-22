@@ -11,7 +11,7 @@ import type { P3 } from '../shared/plan.ts';
 import { BPM, CROSS, POND, PondSim, SLOTS, facing, inPond, msOf, other, rippleBeat, slotAt, slotBeat, stumpAt } from '../shared/pond.ts';
 import type { Stump, Wave } from '../shared/pond.ts';
 import type { Companion, Offer, ToRoom } from '../shared/protocol.ts';
-import { Allowance, NIGHT, PLONK, RIVER, newId, newKey, ownIsles, thingSize, tooBig } from '../shared/room.ts';
+import { Allowance, NIGHT, paced, PLONK, RIVER, newId, newKey, ownIsles, thingSize, tooBig } from '../shared/room.ts';
 import type { Door, Ledger, OwnerTalk, Piece, Room } from '../shared/room.ts';
 import { DOES, HEARS, LIMITS, SHAPES, STUFF, readThing } from '../shared/thing.ts';
 import type { Thing } from '../shared/thing.ts';
@@ -32,7 +32,7 @@ export interface AgentResponse {
 }
 
 const MIN = 60_000;
-export const AGENT = { codeMs: 10 * MIN, keyMs: 120 * MIN, awayMs: 2 * MIN, quietMs: 90_000, waitMs: 50_000, spaceMs: 15_000, claimMs: 20 * MIN, letters: 240, offers: 3, beats: 8, ahead: 128, meet: 8 } as const;
+export const AGENT = { codeMs: 10 * MIN, keyMs: 120 * MIN, awayMs: 2 * MIN, quietMs: 90_000, waitMs: 50_000, spaceMs: 15_000, claimMs: 20 * MIN, letters: 240, offers: 3, beats: 8, ahead: 128, meet: 8, sessions: 500 } as const;
 /** No I, L or O, so a code can be read aloud. */
 export const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ';
 export const newCode = (): string => Array.from({ length: 6 }, () => CODE_LETTERS[randomInt(CODE_LETTERS.length)]).join('');
@@ -103,7 +103,7 @@ export class Agents implements Door {
 
   constructor({ ledger, now, origin, oauth, waitMs = AGENT.waitMs, spaceMs = AGENT.spaceMs }: AgentsOptions) {
     this.oauth = oauth;
-    if (oauth) oauth.revoked = (owner, id) => { if (!id || this.grants.get(owner)?.persistent === id) this.home(owner); };
+    if (oauth) oauth.revoked = (owner, id) => { if (!id || this.grants.get(owner)?.persistent === id) this.home(owner); for (const [k, s] of this.sessions) if (s.grant?.owner === owner && (!id || s.grant.persistent === id)) this.sessions.delete(k); };
     this.ledger = ledger; this.now = now; this.origin = origin; this.waitMs = waitMs; this.spaceMs = spaceMs;
   }
 
@@ -234,7 +234,6 @@ export class Agents implements Door {
     }
     for (const [id, claim] of this.claims) if (now >= claim.until) this.claims.delete(id);
     for (const [id, s] of this.sessions) if (now - s.at > AGENT.keyMs) this.sessions.delete(id);
-    if (this.strangers.size > 5000) this.strangers.clear();
   }
   /** Before the lights go out. */
   close(): void { for (const person of [...this.grants.keys()]) this.home(person, 'The town is closing for a moment.'); }
@@ -242,9 +241,7 @@ export class Agents implements Door {
   // ------------------------------------------------------------ keys
 
   private mayAsk(address: string): void {
-    let allow = this.strangers.get(address);
-    if (!allow) this.strangers.set(address, (allow = new Allowance(12, 0.25)));
-    if (!allow.take(this.now()) || !this.guesses.take(this.now())) refuse(429, 'Too many tries. Wait half a minute.');
+    if (!paced(this.strangers, address, () => new Allowance(12, 0.25)).take(this.now()) || !this.guesses.take(this.now())) refuse(429, 'Too many tries. Wait half a minute.');
   }
   private byKey(key: string): Grant | null {
     const hash = digest(key);
@@ -381,12 +378,12 @@ export class Agents implements Door {
 
   private wishes(g: Grant): unknown[] {
     const room = this.place(g);
-    return this.ledger.world.wishes.filter((w) => w.state === 'waiting' && this.mayRead(g, room, w)).slice(-20).map((w) => ({ id: w.id, spot: w.spot, asks: SPOTS.find((s) => s.id === w.spot)?.asks ?? null, letters: w.text.length, from: this.wisher(g, room, w), ...(this.claims.has(w.id) ? { taken: this.claims.get(w.id)!.by === g.owner ? 'by you' : 'by another companion' } : {}) }));
+    return this.ledger.world.wishes.filter((w) => w.state === 'waiting' && w.by === g.owner).slice(-20).map((w) => ({ id: w.id, spot: w.spot, asks: SPOTS.find((s) => s.id === w.spot)?.asks ?? null, letters: w.text.length, from: this.wisher(g, room, w), ...(this.claims.has(w.id) ? { taken: this.claims.get(w.id)!.by === g.owner ? 'by you' : 'by another companion' } : {}) }));
   }
   private wisher(g: Grant, room: Room, w: { by: string; room: string | null }): string { return w.by === g.owner ? 'your person' : room.friends && w.room === room.id ? 'someone in this room' : 'a stranger'; }
   private mayRead(g: Grant, room: Room, w: { by: string; room: string | null; text: string }): boolean { return this.wisher(g, room, w) !== 'a stranger' || (!hasBadWords(w.text) && !hasLink(w.text)); }
   private takeWish(g: Grant, body: Fields): unknown {
-    const room = this.place(g), wish = this.ledger.world.wishes.find((w) => w.id === body.id && w.state === 'waiting' && this.mayRead(g, room, w));
+    const room = this.place(g), wish = this.ledger.world.wishes.find((w) => w.id === body.id && w.state === 'waiting' && w.by === g.owner);
     if (!wish) return refuse(404, 'That wish is not waiting any more. GET /a/wish lists the ones that are.');
     const claim = this.claims.get(wish.id);
     if (claim && claim.by !== g.owner) return refuse(409, 'Another companion is working on that one. Try a different wish.');
@@ -521,7 +518,10 @@ export class Agents implements Door {
 
   private async mcp(req: AgentRequest, res: AgentResponse, address: string, origin: string): Promise<void> {
     const bearer = /^Bearer ([\w-]{20,100})$/.exec(req.headers.authorization ?? '')?.[1], authorized = bearer ? this.byKey(bearer) : null;
-    const id = req.headers['mcp-session-id'], sessionKey = typeof id === 'string' ? digest(id).toString('hex') : '', session = this.sessions.get(sessionKey);
+    const id = req.headers['mcp-session-id'], sessionKey = typeof id === 'string' ? digest(id).toString('hex') : '';
+    // Nobody may be about to tick the clock, so an old session is noticed here too.
+    let session = this.sessions.get(sessionKey);
+    if (session && this.now() - session.at > AGENT.keyMs) { this.sessions.delete(sessionKey); session = undefined; }
     if (req.method === 'DELETE') {
       if(session?.grant?.persistent && session.grant !== authorized){send(res,403,{why:NO_KEY});return;}
       if (!authorized && session?.grant && this.grants.get(session.grant.owner) === session.grant) this.home(session.grant.owner);
@@ -537,6 +537,7 @@ export class Agents implements Door {
       this.mayAsk(address);
       const fresh = newKey(24), asked = String(params.protocolVersion);
       this.sessions.set(digest(fresh).toString('hex'), { grant: authorized, at: this.now() });
+      if (this.sessions.size > AGENT.sessions) this.sessions.delete(this.sessions.keys().next().value!);
       res.setHeader('Mcp-Session-Id', fresh);
       rpc(res, key, { result: { protocolVersion: MCP_VERSIONS.includes(asked) ? asked : MCP_VERSIONS[0], capabilities: { tools: {} }, serverInfo: { name: 'nearly', title: 'Nearly, a town in the Beaververse', version: '1' }, instructions: `${authorized?'Your person already let you in. Start with look; use note_search if they permit it.':'Start with "join" and the six-letter code your person was given.'} ${RULES}` } });
       return;

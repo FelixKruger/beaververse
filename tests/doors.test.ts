@@ -1,0 +1,259 @@
+// What strangers, housemates and people who left may not see, keep or use up. Most of these began as findings in a review before the town opened.
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { test } from 'node:test';
+import { cloudStore } from '../cloud/store.ts';
+import { agentFetch } from '../cloud/http.ts';
+import { Agents } from '../server/agents.ts';
+import { liveTown } from '../server/live.ts';
+import { OAuth } from '../server/oauth.ts';
+import { plainIsle } from '../shared/isle.ts';
+import { plainLog } from '../shared/log.ts';
+import { PROTOCOL } from '../shared/protocol.ts';
+import type { ToYou } from '../shared/protocol.ts';
+import { AWAY, MemoryStore, RULES, Room, ledgerOf, newKey, ownIsles, paced, Allowance } from '../shared/room.ts';
+import type { Store } from '../shared/room.ts';
+import { readThing } from '../shared/thing.ts';
+import { Notes } from '../src/game/notebook.ts';
+import { Sailing } from '../src/game/sailing.ts';
+import { saveKey } from '../src/net/town.ts';
+
+const hello = { t: 'hello', v: PROTOCOL, key: null, name: null, coat: null, room: null };
+const seat = { v: 1, kind: 'thing', name: 'A blue seat', parts: [{ s: 'ball', p: [0, 0.2, 0], z: [0.4, 0.4, 0.4], c: '#334477' }], habits: [] };
+type Told = ToYou & { to: string };
+function fixture(store: Store = new MemoryStore()) {
+  const heard: Told[] = [], clock = { now: Date.now() };
+  const room = (friends: boolean) => new Room({ friends, id: friends ? 'GARDEN' : 'town', store, now: () => clock.now, send: (to, m) => { heard.push({ ...structuredClone(m), to } as Told); } });
+  const town = room(false), garden = room(true), ledger = ledgerOf(store);
+  const join = (r: Room, client: string, more = {}) => { assert.ok(r.join(client, { ...hello, ...more })); return heard.findLast((m) => m.to === client && m.t === 'welcome') as Extract<ToYou, { t: 'welcome' }>; };
+  const to = (client: string) => JSON.stringify(heard.filter((m) => m.to === client));
+  const places = (client: string) => heard.filter((m) => m.to === client && m.t === 'place') as (Extract<ToYou, { t: 'place' }> & { to: string })[];
+  return { store, heard, clock, town, garden, ledger, join, to, places };
+}
+type Door = 'me' | 'link' | 'open';
+function island(f: ReturnType<typeof fixture>, room: Room, client: string, owner: string, door: Door): string {
+  assert.equal(room.handle(client, { t: 'isle-act', action: 'new', isle: { ...plainIsle(12345), name: 'Quiet Island', door } }), null);
+  return ownIsles(f.ledger.world, owner)[0]!.id;
+}
+
+test('an island that is just for you is just for you, among friends too, early or late', () => {
+  const f = fixture(), a = f.join(f.garden, 'a');
+  f.join(f.garden, 'b');
+  const id = island(f, f.garden, 'a', a.you.id, 'me');
+  assert.equal(f.garden.handle('a', { t: 'place', where: id }), null);
+  f.join(f.garden, 'late');
+  for (const who of ['b', 'late']) assert.ok(!f.to(who).includes('Quiet Island') && !f.to(who).includes(id), who);
+  assert.equal(f.places('b')[0]!.where, AWAY);
+});
+test('strangers are not told the address of an island kept for people with a link, unless they are on it too', () => {
+  const f = fixture(), a = f.join(f.town, 'a');
+  f.join(f.town, 'b');
+  const id = island(f, f.town, 'a', a.you.id, 'link');
+  f.town.handle('a', { t: 'place', where: id });
+  assert.ok(!f.to('b').includes(id));
+  assert.equal(f.join(f.town, 'c').people.find((p) => p.id === a.you.id)?.place, AWAY);
+  // Somebody gave b the link.
+  assert.equal(f.town.handle('b', { t: 'place', where: id }), null);
+  assert.equal(f.places('b').at(-1)!.where, id, 'now b can see who is there');
+  assert.equal(f.places('a').at(-1)!.where, id);
+  assert.ok(!f.to('c').includes(id));
+  f.town.handle('b', { t: 'place', where: null });
+  assert.equal(f.places('b').at(-1)!.where, AWAY);
+});
+test('closing the door sends visitors home and stops the digging reaching them', () => {
+  const f = fixture(), a = f.join(f.garden, 'a');
+  f.join(f.garden, 'b');
+  const id = island(f, f.garden, 'a', a.you.id, 'link');
+  for (const who of ['a', 'b']) assert.equal(f.garden.handle(who, { t: 'place', where: id }), null);
+  f.garden.handle('a', { t: 'isle-act', action: 'door', id, door: 'me' });
+  assert.ok(f.heard.some((m) => m.to === 'b' && m.t === 'isle-home'));
+  assert.equal(f.garden.handle('a', { t: 'isle-earth', id, patch: { cells: [[42, 1]] } }), null);
+  assert.ok(!f.heard.some((m) => m.to === 'b' && m.t === 'isle-earth'));
+  assert.notEqual(f.garden.handle('b', { t: 'place', where: id }), null);
+});
+
+test('forgetting leaves nothing behind: not on the board, in other people’s news, in a waiting count or in a half-sent note', async () => {
+  const f = fixture(), a = f.join(f.town, 'a', { name: 'Mira' }), oauth = new OAuth(f.store, f.ledger), origin = 'https://town.invalid';
+  f.town.handle('a', { t: 'plonk-hat', thing: { ...seat, kind: 'hat' } });
+  const hat = f.ledger.world.pieces.plonk![0]!.id, b = f.join(f.town, 'b');
+  f.town.handle('b', { t: 'log', slot: 0, log: plainLog(0) });
+  f.town.handle('a', { t: 'log', slot: 7, log: plainLog(0) });
+  assert.ok(f.ledger.world.news[b.you.id]!.some((n) => n.text.includes('Mira')));
+  f.town.handle('a', { t: 'coat', name: 'Moira', coat: a.you.coat });
+  f.town.flops.best.push({ by: a.you.id, name: 'Moira', score: 9 } as never);
+  f.ledger.plonkThrown(hat);
+  const post = (path: string, body: BodyInit) => oauth.handle(new Request(`${origin}/me/${path}`, { method: 'POST', duplex: 'half', body, headers: { Origin: origin, Authorization: `Bearer ${a.key}`, 'Content-Type': 'application/json' } } as RequestInit), 'x');
+  let finish = () => {};
+  const slow = new ReadableStream({ start(c) { finish = () => { c.enqueue(new TextEncoder().encode(JSON.stringify({ action: 'put', id: 'p', title: 'Garden', text: 'A garden', base: 0 }))); c.close(); }; } });
+  const saving = post('notebook', slow);
+  assert.equal((await post('forget', JSON.stringify({ confirm: 'forget', take: true }))).status, 200);
+  finish();
+  assert.equal((await saving).status, 401);
+  f.ledger.tick(Date.now() + 61_000);
+  assert.equal(f.store.privateGet!(`notes:${a.you.id}`), null);
+  const left = JSON.stringify([f.store.load(), f.town.flops.best]);
+  for (const trace of ['Mira', 'Moira', a.you.id, hat]) assert.ok(!left.includes(trace), trace);
+});
+
+async function signIn(cimd = true) {
+  const f = fixture(), base = 'https://town.example', verifier = 'a'.repeat(43), me = f.join(f.town, 'a');
+  let calls = 0;
+  const oauth = new OAuth(f.store, f.ledger, () => f.clock.now, (async () => { calls++; return Response.json({}); }) as typeof fetch, cimd);
+  const call = (path: string, body?: unknown, headers: Record<string, string> = {}) => oauth.handle(new Request(base + path, { method: body === undefined ? 'GET' : 'POST', headers: { ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers }, ...(body === undefined ? {} : { body: typeof body === 'string' ? body : JSON.stringify(body) }) }), 'x');
+  const client = await (await call('/oauth/register', { client_name: 'Test <agent>', redirect_uris: ['http://127.0.0.1/callback'] })).json() as { client_id: string };
+  const back = 'http://127.0.0.1:9876/callback', ask = (id = client.client_id) => call('/oauth/authorize?' + new URLSearchParams({ client_id: id, redirect_uri: back, response_type: 'code', code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', resource: `${base}/mcp`, state: 's' }));
+  const page = async () => { const r = await ask(), html = await r.text(), m = /id:"([\w-]+)",csrf:"([\w-]+)"/.exec(html)!; return { html, id: m[1], csrf: m[2], cookie: r.headers.get('set-cookie')!.split(';')[0]! }; };
+  const code = async () => { const p = await page(), r = await call('/oauth/approve', { id: p.id, csrf: p.csrf, yes: true }, { Origin: base, Cookie: p.cookie, Authorization: `Bearer ${me.key}` }); return new URL((await r.json() as { redirect: string }).redirect).searchParams.get('code')!; };
+  const token = (more: Record<string, string>) => call('/oauth/token', new URLSearchParams({ client_id: client.client_id, redirect_uri: back, resource: `${base}/mcp`, ...more }).toString(), { 'Content-Type': 'application/x-www-form-urlencoded' });
+  return { ...f, oauth, call, ask, page, code, client, back, calls: () => calls, swap: (c: string, more = {}) => token({ grant_type: 'authorization_code', code: c, code_verifier: verifier, ...more }), refresh: (t: string) => token({ grant_type: 'refresh_token', refresh_token: t }) };
+}
+test('the page that asks for your yes says exactly which program, and where the answer goes', async () => {
+  const f = await signIn(), { html } = await f.page();
+  assert.ok(html.includes(f.client.client_id) && html.includes(f.back) && html.includes('&lt;agent&gt;'));
+});
+test('a sign-in code works in one attempt, and a lost ticket is repeated once', async () => {
+  const f = await signIn(), wasted = await f.code();
+  assert.equal((await f.swap(wasted, { resource: 'https://town.example/other' })).status, 400);
+  assert.equal((await f.swap(wasted)).status, 400, 'used up by the first try');
+  const first = await (await f.swap(await f.code())).json() as { refresh_token: string };
+  assert.equal((await f.refresh(first.refresh_token)).status, 200);
+  assert.equal((await f.refresh(first.refresh_token)).status, 200, 'the answer may have been lost');
+  assert.equal((await f.refresh(first.refresh_token)).status, 400, 'a third time it is somebody else');
+});
+test('where looking up programs is switched off, nothing is looked up', async () => {
+  const f = await signIn(false);
+  assert.equal((await f.ask('https://chatgpt.com/client.json')).status, 400);
+  assert.equal(f.calls(), 0);
+});
+test('the last free place for a program goes to one program', async () => {
+  const f = await signIn(), row = JSON.parse(f.store.privateGet!('oauth')!) as { clients: object[] };
+  row.clients = Array.from({ length: 999 }, (_, i) => ({ ...row.clients[0], client_id: String(i), at: Date.now() }));
+  f.store.privateSet!('oauth', JSON.stringify(row));
+  const fresh = new OAuth(f.store, f.ledger), sign = () => fresh.handle(new Request('https://town.example/oauth/register', { method: 'POST', body: JSON.stringify({ redirect_uris: ['https://client.invalid/back'] }) }), 'x');
+  assert.deepEqual((await Promise.all([sign(), sign()])).map((r) => r.status).sort(), [201, 429]);
+});
+test('an agent’s session ends by itself, ends with its grant, and there are only so many', async () => {
+  const store = new MemoryStore(), ledger = ledgerOf(store), oauth = new OAuth(store, ledger), clock = { now: Date.now() };
+  const agents = new Agents({ ledger, oauth, now: () => clock.now, origin: () => '' }), sessions = (agents as unknown as { sessions: Map<string, { grant: { owner: string } | null }> }).sessions;
+  const call = (method: string, headers = {}, from = 'x') => agentFetch(agents, new Request('https://town.invalid/mcp/invite', { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params: {} }) }), from);
+  const id = (await call('initialize')).headers.get('Mcp-Session-Id')!;
+  assert.equal((await call('tools/list', { 'Mcp-Session-Id': id })).status, 200);
+  clock.now += 2 * 3_600_000 + 1000;
+  assert.equal((await call('tools/list', { 'Mcp-Session-Id': id })).status, 404);
+  const { key, grant } = oauth.remember('somebody', 'Light');
+  await call('initialize', { Authorization: `Bearer ${key}` });
+  assert.ok([...sessions.values()].some((s) => s.grant?.owner === 'somebody'));
+  oauth.remove('somebody', grant.id);
+  assert.ok(![...sessions.values()].some((s) => s.grant?.owner === 'somebody'));
+  for (let i = 0; i < 520; i++) { clock.now += 1000; await call('initialize', {}, `house ${i}`); }
+  assert.equal(sessions.size, 500);
+});
+
+test('a name is one tidy line, and an island is weighed as it will be kept', () => {
+  const t = readThing({ ...seat, name: 'A\nblue\u0007 seat' });
+  assert.ok(t.ok && t.thing.name === 'A blue seat');
+  const f = fixture(), a = f.join(f.town, 'a'), heavy = { ...seat, parts: Array(40).fill(seat.parts[0]) };
+  f.town.handle('a', { t: 'isle-act', action: 'new', isle: { ...plainIsle(1), things: Array.from({ length: 162 }, (_, i) => ({ id: String(i), thing: heavy })) } });
+  assert.ok(ownIsles(f.ledger.world, a.you.id).every((i) => Buffer.byteLength(JSON.stringify(i.isle)) <= 400_000));
+});
+test('nobody can use the whole town up: wishes, versions, one day’s writing, one household', () => {
+  const f = fixture(), a = f.join(f.town, 'a');
+  for (let i = 0; i < RULES.wishesEach + 3; i++) { f.clock.now += 120_000; f.town.handle('a', { t: 'wish', spot: null, text: `wish number ${i}` }); }
+  assert.equal(f.ledger.world.wishes.length, RULES.wishesEach);
+  for (let i = 0; i < RULES.versions + 20; i++) { f.clock.now += 60_000; const from = f.town.standing('meadow', a.you.id)?.id; assert.equal(f.town.handle('a', { t: 'thing', spot: 'meadow', thing: { ...seat, name: `Seat ${i}` }, ...(from ? { from } : {}) }), null); }
+  assert.equal(f.ledger.world.pieces.meadow!.length, RULES.versions);
+  assert.equal(f.town.standing('meadow', '')!.thing.name, `Seat ${RULES.versions + 19}`, 'the newest is the one that stands');
+  (f.ledger as unknown as { spent: object }).spent = { day: Math.floor(f.clock.now / 86_400_000), facts: RULES.factsADay };
+  assert.match(f.town.handle('a', { t: 'log', slot: 3, log: plainLog(0) })!, /tomorrow|midnight/);
+  assert.equal(f.town.handle('a', { t: 'phrase', n: 0 }), null, 'talking goes on');
+
+  const live = liveTown(new MemoryStore()), told: string[] = [];
+  const line = live.connect({ readyState: 1, bufferedAmount: 0, send: (s) => told.push(s), terminate() {}, close() {} }, 'one house', 'https://town.example');
+  let refused = 0;
+  for (let i = 0; i < 100; i++) { live.hear(line, hello, 50); line.hellos = new Allowance(5, 1); live.hear(line, { t: 'report', id: 'x' }, 50); if (told.at(-1)!.includes('catch its breath')) refused++; }
+  assert.ok(refused >= 15 && refused <= 25, String(refused));
+});
+test('the oldest allowance makes room, and turning up with many names resets nobody', () => {
+  const all = new Map<string, Allowance>(), mine = () => new Allowance(1, 0.0001);
+  assert.ok(paced(all, 'me', mine).take(1000));
+  for (let i = 0; i < 4000; i++) paced(all, `n${i}`, mine);
+  assert.ok(!paced(all, 'me', mine).take(1001));
+  for (let i = 0; i < 9000; i++) paced(all, `m${i}`, mine);
+  assert.equal(all.size, 5000);
+});
+
+test('on Cloudflare the heavy steps behind an island go once the picture holds them, and nothing after them is lost', () => {
+  const db = new DatabaseSync(':memory:'), storage = { sql: { exec: (q: string, ...v: (string | number)[]) => db.prepare(q).all(...v) as Iterable<Record<string, unknown>> }, transactionSync<T>(run: () => T): T { db.exec('BEGIN'); try { const r = run(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; } } };
+  const big = { ...plainIsle(3), things: Array.from({ length: 60 }, (_, i) => ({ id: String(i), thing: seat, at: [0, 0, 0], yaw: 0, size: 1 })) };
+  const f = fixture(cloudStore(storage)), a = f.join(f.town, 'a');
+  f.town.handle('a', { t: 'isle-act', action: 'new', isle: big });
+  const { id } = ownIsles(f.ledger.world, a.you.id)[0]!;
+  f.town.handle('a', { t: 'place', where: id });
+  for (let i = 0; i < 5; i++) { f.clock.now += 100_000; f.town.handle('a', { t: 'isle-save', id, isle: { ...big, name: `Version ${i}` } }); }
+  // The last thing written before the picture is a heavy one: the hardest case.
+  f.ledger.close(f.clock.now);
+  const heavy = () => Number((db.prepare('SELECT count(*) AS n FROM events WHERE length(body) > 4000').get() as { n: number }).n);
+  assert.ok(heavy() <= 1, String(heavy()));
+  f.town.handle('a', { t: 'log', slot: 5, log: plainLog(0) });
+  f.town.handle('a', { t: 'isle-act', action: 'rename', id, name: 'After the picture' });
+  const again = ledgerOf(cloudStore(storage));
+  assert.ok(again.world.rim.some((l) => l.slot === 5), 'a fact written after the picture is still there');
+  assert.equal(ownIsles(again.world, a.you.id)[0]!.isle.name, 'After the picture');
+  const before = Number((db.prepare('SELECT total_changes() AS n').get() as { n: number }).n);
+  again.close(Date.now()); again.close(Date.now());
+  assert.ok(Number((db.prepare('SELECT total_changes() AS n').get() as { n: number }).n) - before < 20, 'nothing new, nothing written');
+});
+
+function browser(t: { after(f: () => void): void }): Map<string, string> {
+  const kept = new Map<string, string>();
+  const replace = (name: string, value: unknown) => { const old = Object.getOwnPropertyDescriptor(globalThis, name); Object.defineProperty(globalThis, name, { value, configurable: true }); t.after(() => { if (old) Object.defineProperty(globalThis, name, old); else Reflect.deleteProperty(globalThis, name); }); };
+  replace('window', { addEventListener() {}, dispatchEvent() {} }); replace('navigator', { onLine: false }); replace('document', { querySelector: () => null }); replace('location', new URL('https://town.invalid/'));
+  replace('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v); }, removeItem: (k: string) => { kept.delete(k); } });
+  return kept;
+}
+test('two beavers in one browser each have their own notebook and their own islands', async (t) => {
+  const kept = browser(t), one = newKey(), two = newKey(), as = (key: string) => kept.set(saveKey(), JSON.stringify({ key }));
+  as(one);
+  await new Notes().edit({ action: 'put', id: 'draft', title: 'Garden', text: 'Offline', base: 0 });
+  as(two);
+  const other = new Notes();
+  assert.ok(!other.book.notes.length && !other.pending);
+  as(one);
+  assert.equal(new Notes().book.notes[0]!.title, 'Garden');
+  new Notes().wipe();
+  assert.ok(![...kept.values()].some((v) => v.includes('Garden')));
+
+  const mine = { id: 'i1111111111', isle: plainIsle(1), at: 1 }, sent: { t: string }[] = [];
+  const save: Record<string, unknown> = { islands: [mine], pendingIslands: [mine], removed: null, isle: mine.isle, isleOwner: 'one' };
+  const sailing = Object.assign(Object.create(Sailing.prototype), { game: { keep() {}, refresh() {}, save, link: { send: (m: { t: string }) => sent.push(m) } }, mine: false, selected: null }) as Pick<Sailing, 'belongTo' | 'sync'>;
+  sailing.belongTo('two'); sailing.sync([], null, true);
+  assert.deepEqual([sent, save.islands], [[], []]);
+  sailing.belongTo('one');
+  assert.deepEqual(save.islands, [mine], 'and they come back with their beaver');
+  sailing.sync([], null, true);
+  assert.equal(sent.length, 1, 'a town that lost it gets it again from the one who made it');
+});
+test('an agent’s idea for your island is shown, and kept only when you say so', () => {
+  const isle = plainIsle(1), said: string[] = [], shown: string[] = [];
+  let choose: (c: string) => void = () => {};
+  const game = { save: { islands: [{ id: 'home', isle, at: 1 }], pendingIslands: [] }, me: { at: null }, agentName: 'Fern', keep() {}, refresh() {}, lightTalk() {}, link: { send(m: { t: string }) { said.push(m.t); } }, answerOffer(yes: boolean) { said.push(yes ? 'yes' : 'no'); }, putQuestion(q: { pick(c: string): void }) { choose = (c) => q.pick(c); } };
+  const s = Object.assign(Object.create(Sailing.prototype), { game, mine: true, where: 'home', isle, view: { patch(i: { name: string }) { shown.push(i.name); } } }) as Pick<Sailing, 'offered'>;
+  const idea = { what: 'isle' as const, id: 'a', island: 'home', isle: { name: 'New garden', door: 'open' as const }, why: 'A spare name' };
+  s.offered(idea);
+  assert.deepEqual([said, shown], [[], ['New garden']]);
+  choose('back');
+  assert.deepEqual([said, shown], [['no'], ['New garden', 'An island']]);
+  s.offered(idea); choose('keep');
+  assert.deepEqual(said.slice(1), ['isle-save', 'place', 'yes']);
+  assert.equal(game.save.islands[0]!.isle.name, 'New garden');
+  assert.equal(game.save.islands[0]!.isle.door, 'me', 'an agent never opens your door');
+});
+test('something that never stops shouting is shown out, and its address with it for a while', () => {
+  const live = liveTown(new MemoryStore()), closed: number[] = [];
+  const line = live.connect({ readyState: 1, bufferedAmount: 0, send() {}, terminate() {}, close: (code) => closed.push(code) }, 'loud house', 'https://town.example');
+  assert.ok(live.admit('loud house') && live.admit('next door'));
+  for (let i = 0; i < 2000 && !closed.length; i++) live.mayHear(line);
+  assert.deepEqual(closed, [4008]);
+  assert.ok(!live.admit('loud house') && live.admit('next door'));
+});

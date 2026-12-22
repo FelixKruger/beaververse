@@ -1,5 +1,7 @@
 // A Thing is what people and agents make: a short list of soft shapes and simple habits. It is data. Nothing in it can run.
 
+import { readLine } from './words.ts';
+
 export const SHAPES = ['ball', 'egg', 'block', 'cone', 'rod', 'ring', 'cup', 'leaf', 'cloth', 'wedge', 'star', 'drop'] as const;
 export const STUFF = ['wood', 'bark', 'stone', 'moss', 'cloth', 'glow', 'brass', 'fur', 'leaf', 'clay'] as const;
 /** What a Thing can notice. */
@@ -55,7 +57,8 @@ export function readThing(raw: unknown): { ok: true; thing: Thing } | { ok: fals
   const t = raw as Record<string, unknown>;
   if (t.v !== 1) return no('It needs "v": 1.');
   if (t.kind !== 'hat' && t.kind !== 'thing') return no('"kind" must be "hat" or "thing".');
-  if (typeof t.name !== 'string' || !t.name.trim() || t.name.length > LIMITS.name) return no(`It needs a "name" of 1 to ${LIMITS.name} letters.`);
+  const name = typeof t.name === 'string' && t.name.length <= LIMITS.name ? readLine(t.name, LIMITS.name) : null;
+  if (!name) return no(`It needs a "name" of 1 to ${LIMITS.name} letters.`);
   if (!Array.isArray(t.parts) || t.parts.length < 1 || t.parts.length > LIMITS.parts) return no(`It needs 1 to ${LIMITS.parts} parts.`);
   const reach = t.kind === 'hat' ? LIMITS.hat : LIMITS.thing;
   const parts: Part[] = [];
@@ -83,7 +86,7 @@ export function readThing(raw: unknown): { ok: true; thing: Thing } | { ok: fals
     if (q.limb !== undefined) { const l = num(q.limb, 0, 7); if (l === null) return no(`Habit ${i + 1} has a limb outside 0 to 7.`); h.limb = Math.round(l); }
     habits.push(h);
   }
-  const thing: Thing = { v: 1, kind: t.kind, name: t.name.trim(), parts, habits };
+  const thing: Thing = { v: 1, kind: t.kind, name, parts, habits };
   if (JSON.stringify(thing).length > LIMITS.bytes) return no('It is a little too big. Try fewer parts.');
   return { ok: true, thing };
 }

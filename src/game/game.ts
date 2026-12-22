@@ -48,6 +48,7 @@ import { BELL, BOOM, DAM, damPoint, dockPoint, GATE, PLACES, RIDE_BURST, RIDE_LE
 import { CROSS, facing, inPond, other, PACE, POND, rippleBeat, slotAt, slotBeat, SLOTS, stumpAt } from '../../shared/pond.ts';
 import type { Arrival, Stump, Wave } from '../../shared/pond.ts';
 import { MODES, PHRASES, PROTOCOL } from '../../shared/protocol.ts';
+import { AWAY } from '../../shared/room.ts';
 import type { Band, IsleCard, News, Offer, RimLog, ToYou, TownThing, Wish } from '../../shared/protocol.ts';
 
 const V = (p: readonly [number, number, number]) => new Vector3(...p);
@@ -461,7 +462,7 @@ export class Game {
       case 'folk-answer': this.folk.reply(m.who,m.text,m.ai); if(!this.folk.bodies[m.who] || this.folk.bodies[m.who]!.group.position.distanceTo(this.me.at)>6)this.ui.line(m.text,9); break;
       case 'welcome': {
         this.myId = m.you.id; this.name = m.you.name; this.room = m.room; this.friends = m.friends; this.rim = m.rim; this.bands = m.bands; this.things = m.things; this.wishes = m.wishes; this.isles = [...TOWN_ISLES, ...m.isles]; this.news = m.news; this.logs = m.logs;
-        this.save.key = m.key; this.keep();
+        this.save.key = m.key; this.sailing.belongTo(m.you.id); this.keep();
         this.agent.friends = m.friends;
         this.others.clear();
         for (const p of m.people) if (p.id !== this.myId) this.others.join(p);
@@ -486,6 +487,7 @@ export class Game {
         const o = this.others.all.get(m.id);
         if (!o) break;
         o.person.place = m.where; o.seen.length = 0;
+        if (m.where === AWAY) { if (this.paw?.with === m.id) { this.paw = null; this.ui.line(words.isle.apart(o.person.name), 6); } break; }
         if (m.where !== null && m.where === this.sailing.where) this.sailing.follow(m.where, m.isle);
         else if (this.paw?.with === m.id && !this.paw.leading) this.sailing.follow(m.where, m.isle);
         else if (this.friends && m.where && this.phase === 'town') { this.pinned = this.time + 14; this.show({ id: `after${m.id}`, kind: 'paw', at: this.me.at.clone(), r: 60, text: words.person.sailed(o.person.name, m.isle?.name), choices: [{ id: 'yes', label: words.person.after }, { id: 'no', label: words.notNow, quiet: true }], pick: (c) => { if (c === 'yes') this.sailing.follow(m.where, m.isle); } }); }
@@ -665,7 +667,7 @@ export class Game {
   }
   private promptOf(i: Interest): Prompt { return { key: i.id, text: i.text, small: i.small, choices: i.choices, at: this.screen(i.at, 1.5) }; }
   private pick(choice: string): void { const i = this.current; if (!i) return; this.ears.ui('tap'); this.note(i.kind); this.show(null); this.dismissed.set(i.id, this.time + 1.2); i.pick(choice); }
-  dismiss(): void { if (this.current) this.dismissed.set(this.current.id, this.time + 90); this.show(null); }
+  dismiss(): void { if (this.asking) { this.dropQuestion(); return; } if (this.current) this.dismissed.set(this.current.id, this.time + 90); this.show(null); }
 
   /** Tapping something in the world is the same as walking up to it, if it is not too far. */
   private point(x: number, y: number): void {
@@ -774,7 +776,13 @@ export class Game {
     this.ears.companion(this.p3(this.light.group.position), 'glad');
     this.making.offered(o);
   }
-  answerOffer(yes: boolean): void { if (this.offer) { this.link.send({ t: 'offer-answer', id: this.offer.id, yes }); this.offer = null; } }
+  /** With an id, only that very suggestion: a newer one may have arrived while you were deciding. */
+  answerOffer(yes: boolean, id = this.offer?.id): void { if (!id) return; this.link.send({ t: 'offer-answer', id, yes }); if (this.offer?.id === id) this.offer = null; }
+  /** A question that stays until it is answered, whatever else is near. */
+  putQuestion(i: Interest): void { this.dropQuestion(); this.asking = { ...i, pick: (c) => { this.asking = null; i.pick(c); } }; this.show(this.asking); }
+  /** Leaving without answering is a no. */
+  dropQuestion(): void { const q = this.asking; if (!q) return; if (this.current === q) this.show(null); q.pick('back'); }
+  private asking: Interest | null = null;
 
   // ---- grey words -----------------------------------------------------------------------------------------------
 
@@ -1077,6 +1085,7 @@ export class Game {
   /** Offer whatever is beside you, once you have slowed down enough to mean it. */
   private ask(): void {
     if (this.phase === 'gate' || this.phase === 'ride' || this.chew || this.making.active || this.panel || this.ui.busy || !this.town.built) { if (this.current) this.show(null); return; }
+    if (this.asking) { if (this.current !== this.asking) this.show(this.asking); else this.ui.prompt(this.promptOf(this.asking)); return; }
     if (this.current && this.pinned > this.time) { this.ui.prompt(this.promptOf(this.current)); return; }
     const list = this.interests().filter((i) => (this.dismissed.get(i.id) ?? 0) < this.time);
     const next = this.me.inAir || this.me.holding !== null || (this.me.speed > 3.2 && !this.current) ? null : nearest(list, this.me.at, this.current?.id ?? null);

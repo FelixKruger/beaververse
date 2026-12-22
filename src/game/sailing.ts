@@ -9,7 +9,7 @@ import { Walk } from '../engine/walk.ts';
 import type { IsleAction, MyIsle } from '../ui/contract.ts';
 import { buildIsle } from '../isle/build.ts';
 import { fetchIsle, isleFile } from '../isle/github.ts';
-import { currentTown } from '../net/town.ts';
+import { currentTown, saveKey } from '../net/town.ts';
 import { dream, ISLE_STARTERS } from '../../shared/isle-words.ts';
 import { newId } from '../../shared/room.ts';
 import { ISLE } from '../ui/words.ts';
@@ -65,6 +65,17 @@ export class Sailing implements Ground {
   private creating = false;
   private get chosen(): OwnIsle | undefined { return this.game.save.islands.find((i) => i.id === this.selected); }
   card(): MyIsle { const i = this.chosen; return { islands: this.game.save.islands.map((i) => ({ ...i, pending: this.game.save.pendingIslands.some((q) => q.id === i.id) })), removed: this.game.save.removed, selected: i?.id ?? null, here: this.where, fresh: this.fresh, exists: !!i, name: i?.isle.name ?? '', door: i?.isle.door ?? 'me', repo: i?.repo ?? null, json: i ? isleFile(i.isle) : null }; }
+  /** These islands were drawn by the beaver named here. Another beaver in the same browser starts with their own, and the first one's wait. */
+  belongTo(id: string): void {
+    const { save } = this.game, was = save.isleOwner;
+    save.isleOwner = id;
+    if (!was || was === id) return;
+    const shelf = (who: string) => `${saveKey()}:isles:${who}`, empty = { islands: [], pendingIslands: [], removed: null, isle: null };
+    try { localStorage.setItem(shelf(was), JSON.stringify({ islands: save.islands, pendingIslands: save.pendingIslands, removed: save.removed, isle: save.isle })); } catch { /* the town still has whatever it kept */ }
+    let mine: unknown = null;
+    try { mine = JSON.parse(localStorage.getItem(shelf(id)) ?? 'null'); } catch { /* nothing readable waits */ }
+    Object.assign(save, empty, mine ?? {}); this.selected = null;
+  }
   sync(own: OwnIsle[], removed: RemovedIsle | null, reconnect = false): void {
     const { game } = this;
     const local = game.save.islands;
@@ -107,7 +118,7 @@ export class Sailing implements Ground {
     if (what === 'delete' && mine) void this.remove(mine.id);
     if (what === 'restore' && game.save.removed) game.link.send({ t: 'isle-act', action: 'restore', id: game.save.removed.id });
     if (what === 'save-file' && mine) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([isleFile(mine.isle)], { type: 'application/json' })); a.download = 'beaververse.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
-    if (what === 'open-file' && text) { let raw: unknown = null; try { raw = JSON.parse(text); } catch { /* said below */ } const isle = readIsle(raw); if (isle) this.add(isle); else game.ui.line(lines.isle.lost, 7); }
+    if (what === 'open-file') { let raw: unknown = null; try { raw = JSON.parse(text ?? ''); } catch { /* said below */ } const isle = readIsle(raw); if (isle) this.add(isle); else game.ui.line(lines.isle.lost, 7); }
     if (what === 'link' && text) void this.link(text);
   }
   private async remove(id: string): Promise<void> {
@@ -152,7 +163,7 @@ export class Sailing implements Ground {
     const { game } = this, from = !this.creating && this.mine && this.isle ? this.isle : undefined, d = dream(text, Math.floor(Math.random() * 1e9), from);
     game.ui.compose(null); game.making.active = false;
     if (!d.got.length) { game.ui.line(lines.isle.lost, 7); return; }
-    const isle: Isle = from ? d.isle : { ...d.isle, things: [...d.isle.things], door: 'me' };
+    const isle: Isle = from ? d.isle : { ...d.isle, things: [...d.isle.things], door: 'link' };
     const id = from ? this.where : this.add(isle);
     this.creating = false;
     if (!id) return;
@@ -195,7 +206,7 @@ export class Sailing implements Ground {
     game.eye.yaw = view.spawn.yaw; game.eye.pitch = 0.16; game.eye.cut();
     game.stage.setHour(view.hour);
     await this.veil(0);
-    game.ui.line(surprise || lines.isle.arrive(name), 8);
+    game.ui.line(surprise || (mine && isle.door === 'me' && game.friends && game.others.all.size ? lines.isle.private : lines.isle.arrive(name)), 8);
     game.taste.saw('leave-town');
     this.going = false;
   }
@@ -216,7 +227,7 @@ export class Sailing implements Ground {
     this.going = false;
   }
   private clear(): void {
-    this.paws.close();
+    this.paws.close(); this.game.dropQuestion();
     const v = this.view;
     if (!v) return;
     v.group.removeFromParent();
@@ -280,7 +291,20 @@ export class Sailing implements Ground {
     this.isle = next; this.keepMine(next); this.view?.patch(next);
     this.game.ui.line(lines.thing.kept, 5);
   }
-  offered(o: Offer): void { if (o.isle && this.mine && this.isle && (!o.island || o.island === this.where)) { const next = readIsle({ ...this.isle, ...o.isle, v: 1 }); if (next) { this.isle = next; this.view?.patch(next); this.keepMine(next); this.game.lightTalk(o.why); } this.game.answerOffer(true); } }
+  /** Your agent has an idea for this island. You see it at once. It is kept only when you say so. */
+  offered(o: Offer): void {
+    const { game } = this, view = this.view, idea = o.isle, here = this.where;
+    const made = () => (idea && this.isle ? readIsle({ ...this.isle, ...idea, v: 1, door: this.isle.door }) : null), next = made();
+    if (!next || !view || !this.mine || (o.island && o.island !== here)) { game.answerOffer(false, o.id); return; }
+    view.patch(next);
+    game.lightTalk(o.why);
+    game.putQuestion({ id: `offer${o.id}`, kind: 'own-ground', at: game.me.at, r: 60, text: lines.isle.offer(game.agentName), choices: [{ id: 'keep', label: lines.isle.offerKeep }, { id: 'back', label: lines.isle.offerBack }], pick: (c) => {
+      // Whatever you dug or placed while looking at it stays, either way.
+      const kept = c === 'keep' && this.where === here && this.view === view ? made() : null;
+      if (kept) { this.isle = kept; view.patch(kept); this.keepMine(kept); } else if (this.view === view && this.isle) view.patch(this.isle);
+      game.answerOffer(!!kept, o.id);
+    } });
+  }
 
   /** Slaps and splashes are heard here too. */
   hear(on: 'slap' | 'touch', at: Vector3): void { this.view?.hear(on, [at.x, at.y, at.z]); if (on === 'slap' && this.mine && this.view?.stream.earth.earth.dams.some(d => { const p = this.view!.stream.earth.point(d.cell); return Math.hypot(p[0] - at.x, p[1] - at.z) < 3; })) this.shape(this.view.stream.earth.paw('pull', at.x, at.z, 2)); }

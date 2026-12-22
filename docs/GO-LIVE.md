@@ -30,7 +30,7 @@ node cloud/owner.ts https://YOUR-TOWN list
 node cloud/owner.ts https://YOUR-TOWN hide PIECE-ID
 ```
 
-`hide` takes a thing away for everyone within two seconds. `ok` puts it back. `back` returns to the version before.
+`hide` takes a thing away for everyone within two seconds, and whatever stood there before is seen again. `ok` puts it back. `back` with the number of an older version brings that one to the front. When two different beavers report the same thing it hides by itself until you have looked.
 
 **Turn back the whole town:** `node cloud/owner.ts https://YOUR-TOWN restore 2026-12-21T12:00:00Z`, with the moment you want, up to 29 days ago. Everything newer is gone from the town. Keep the "undo" line it prints: that is the way forward again. This part can only be tried on the real thing, never at home.
 
@@ -44,9 +44,11 @@ Nothing, while it is small. Cloudflare's free plan stops when it runs out for th
 |---|---|---|
 | Messages, counted 20 to 1 | about 2,300 an hour | 100,000 |
 | Time awake, shared by everyone | 461 units an hour for the whole town | 13,000 |
-| Things written down | nothing for playing, 1 or 2 for each thing kept | 100,000 |
+| Rows written down | nothing for playing, about 3 for each thing kept, about 20 a minute while somebody digs | 100,000 |
 
-So: the town can be awake all day, with roughly 40 hours of constant running about between everybody. Standing and talking costs almost nothing. After that it is a small paid plan. [Where these numbers come from](CLOUDFLARE.md).
+So: the town can be awake all day, with roughly 40 hours of constant running about between everybody. Standing and talking costs almost nothing. The town stops writing new things down for the day well before the plan would. After that it is a small paid plan. [Where these numbers come from](CLOUDFLARE.md).
+
+**What it cannot promise.** The free plan has a fixed day. The town limits what one beaver, one household and everybody together may send and keep, and shuts out an address that floods it. Somebody with many addresses and bad manners could still use the day up. Then the town is closed until midnight UTC, nothing is lost and nobody gets a bill.
 
 ## Let everybody see what happens
 
