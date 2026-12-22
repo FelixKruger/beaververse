@@ -53,7 +53,7 @@ export interface UiEvents {
   phrase(n: number): void;
   setting<K extends keyof Settings>(key: K, value: Settings[K]): void;
   dress(coat: Coat, name: string | null): void;
-  agent(what: 'invite' | 'mine' | 'not-mine' | 'home' | 'meet-on' | 'meet-off' | 'paste', text?: string): void;
+  agent(what: 'invite' | 'mine' | 'not-mine' | 'talk' | 'home' | 'meet-on' | 'meet-off' | 'paste', text?: string): void;
   isle(what: 'start' | 'go' | 'door-me' | 'door-link' | 'door-open' | 'save-file' | 'open-file' | 'link' | 'leave', text?: string): void;
   sail(isle: string): void;
   bead(id: string, what: 'not-me' | 'forget-all' | 'stop' | 'start'): void;

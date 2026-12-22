@@ -22,6 +22,7 @@ export interface Place { at: Vector3; yaw: number; size: number; spot: string | 
 interface Draft { kind: 'thing' | 'hat'; words: string; sketch: Sketch | null; thing: Thing; seed: number; view: View; from?: string; offer?: boolean }
 
 const HAT: Place = { at: new Vector3(0, 2.1, -7), yaw: 0, size: 0.55, spot: null, asks: '' };
+const TALK = ['what would you change here?', 'how does this work?', 'pick a gap and offer me a log for it', 'make me a hat that glows at night', 'tell me the oddest thing you can see'];
 const placeOf = (id: string): Place | null => { const s = SPOTS.find((x) => x.id === id); return s ? { at: new Vector3(...s.at), yaw: s.yaw, size: s.size, spot: s.id, asks: s.asks } : null; };
 
 export class Making {
@@ -29,6 +30,8 @@ export class Making {
   active = false;
   /** Waiting for a person's own agent to answer. */
   waiting = false;
+  /** The composer is a line to their agent, not something being made. */
+  private talking = false;
   hatName: string | null = null;
   hatTag: string | undefined;
   hatId: string | null = null;
@@ -150,6 +153,7 @@ export class Making {
     if (kind === 'isle') { game.open('isle'); return; }
     if (kind === 'wish') { this.wish(spot ?? null); return; }
     if (kind === 'hat') { this.hat(words); return; }
+    if (kind === 'tell') { this.talk(words); return; }
     if (kind !== 'thing') return;
     const place = spot ? placeOf(spot) : this.openSpot();
     if (!place) return;
@@ -172,6 +176,19 @@ export class Making {
     this.place = { ...HAT, spot };
     this.compose('wish', lines.wish.title, ['a bridge that remembers who crossed it', 'somewhere to be alone with someone', 'a door that opens on the last note', 'something the lake would be jealous of']);
   }
+  /** A line to your own agent. It stays open, so the two of you can go back and forth. */
+  talk(words = ''): void {
+    const { game } = this;
+    if (!game.hasAgent) { game.open('agent'); return; }
+    // Something is standing there waiting for a yes or no. Talking must not answer for them.
+    if (this.draft) return;
+    this.changing = null; this.place = HAT; this.active = true;
+    const name = game.agentName;
+    this.compose('tell', lines.agent.talk(name), TALK, lines.agent.only(name));
+    if (words) game.submit('tell', words);
+  }
+  /** Your agent went home, so there is nobody at the other end of the line. */
+  hangUp(): void { if (this.talking) this.close(); }
   private openSpot(): Place | null {
     const taken = new Set([...this.views.values()].map((v) => v.thing.spot)), at = this.game.me.at;
     const s = SPOTS.filter((x) => !taken.has(x.id)).sort((a, b) => Math.hypot(a.at[0] - at.x, a.at[2] - at.z) - Math.hypot(b.at[0] - at.x, b.at[2] - at.z))[0];
@@ -184,6 +201,7 @@ export class Making {
     return [...pool.slice(from, from + 8), ...(asks ? [asks] : [])];
   }
   private compose(kind: ComposeKind, title: string, ghosts: string[], note?: string, choices?: { id: string; label: string; quiet?: boolean }[]): void {
+    this.talking = kind === 'tell';
     this.game.ui.button(null);
     this.game.ui.compose({ kind, title, ghosts, more: (typed) => this.game.finish(kind, typed), note, choices });
   }
@@ -280,7 +298,7 @@ export class Making {
   }
   private finish(): void {
     if (this.draft) this.takeDown(this.draft.view);
-    this.draft = null; this.changing = null; this.active = false; this.waiting = false;
+    this.draft = null; this.changing = null; this.active = false; this.waiting = false; this.talking = false;
     if (this.hatView) this.hatView.group.visible = true;
     this.game.ui.compose(null);
   }

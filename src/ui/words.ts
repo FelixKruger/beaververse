@@ -112,6 +112,7 @@ export const AGENT = {
   here: (name: string) => `${name} is here.`,
   left: (time: string) => `${time} left, then it goes home by itself.`,
   hereMore: 'It sees what you walk up to. Nothing it makes is kept without your yes.',
+  talk: (name: string) => `Talk to ${name}`,
   home: 'Send it home',
   /* Quiet */
   quiet: (name: string) => `${name} has gone quiet.`,

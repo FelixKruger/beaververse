@@ -552,6 +552,9 @@ export class Game {
   private point(x: number, y: number): void {
     if (this.phase !== 'town' && this.phase !== 'isle') return;
     let best: Interest | null = null, near = 70;
+    // Your agent is the light, so a tap on the light is a word with your agent.
+    const lit = this.hasAgent && this.light.group.visible && !this.making.active ? this.screen(this.light.group.position, 0) : null;
+    if (lit && Math.hypot(lit.x - x, lit.y - y) < 30) { this.show(null); this.making.talk(); return; }
     for (const i of this.interests()) {
       if (i.at.distanceTo(this.me.at) > 14) continue;
       const s = this.screen(i.at, 0.7);
@@ -629,6 +632,7 @@ export class Game {
     if (was !== m.state) {
       if (m.state === 'knocking') { this.ears.companion(this.p3(this.me.at), 'hello'); this.open('agent'); }
       if (m.state === 'here' && was !== 'quiet') { this.ears.companion(this.p3(this.me.at), 'glad'); this.ui.line(words.agent.here(c?.name ?? 'Your agent'), 6); }
+      if (m.state === 'none') this.making.hangUp();
       if (m.state === 'none' && (was === 'here' || was === 'quiet')) { this.light.set({ wings: 4, hue: 42, beat: 4, live: false }); this.ears.companion(this.p3(this.me.at), 'bye'); this.ui.line(words.agent.home, 5); }
     }
     this.refresh();
@@ -638,10 +642,12 @@ export class Game {
     if (what === 'mine') this.link.send({ t: 'agent-mine', yes: true });
     if (what === 'not-mine') this.link.send({ t: 'agent-mine', yes: false });
     if (what === 'home') this.link.send({ t: 'agent-home' });
+    if (what === 'talk') { this.open(null); this.making.talk(); }
     if (what === 'meet-on' || what === 'meet-off') { this.agent.meet = what === 'meet-on'; this.link.send({ t: 'agent-allow', meet: this.agent.meet }); this.refresh(); }
     if (what === 'paste' && text) this.making.paste(text);
   }
   get hasAgent(): boolean { return this.agent.state === 'here'; }
+  get agentName(): string { return this.agent.name ?? 'your agent'; }
   tell(text: string): void { this.link.send({ t: 'agent-tell', text, pointing: this.pointing }); this.light.group.visible = true; }
 
   private offered(o: Offer): void {
@@ -688,7 +694,7 @@ export class Game {
     return noun ? this.nudges.finish(kind, `a ${noun} ${tail}`, scene, this.taste) : null;
   }
 
-  private submit(kind: ComposeKind, text: string): void {
+  submit(kind: ComposeKind, text: string): void {
     if (kind === 'chat') { this.link.send({ t: 'say', text }); this.say(text); return; }
     if (kind === 'tell') { this.tell(text); this.say(text); return; }
     this.taste.saw('compose');

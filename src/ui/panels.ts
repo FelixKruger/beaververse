@@ -100,7 +100,7 @@ export class Panels {
   refresh(): void {
     const { kind, data } = this;
     if (!kind || !data) return;
-    const { left, ...agent } = data.agent, sig = JSON.stringify([kind, kind === 'menu' || kind === 'agent' ? [agent, leftWords(left)] : 0, this.pasting, this.guessing, kind === 'menu' ? { ...data, agent: 0 } : kind === 'agent' ? 0 : { ...data, agent: 0 }]);
+    const { left, ...agent } = data.agent, sig = JSON.stringify([kind, kind === 'menu' || kind === 'agent' ? [agent, leftWords(left)] : kind === 'say' ? [agent.state, agent.name] : 0, this.pasting, this.guessing, kind === 'menu' ? { ...data, agent: 0 } : kind === 'agent' ? 0 : { ...data, agent: 0 }]);
     if (sig === this.sig) return;
     const again = this.sig !== '', active = this.body.contains(document.activeElement) ? document.activeElement : null, k = active?.getAttribute('data-k') ?? null, top = this.body.scrollTop;
     const typed = again ? [...this.body.querySelectorAll('textarea')].map((b) => b.value) : [], typing = active instanceof HTMLTextAreaElement ? [...this.body.querySelectorAll('textarea')].indexOf(active) : -1;
@@ -165,7 +165,7 @@ export class Panels {
         return [words(AGENT.give, 'lead'), this.copier(AGENT.copy, 'invitation', text), code, words(AGENT.waiting, 'dim'), paste];
       }
       case 'knocking': return [words(AGENT.knock(name), 'lead'), words(AGENT.words), cut(h('div', { class: 'pair' }, h('span', {}, agent.match ?? '')), 'cloth', { stitch: true, bite: 12 }), words(AGENT.ask, 'dim'), h('div', { class: 'choices' }, press(AGENT.mine, () => on.agent('mine')), press(AGENT.notMine, () => on.agent('not-mine'), 'card'))];
-      case 'here': { const left = leftWords(agent.left); return [words(AGENT.here(name), 'lead'), left ? words(AGENT.left(left)) : null, words(AGENT.hereMore), meet, press(AGENT.home, () => on.agent('home'), 'card')]; }
+      case 'here': { const left = leftWords(agent.left); return [words(AGENT.here(name), 'lead'), left ? words(AGENT.left(left)) : null, press(AGENT.talk(name), () => on.agent('talk'), 'board', { icon: 'speech', key: 'talk', cls: 'big' }), words(AGENT.hereMore), meet, press(AGENT.home, () => on.agent('home'), 'card')]; }
       case 'quiet': return [words(AGENT.quiet(name), 'lead'), words(AGENT.quietMore), meet, press(AGENT.home, () => on.agent('home'), 'card')];
     }
   }
@@ -241,9 +241,10 @@ export class Panels {
   }
 
   say(): (Node | null)[] {
-    const { phrases, me } = this.data!, on = this.on;
+    const { phrases, me, agent } = this.data!, on = this.on;
+    const talk = agent.state === 'here' ? press(AGENT.talk(agent.name || AGENT.someone), () => on.agent('talk'), 'board', { icon: 'light', key: 'talk', cls: 'big' }) : null;
     const typing = me.friends ? this.field(SAY.field, [], SAY.go, (text) => { on.submit('chat', text); this.close(); }, 200) : null;
-    return [words(me.friends ? SAY.friends : SAY.strangers, 'lead'), typing, h('div', { class: 'phrases' }, ...phrases.map((p, i) => press(p, () => { on.phrase(i); this.close(); }, 'card')))];
+    return [talk, words(me.friends ? SAY.friends : SAY.strangers, 'lead'), typing, h('div', { class: 'phrases' }, ...phrases.map((p, i) => press(p, () => { on.phrase(i); this.close(); }, 'card')))];
   }
 
   wishes(): Node[] {

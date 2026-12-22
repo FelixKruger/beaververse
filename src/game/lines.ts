@@ -32,7 +32,7 @@ export const lines = {
 
   perch: { text: 'This light could be your own agent.', small: 'Claude Code, Codex or anything that can open a web address. It runs on your plan, not ours.', connect: 'Connect mine', fine: "It's fine as it is" },
   light: { hello: 'I live here. I can show you things, or I can hush.' },
-  agent: { here: (n: string) => `${n} has landed on your shoulder.`, home: 'Sent home. It can no longer see or do anything here.', of: (n: string, who: string) => `${n}, ${who}'s agent` },
+  agent: { talk: (n: string) => `Talk to ${n}`, only: (n: string) => `Only ${n} hears this.`, here: (n: string) => `${n} has landed on your shoulder.`, home: 'Sent home. It can no longer see or do anything here.', of: (n: string, who: string) => `${n}, ${who}'s agent` },
 
   wish: { text: 'Wishes hang here until somebody builds them.', make: 'Hang a wish', read: 'What became of them?', hung: 'Hung. If somebody builds it, your mark goes on it. Whoever builds here at night can read it.', title: 'What is this town missing?' },
   fire: { text: 'Room by the fire.' },
