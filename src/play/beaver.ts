@@ -38,6 +38,7 @@ export interface Pose {
   look?: Vector3 | null;
   /** Somersault in radians about the middle of the body. Positive tips forward. Leave it out and a long flail turns its own. */
   flip?: number;
+  shake?: number;
 }
 
 /** Where the world has to meet the body, in model space. */
@@ -897,13 +898,13 @@ const flail: Act = (f, m) => {
 
 const flop: Act = (f, m) => {
   if (m.falling) {
-    f.pitch = 86 * RAD; f.bend = -20 * RAD; f.headPitch = 24 * RAD; f.roll = 0.07 * wave(m.clock * 1.3); f.stretch = 1.05; f.gaze = 0;
+    f.pitch = 86 * RAD; f.bend = -20 * RAD; f.headPitch = 9 * RAD; f.roll = 0.07 * wave(m.clock * 1.3); f.stretch = 1.05; f.gaze = 0;
     for (const [side, x] of SIDES) {
       const s = wave(m.clock * 5 + x * 0.2);
-      reach(f, side, [0.4, 0.72 + 0.02 * s, -0.02 + 0.03 * s], [1, 0.45, -0.3], [0, 0, 1], 0, 0, 0.8);
+      reach(f, side, [0.56, 0.69 + 0.02 * s, -0.02 + 0.03 * s], [1, 0.45, -0.3], [0, 0, 1], 0, 0, 0.8);
       step(f, side, [0.25, 0.05, -0.06 + 0.03 * s], 70 * RAD, 0.6, -0.3 + 0.2 * s, 1);
     }
-    f.tail = 26 * RAD; f.tailTwist = 0.2 * wave(m.clock * 4); f.wide = 0.7; f.jaw = 0.8; f.browUp = 1; f.ears = 0.8;
+    f.tail = 26 * RAD; f.tailTwist = 0.2 * wave(m.clock * 4); f.wide = 0.7; f.jaw = 0.8; f.browUp = 1; f.ears = -0.96 + 0.28 * wave(m.clock * 8);
     return;
   }
   const t = m.t, squash = ring(t - 0.02, 3.4, 7), h = 0.17 * bump(0.09, 0.47, t) + 0.05 * bump(0.47, 0.72, t);
@@ -1267,11 +1268,18 @@ export class Beaver {
     Object.assign(f, REST);
     ACTS[this.doing](f, { t: this.t, clock: this.clock, phase: this.phase, speed: pose.speed, vy: pose.vy, charge: pose.charge, lean: -pose.lean, turn: pose.turn, girth: this.gripRadius ?? (this.doing === 'hold' ? FIT.brace.radius : FIT.log), falling: this.falling, afloat: this.afloat });
     if (this.afloat && (this.doing === 'rear' || this.doing === 'slap')) treadWater(f, this.clock);
+    if (pose.shake) {
+      f.headYaw += pose.shake * 1.15; f.headRoll += pose.shake * 0.44;
+      f.lidL = f.lidR = 0.94; f.ears -= 0.61;
+    }
     this.glance(dt, pose);
     this.settle(dt);
     this.footfalls(was, pose.speed);
     this.springs(dt, pose);
     this.dye.uMud.value = clamp(this.dye.uMud.value + dt * (pose.digging ? 2.8 : -0.055 - pose.wet * 0.65));
+    // Sky bounce on a fast fall and a glint on wet fur as the head comes up.
+    const fill = (this.mesh.material as MeshLambertMaterial).userData.flash;
+    fill.value += (0.38 * smoothstep(-8, -18, pose.vy) + (pose.shake ? 0.32 : 0) - fill.value) * Math.min(1, dt * 12);
     this.dye.uWet.value += (pose.wet - this.dye.uWet.value) * Math.min(1, dt * 6);
     this.shapeUp(pose.flip ?? this.somersault(dt));
     this.mount(dt);
@@ -1374,8 +1382,9 @@ export class Beaver {
     this.ear.step(dt, f.ears - clamp(pose.vy * 0.06, -0.6, 0.6), 4.5, 0.25, 0);
     // The scarf hangs by weight and streams with the wind of moving.
     const e = this.group.matrixWorld.elements, sway = this.clock * 2.4, wind = 0.24 * Math.min(8, pose.speed);
-    v0.set(-e[8]! * wind, -1 - 0.13 * clamp(pose.vy, -9, 9), -e[10]! * wind);
-    v0.x += 0.10 * Math.sin(sway) + 0.12 * wind * Math.sin(sway * 3.1); v0.y += 0.16 * wind * Math.sin(sway * 3.7 + 1); v0.z += 0.10 * Math.sin(sway * 0.8 + 2);
+    const rush = smoothstep(-7, -19, pose.vy);
+    v0.set(-e[8]! * wind, -1 - 0.13 * clamp(pose.vy, -9, 9) + 3 * rush, -e[10]! * wind);
+    v0.x += rush * Math.sin(sway * 14) + 0.10 * Math.sin(sway) + 0.12 * wind * Math.sin(sway * 3.1); v0.y += 0.16 * wind * Math.sin(sway * 3.7 + 1); v0.z += 0.10 * Math.sin(sway * 0.8 + 2);
     const n = Math.max(1, Math.ceil(dt / 0.008)), h = dt / n;
     for (let s = 0; s < n; s++) this.scarf.forEach((l, i) => {
       const lead = i ? v1.copy(this.scarf[i - 1]!.dir).lerp(v0, 0.45) : v1.copy(v0), w = 11 - i * 2;

@@ -53,10 +53,13 @@ test('room refuses a submitted score and derives a dive from accepted movements'
   const move = (at: number[], mode: string, pitch: number, ms: number) => { now = ms; room.handle('a', { t: 'move', at, mode, pitch, yaw: 0, vy: 0, score: 10 }); };
   move([0,18,-6], 'stand',0,100000); move([0,18,-6], 'stand',0,100400); move([0,18.2,-5.8],'air',0,100500);
   for (let i=1;i<=22;i++) {const t=i/10;move([0,18.2+3*t-6*t*t,-5.8+2*t],i>10?'flop':'air',Math.min(Math.PI/2,t*5),100500+i*100);}
+  const impact = heard.find(m => m.t === 'ripple');
+  assert.ok(impact && impact.t === 'ripple' && impact.flat !== undefined && impact.flat > 0.99);
+  assert.ok(!heard.some(m => m.t === 'flops' && m.flop), 'the pond reacts before the marks');
   now=110000; room.tick();
   const result = heard.find(m=>m.t==='flops' && m.flop);
   assert.ok(result && result.t==='flops' && result.flop); assert.ok(result.flop.score<10); assert.equal(result.flop.name,'Moss');
-  assert.ok(heard.some(m=>m.t==='ripple'));
+  assert.equal(impact.flat, result.flop.flat);
 });
 test('a mushroom landing springs, a rest stays still, a timed jump goes higher', () => {
   const walk = new Walk(()=>-2);

@@ -254,6 +254,7 @@ const vec4s = (n: number, w = 0) => Array.from({ length: n }, () => new Vector4(
 
 /** The live state of the pond's surface. One set of numbers drives the film, the bed and everything afloat. */
 export const SEA = {
+  uDive: { value: new Vector3(0, -1, 0) },
   /** z of the stump it left, metres run, dome over the stump it closes on, brightness of the closing ring */
   uWave: { value: vec4s(WAVES) },
   /** crest height going out, crest height coming in, steepness coming in, brightness going out */
@@ -377,7 +378,7 @@ export class PondWater {
       vertexShader: `varying vec3 vW; varying vec4 vM; uniform mat4 uMirrorM; uniform float uTime; ${GLSL_SEA}
         void main() { vec3 w = position + vec3(0.0, ${POND.water} + sea(position.xz).h, 0.0); vW = w; vM = uMirrorM * vec4(w.x, ${POND.water}, w.z, 1.0); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`,
       fragmentShader: `varying vec3 vW; varying vec4 vM; ${GLSL_WORLD} ${GLSL_SEA} ${quality.mirror ? '' : FAR_VIEW}
-        uniform sampler2D uRipple, uMirror; uniform vec4 uDrop[${DROPS}], uMouth[${MOUTHS}]; uniform vec3 uPour;
+        uniform sampler2D uRipple, uMirror; uniform vec4 uDrop[${DROPS}], uMouth[${MOUTHS}]; uniform vec3 uPour, uDive;
         void main() {
           vec2 p = vW.xz; Sea s = sea(p);
           float rho = length(p / ${HALF_XZ}), wall = length(p) * (1.0 / max(rho, 0.01) - 1.0), awake = 1.0 - uMood.x;
@@ -442,6 +443,18 @@ export class PondWater {
           float lit = min(1.0, dot(s.glow, vec3(0.6))); white *= mix(vec3(1.0), s.glow / max(max(s.glow.r, s.glow.g), max(s.glow.b, 0.01)), lit * 0.55);
           c = mix(c, white + s.glow * 0.25, foam); alpha = mix(alpha, 1.0, foam);
           c += s.glow * (0.20 + 0.62 * lift + 0.40 * fine);
+          // The paddle tail catches up with the diver as the shadow tightens on the ripples.
+          if (uDive.y > 0.0) {
+            float high = clamp(uDive.y / 19.0, 0.0, 1.0);
+            vec2 d = (p - uDive.xz + vec2(0.37, 0.055) * (uDive.y - 0.7) + slope * 0.4) / (1.0 - high * 0.49);
+            float body = length((d - vec2(0., 0.25)) * vec2(1.84, 1.01));
+            float tail = length((d + vec2(0., 1.1)) * vec2(3.12, 1.38));
+            float arms = length(vec2(abs(d.x) - 0.45, d.y - 0.47) * vec2(2.6, 6.1));
+            float shade = 1.0 - smoothstep(0.57, 1.27 + high, min(body, min(tail, arms)));
+            // This film is premultiplied. Shade the stones showing through it too.
+            float shadow = shade * (0.84 - 0.46 * high);
+            c *= 1.0 - shadow; alpha = mix(alpha, 1.0, shadow);
+          }
           vec3 fog = air(c / max(alpha, 0.05), vW, cameraPosition) * alpha;
           gl_FragColor = vec4(fog, alpha);
         }`,

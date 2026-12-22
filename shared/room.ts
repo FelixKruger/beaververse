@@ -915,7 +915,7 @@ export class Room {
     if (p.me.place) this.flops.forget(p.me.id);
     else {
       const flop = this.flops.observe(p.me.id, p.me.name, p.me.at, mode, pitch, now, !this.standingOn('B').some(id => id !== p.me.id), p.me.yaw);
-      if (flop) this.everyone({ t: 'ripple', ripple: this.sim.splash(p.me.id, flop.x, flop.z, this.beat(), Math.min(2.4, flop.height / 12 * (0.3 + flop.flat * 0.7))) });
+      if (flop) this.everyone({ t: 'ripple', flat: flop.flat, ripple: this.sim.splash(p.me.id, flop.x, flop.z, this.beat(), Math.min(2.4, flop.height / 12 * (0.3 + flop.flat * 0.7))) });
     }
     return null;
   }

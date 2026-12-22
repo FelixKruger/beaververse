@@ -66,7 +66,7 @@ export type ToYou =
   | { t: 'moves'; m: [id: string, x: number, y: number, z: number, yaw: number, mode: number, vy: number, pitch?: number][] }
   | { t: 'flops'; flop: Flop | null; best: Flop[] }
   | { t: 'wave'; wave: Wave }
-  | { t: 'ripple'; ripple: Ripple }
+  | { t: 'ripple'; ripple: Ripple; flat?: number }
   | { t: 'arrive'; a: Arrival; who: string[] }
   | { t: 'rim'; log: RimLog }
   | { t: 'raise'; band: Band; rim: RimLog[] }

@@ -161,13 +161,14 @@ const near = (from: number, to: number) => from + Math.atan2(Math.sin(to - from)
 
 export interface PlonkState {
   flying: boolean;
+  judging?: boolean;
   /** How fast he tumbles while flying. 2 is a turn a second. */
   spin: number;
   /** 0 standing on his stump, 1 floating face down. */
   bob: number;
 }
 
-export function makePlonk(): { group: Group; crown: Object3D; update(dt: number, state: PlonkState): void } {
+export function makePlonk(): { group: Group; crown: Object3D; lift(amount: number): void; update(dt: number, state: PlonkState): void } {
   const fine = tier === 'high', group = new Group(), body = new Object3D(), crown = new Object3D(), mat = paint({ local: true });
   const solid = (g: BufferGeometry, to: Object3D): Mesh => { const m = new Mesh(g, mat); m.castShadow = m.receiveShadow = true; to.add(m); return m; };
   group.name = 'Old Plonk';
@@ -191,13 +192,14 @@ export function makePlonk(): { group: Group; crown: Object3D; update(dt: number,
   let turn = 0, float = 0, rock = 0, rockV = 0, hinge = 0, hingeV = 0, time = 0, was = false, wasTurn = 0;
   const update = (dt: number, state: PlonkState): void => {
     dt = Math.min(0.05, dt); time += dt;
-    if (state.flying) turn -= state.spin * 0.5 * TAU * dt;
+    if (state.judging) turn *= Math.exp(-9 * dt);
+    else if (state.flying) turn -= state.spin * 0.5 * TAU * dt;
     else {
       // However he comes down, he ends up face down in the water or bolt upright on his peg.
       const goal = near(turn, state.bob > 0.5 ? Math.PI / 2 : 0);
       turn += (goal - turn) * (1 - Math.exp(-(state.bob > 0.5 ? 9 : 5) * dt));
     }
-    if (was && !state.flying) rockV += 5;
+    if (was && !state.flying) rockV += state.judging ? 1 : 5;
     was = state.flying;
     float += ((state.flying ? 0 : state.bob) - float) * (1 - Math.exp(-(state.bob > 0.5 ? 12 : 4) * dt));
     rockV += (-rock * 95 - rockV * 2.6) * dt; rock += rockV * dt;
@@ -216,5 +218,7 @@ export function makePlonk(): { group: Group; crown: Object3D; update(dt: number,
     tail.rotation.x = hinge;
   };
   update(0.016, { flying: false, spin: 0, bob: 0 });
-  return { group, crown, update };
+  return { group, crown, update, lift(amount) {
+    for (const arm of arms) arm.m.rotation.x = -Math.PI * (0.46 + amount * 0.49);
+  } };
 }

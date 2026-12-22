@@ -67,8 +67,9 @@ export class Others {
       }
       o.speed += (Math.hypot(o.at.x - was.x, o.at.z - was.z) / dt - o.speed) * (1 - Math.exp(-10 * dt));
       o.beaver.group.position.copy(o.at);
-      o.beaver.group.rotation.set((b?.pitch ?? 0) - (o.mode === 'flop' ? Math.PI / 2 : 0), o.yaw, 0);
-      o.beaver.update(dt, { mode: o.mode, speed: o.speed, vy: o.vy, charge: o.mode === 'rear' ? 0.8 : 0, lean: 0, turn: (o.yaw - yawWas) / dt, wet: 0.4, look: null });
+      o.beaver.group.rotation.set(0, o.yaw, 0);
+      const pitch = o.at.y > 0.7 && (o.mode === 'air' || o.mode === 'flop') ? (b?.pitch ?? 0) - (o.mode === 'flop' && b?.pitch ? Math.PI / 2 : 0) : undefined;
+      o.beaver.update(dt, { mode: o.mode, flip: pitch, speed: o.speed, vy: o.vy, charge: o.mode === 'rear' ? 0.8 : 0, lean: 0, turn: (o.yaw - yawWas) / dt, wet: 0.4, look: null });
       o.light?.update(dt, { home: o.at.clone().add(new Vector3(Math.cos(o.yaw) * -0.62, 1.5, Math.sin(o.yaw) * 0.62)), look: null, mood: o.says ? 'talk' : 'rest' });
       if (o.says && o.says.until < now) o.says = null;
     }

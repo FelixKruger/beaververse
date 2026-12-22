@@ -10,7 +10,7 @@ import type { Part } from '../contract.ts';
 import type { Ground } from '../play/me.ts';
 import { buildFlume } from '../town/flume.ts';
 import { buildTreeSteps, buildTree, TRUNK_CELLS } from '../town/almost.ts';
-import { carveAhead } from '../engine/ready.ts';
+import { carveAhead, type Job } from '../engine/ready.ts';
 import { tier } from '../engine/quality.ts';
 import { buildDamSteps, buildDam } from '../town/dam.ts';
 import { buildVillageSteps, buildVillage, ELDER_CELL, HERON_CELL } from '../town/village.ts';
@@ -22,6 +22,13 @@ import { inPond, POND, stumpAt } from '../../shared/pond.ts';
 import { CREEK_LEVEL, DAM, groundHeight, inTown, RIDE_LENGTH } from '../../shared/plan.ts';
 
 const breath = () => new Promise<void>((ok) => { requestAnimationFrame(() => setTimeout(ok, 0)); });
+
+// Continue on the same two workers as the opening. Give the trunk a hand to itself.
+export const TOWN_CUTS: Job[] = [
+  { name: 'trunk', args: TRUNK_CELLS, hand: 0 }, { name: 'town-land', args: [] },
+  { name: 'plonk', args: [tier === 'high' ? 1 : 0] }, { name: 'elder-west', args: [ELDER_CELL] },
+  { name: 'elder-east', args: [ELDER_CELL] }, { name: 'heron', args: [HERON_CELL] },
+];
 
 export class Town implements Ground {
   readonly group = new Group();
@@ -40,8 +47,10 @@ export class Town implements Ground {
   built = false;
   private readonly parts: Part[] = [];
   private readonly stage: Stage;
+  private readonly carved: ReturnType<typeof carveAhead>;
 
-  constructor(stage: Stage, flume = buildFlume()) {
+  constructor(stage: Stage, flume = buildFlume(), carved = carveAhead(TOWN_CUTS)) {
+    this.carved = carved;
     this.flume = flume;
     this.stage = stage;
     stage.scene.add(this.group);
@@ -60,20 +69,20 @@ export class Town implements Ground {
 
   /** Build the rest, giving the page a frame between pieces. `step` runs 0 to 1. */
   async build(step: (done: number) => void): Promise<void> {
-    const carved = carveAhead([{ name: 'trunk', args: TRUNK_CELLS }, { name: 'town-land', args: [] }, { name: 'plonk', args: [tier === 'high' ? 1 : 0] }, { name: 'elder-west', args: [ELDER_CELL] }, { name: 'elder-east', args: [ELDER_CELL] }, { name: 'heron', args: [HERON_CELL] }]);
-    const cut = (...names: string[]) => Promise.all(names.map((n) => carved.get(n)));
+    const cut = (...names: string[]) => Promise.all(names.map((n) => this.carved.get(n)));
     const plan: (() => Promise<void>)[] = [
       async () => { this.pond = await this.place(await sliced(buildPondSteps())); },
       async () => { this.dam = await this.place(await sliced(buildDamSteps())); },
+      // Carve the stairs in slices while the worker is still cutting the land.
+      async () => { this.flop = await this.place(await sliced(buildFlopSteps())); },
       async () => { await cut('town-land'); this.wild = await this.place(await sliced(buildWildSteps())); },
       async () => { await cut('plonk'); this.plonk = makePlonk(); await this.stage.prepare(this.plonk.group); },
       async () => { await cut('elder-west', 'elder-east', 'heron'); this.village = await this.place(await sliced(buildVillageSteps())); },
       async () => { await cut('trunk'); this.tree = await this.place(await sliced(buildTreeSteps())); },
-      async () => { this.flop = await this.place(await sliced(buildFlopSteps())); },
       async () => { this.far = await this.place(makeFarIsles([])); },
     ];
     // Weights are measured desktop build costs (tools/loading.ts), rather than equal-sized pretend steps.
-    const weights = [375, 580, 460, 40, 580, 900, 20, 1], total = weights.reduce((a,b)=>a+b,0);
+    const weights = [375, 580, 40, 460, 40, 580, 900, 1], total = weights.reduce((a,b)=>a+b,0);
     let complete = 0;
     for (const [i, make] of plan.entries()) {
       await breath();

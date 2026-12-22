@@ -1,5 +1,5 @@
-import { finish } from '../engine/slices.ts';
 // The Returning Pond: the oval rim, its fourteen logs, the two stumps, the holes that beg to be filled, and the water.
+import { finish } from '../engine/slices.ts';
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, Object3D, PerspectiveCamera, Quaternion, Scene, ShaderMaterial, Vector3, Vector4, WebGLRenderer } from 'three';
 import type { Deck, Part } from '../contract.ts';
 import type { Lamp } from '../engine/stage.ts';
@@ -658,7 +658,7 @@ function buildFloaters(): Mesh {
     Object.assign(s.uniforms, SEA);
     s.vertexShader = s.vertexShader.replace('void main() {', `attribute vec2 aSeat;\n${GLSL_SEA}\nvoid main() {`)
       .replace('vSurf = aSurf;', `Sea sw = sea(aSeat); vec2 off = position.xz - aSeat; float spin = sin(uTime * 0.13 + aSeat.x * 3.0) * 0.5; vec2 drift = 0.14 * vec2(sin(uTime * 0.17 + aSeat.y * 2.0), cos(uTime * 0.14 + aSeat.x * 2.0));
-        transformed.xz = aSeat + drift + vec2(off.x * cos(spin) - off.y * sin(spin), off.x * sin(spin) + off.y * cos(spin)); transformed.y += sw.h + dot(clamp(sw.g, -0.7, 0.7), off);\nvSurf = aSurf;`);
+        transformed.xz = aSeat + drift + vec2(off.x * cos(spin) - off.y * sin(spin), off.x * sin(spin) + off.y * cos(spin)); transformed.y += sw.h + dot(clamp(sw.g, -0.7, 0.7), off) + smoothstep(0.065, 0.145, sw.h) * (0.19 + dot(off, clamp(sw.g * 2.7, -1.0, 1.0)));\nvSurf = aSurf;`);
   };
   m.customProgramCacheKey = () => 'afloat';
   const mesh = new Mesh(geo, m);
@@ -783,7 +783,7 @@ export function* buildPondSteps(): Generator<void, PondView> {
       for (let i = 0; i < (LOW ? 5 : 10); i++) spray.burst(new Vector3(...by(((i + 0.5) / (LOW ? 5 : 10)) * ROUND, 0.3, POND.rim)), { kind: 'drips', size: 2.2, dir: [rimAt(((i + 0.5) / (LOW ? 5 : 10)) * ROUND).nx * 2.2, rimAt(((i + 0.5) / (LOW ? 5 : 10)) * ROUND).nz * 2.2] });
     },
     gap(slot, look, hue) { const s = seats[slot]!; s.look = look; s.hue = hue === undefined ? HONEY : hueLight(hue); showTwigs(); },
-    splash(x, z, size) { const y = surface(x, z) ?? groundHeight(x, z); spray.burst(new Vector3(x, y, z), { kind: 'crown', size }); water.plip(x, z, Math.min(1.6, 0.5 + size)); if (size > 0.9) spray.burst(new Vector3(x, y + 0.2, z), { kind: 'mist', size: size * 0.8 }); },
+    splash(x, z, size) { const y = surface(x, z) ?? groundHeight(x, z); spray.burst(new Vector3(x, y, z), { kind: 'crown', size, glow: size > 1.8 ? [0.14, 0.24, 0.26] : undefined }); water.plip(x, z, Math.min(1.6, 0.5 + size)); if (size > 0.9) spray.burst(new Vector3(x, y + 0.2, z), { kind: 'mist', size: size * 0.8 }); },
     logPoint: (slot) => new Vector3(slotAt(slot).x, 1.15, slotAt(slot).z),
     surface,
     chips(at) { spray.burst(at, { kind: 'chips' }); },

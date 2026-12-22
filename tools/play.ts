@@ -5,6 +5,7 @@
 import { flopScene } from './flop-scene.ts';
 import { chromium } from 'playwright-core';
 import type { Page } from 'playwright-core';
+import { createInterface } from 'node:readline';
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -17,10 +18,17 @@ const root = resolve(import.meta.dirname, '..'), [scene = 'first', ...flags] = p
 const out = join(root, 'artifacts/play', `${scene}${phone ? '-phone' : ''}${flags.includes('--low') ? '-low' : flags.includes('--high') ? '-high' : ''}`), data = mkdtempSync(join(tmpdir(), 'beaver-play-'));
 mkdirSync(out, { recursive: true });
 await bundle();
-const port = 4300 + (process.pid % 500);
-const server = spawn(process.execPath, ['server/main.ts'], { cwd: root, env: { ...process.env, PORT: String(port), DATA_DIR: data }, stdio: ['ignore', 'pipe', 'pipe'] });
+const server = spawn(process.execPath, ['server/main.ts'], { cwd: root, env: { ...process.env, HOST: '127.0.0.1', PORT: '0', DATA_DIR: data }, stdio: ['ignore', 'pipe', 'pipe'] });
 server.stderr.on('data', (d) => process.stdout.write(`[server] ${d}`));
-for (let i = 0; i < 60; i++) { try { if ((await fetch(`http://127.0.0.1:${port}/health`)).ok) break; } catch { /* not up yet */ } await new Promise((ok) => setTimeout(ok, 100)); }
+// Wait for this child to bind its own port. Another checkout may be running the same scene.
+const port = await new Promise<number>((ok, fail) => {
+  server.once('error', fail);
+  server.once('exit', code => fail(new Error('Play server exited before starting: ' + code)));
+  createInterface({ input: server.stdout }).on('line', line => {
+    const match = /^Nearly is open at http:\/\/127\.0\.0\.1:(\d+)$/.exec(line);
+    if (match) ok(Number(match[1]));
+  });
+});
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=user-gesture-required'] });
 let twoWave = false, twoArrival = false;
 const problems: string[] = [], later: (() => void)[] = [];
@@ -56,7 +64,7 @@ try {
   }
   const quiet = async (p: Page) => { await p.waitForFunction('beaver.arrival.ready', undefined, {timeout:60000}); await p.keyboard.up('Space').catch(() => undefined); await p.evaluate(() => { const g = (window as never as { beaver: { slipIn(): void; phase: string } }).beaver; if (g.phase === 'gate') g.slipIn(); }); await wait(600); };
   const run = <T>(p: Page, js: string) => p.evaluate(js) as Promise<T>;
-  if (scene === 'flop') await flopScene(a, out, snap);
+  if (scene === 'flop') await flopScene(a, out, snap, () => join_('bank', phone ? 'q=low' : ''));
   if(scene==='notebook')await privateScene(a,`http://127.0.0.1:${port}`,scene,snap);
   if (scene === 'controls') {
     await quiet(a); await run(a, 'beaver.me.place(-2.6,0,12.4,Math.PI)'); await wait(800);

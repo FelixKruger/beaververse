@@ -22,7 +22,7 @@ function unpack(p: Packed): BufferGeometry {
   return g;
 }
 
-export type Job = { name: string; args: number[] };
+export type Job = { name: string; args: number[]; hand?: 0 | 1 };
 /** Start carving. Each promise settles when that shape can be used; failing is fine, it is carved on the spot instead. */
 export function carveAhead(jobs: Job[]): Map<string, Promise<void>> {
   const waits = new Map<string, Promise<void>>();
@@ -30,7 +30,7 @@ export function carveAhead(jobs: Job[]): Map<string, Promise<void>> {
     // Two hands: the trunk alone takes as long as everything else together.
     const hands = [0, 1].map(() => new Worker(new URL('./carver.js', import.meta.url), { type: 'module' }));
     jobs.forEach((job, i) => {
-      const hand = hands[i === 0 ? 0 : 1]!;
+      const hand = hands[job.hand ?? (i === 0 ? 0 : 1)]!;
       waits.set(job.name, new Promise((ok) => {
         const hear = (e: MessageEvent<{ name: string; shape: Packed | null }>) => { if (e.data.name !== job.name) return; hand.removeEventListener('message', hear); if (e.data.shape) shapes.set(job.name, unpack(e.data.shape)); ok(); };
         hand.addEventListener('message', hear);
