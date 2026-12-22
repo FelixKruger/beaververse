@@ -136,7 +136,7 @@ export const ISLE = {
   all: 'All my islands',
   waiting: 'Not kept by the town yet. It is safe in this browser.',
   here: 'You are here',
-  tools: 'Open',
+  tools: 'Change or share it',
   name: 'Its name',
   rename: 'Rename it',
   change: 'Change it with words',

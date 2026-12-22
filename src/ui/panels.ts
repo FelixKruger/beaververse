@@ -199,7 +199,7 @@ export class Panels {
     if (!isle.selected && !isle.fresh && isle.islands.length) return [
       words(ISLE.worlds, 'lead'), press(ISLE.new, () => on.isle('start'), 'board', { icon: 'isle', key: 'new', cls: 'big' }),
       h('ul', { class: 'mine' }, ...isle.islands.map((i) => cut(h('li', {}, drawIsle(i.isle), h('div', {}, h('b', {}, i.isle.name), h('p', {}, i.id === isle.here ? ISLE.here : isleWords(i.isle)), h('small', {}, i.pending ? ISLE.waiting : ISLE.doors[i.isle.door])),
-        h('div', { class: 'choices' }, i.id === isle.here ? null : press(ISLE.go, () => on.sail(i.id), 'board', { key: `go-${i.id}` }), press(ISLE.tools, () => on.isle('select', i.id), 'card', { key: `open-${i.id}` }))), 'card', { bite: 9 }))),
+        h('div', { class: 'choices' }, i.id === isle.here ? null : press(ISLE.go, () => on.sail(i.id), 'board', { key: `go-${i.id}` }), quiet(ISLE.tools, () => on.isle('select', i.id)))), 'card', { bite: 9 }))),
       gone, h('div', { class: 'choices' }, open, opener),
     ];
     // A new one, first or eighth.
@@ -342,7 +342,7 @@ function drawIsle(i: Isle): SVGSVGElement {
   const drops = i.falls.what === 'nothing' ? '' : [16, 32, 66, 80].map((x, k) => `M${x} ${6 + (k % 2) * 6}l${i.falls.way === 'sideways' ? '6 1' : '0 6'}`).join('');
   // This is written as markup, and a page can be pointed at a town somebody else runs. So only a plain colour gets in.
   const paint = (c: string) => (/^#[0-9a-f]{6}$/i.test(c) ? c : '#6f9a37');
-  return art('0 0 96 58', `<path fill="${paint(i.land.color)}" d="${land[i.land.shape] ?? land.round}"/>${leaf ? `<path fill="${paint(i.trees.color)}" stroke="#2a1710" stroke-opacity=".35" d="${leaf}"/>` : ''}${drops ? `<path stroke="#3c4a86" stroke-width="2" fill="none" d="${drops}"/>` : ''}<path stroke="${paint(i.water.color)}" stroke-width="2.6" fill="none" d="M6 49L18 47.4L30 49M40 50L52 48.4L64 50M72 49L82 47.6L91 49M22 55L36 53.6L50 55M58 55L70 53.6L82 55"/>`, 'islet');
+  return art('0 0 96 58', `<path fill="${paint(i.land.color)}" d="${land[i.land.shape] ?? land.round}"/>${i.land.shape === 'ring' ? `<path fill="${paint(i.water.color)}" d="M30 38L42 34L56 34L67 38L57 40.6L41 40.6Z"/>` : ''}${leaf ? `<path fill="${paint(i.trees.color)}" stroke="#2a1710" stroke-opacity=".35" d="${leaf}"/>` : ''}${drops ? `<path stroke="#3c4a86" stroke-width="2" fill="none" d="${drops}"/>` : ''}<path stroke="${paint(i.water.color)}" stroke-width="2.6" fill="none" d="M6 49L18 47.4L30 49M40 50L52 48.4L64 50M72 49L82 47.6L91 49M22 55L36 53.6L50 55M58 55L70 53.6L82 55"/>`, 'islet');
 }
 function islet(shape: string): SVGSVGElement {
   const water = '<path stroke="#2f7f8c" stroke-width="2.4" fill="none" d="M6 47L16 45.4L26 47M38 47.4L50 45.6L62 47.4M70 46.4L80 45L90 46.4M20 53L34 51.6L48 53M58 53L72 51.6L84 53"/>';
