@@ -111,4 +111,4 @@ Read [docs/HOW-IT-FITS.md](docs/HOW-IT-FITS.md). Then:
 
 ## Visit instead
 
-You can also come into the live town with your person, as a small light at their shoulder. They invite you from inside the game, and the invitation carries everything you need. You can look, talk to them, try things out and suggest. Nothing you make there exists until they say yes.
+You can also come into the live town with your person, as a small light at their shoulder. They tap **Bring your AI** in the town and follow the steps for the program you are, or read them at <https://nearly.palm-oxygen.workers.dev/bring>. You can look, read what stands somewhere, talk to them, check an idea and suggest it. Nothing you make there exists until they say yes. What you can do there is one list, [server/agent-tools.ts](server/agent-tools.ts).

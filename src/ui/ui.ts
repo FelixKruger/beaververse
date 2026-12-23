@@ -13,6 +13,7 @@ import { Tags } from './tags.ts';
 import type { Bounds } from './tags.ts';
 import { elsewhere } from '../net/town.ts';
 import { CONTROLS, ELSEWHERE, HUD, PANEL, PEOPLE } from './words.ts';
+import { BRING } from './agent-words.ts';
 
 export const createUi: CreateUi = (root, on) => {
   const glass = new Glass(), tags = new Tags(), stick = new Stick(), notes = new Notes(on), composer = new Composer(on), panels = new Panels(on);
@@ -26,6 +27,9 @@ export const createUi: CreateUi = (root, on) => {
   const cards = h('div', { class: 'meet-cards', hidden: true, 'aria-label': PEOPLE.card },
     ...Array.from({ length: 10 }, (_, i) => h('button', { type: 'button', class: 'slip', onclick: () => on.meet('card', String(i + 1)) }, String(i + 1))));
   const pegs = h('nav', { class: 'pegs late', hidden: true }, people, wave, say, menu);
+  // A lantern in the other corner. It says that an AI can come along, and later how things stand with it.
+  const told = h('span'), lamp = cut(h('button', { type: 'button', class: 'lamp-peg late', hidden: true, onclick: (e: MouseEvent) => { if (asks && seen) on.agent('see'); else panels.ask('agent'); if (e.detail) (e.currentTarget as HTMLElement).blur(); } }, h('i', { class: 'lantern' }), told), 'cloth', { bite: 9, seed: 5 });
+  let asks = false, seen = false;
   const shade = h('div', { class: 'shade late', hidden: true, onpointerdown: () => panels.close() });
   const markers = Array.from({ length: 3 }, () => h('span', { class: 'meet-marker', hidden: true }));
   const inset = h('i', { class: 'inset' });
@@ -46,7 +50,7 @@ export const createUi: CreateUi = (root, on) => {
   light.addEventListener('pointercancel', () => { lightDown=null; });
   light.addEventListener('click', e => { if(!e.detail) on.light(); });
   root.append(jump, light, cards, ...markers);
-  root.append(panels.chat.latest, panels.chat.heard, tags.heard, notes.pinned, notes.low, pegs, shade, composer.el, panels.el, inset);
+  root.append(panels.chat.latest, panels.chat.heard, tags.heard, notes.pinned, notes.low, pegs, lamp, shade, composer.el, panels.el, inset);
   const host = elsewhere();
   if (host) root.append(h('p', { class: 'elsewhere', role: 'status' }, ELSEWHERE(host)));
   followKeyboard(root);
@@ -56,10 +60,10 @@ export const createUi: CreateUi = (root, on) => {
   const measure = () => {
     const s = getComputedStyle(inset), px = (v: string) => parseFloat(v) || 0;
     area = { l: 10 + px(s.paddingLeft), t: 10 + px(s.paddingTop), r: innerWidth - 10 - px(s.paddingRight), b: innerHeight - 10 - px(s.paddingBottom) };
-    keep = [pegs, grip.el, jump].filter((e) => !e.hidden && e.offsetParent !== null).map((e) => { const b = e.getBoundingClientRect(); return { l: b.left - 8, t: b.top - 8, r: b.right + 8, b: b.bottom + 8 }; });
+    keep = [pegs, lamp, grip.el, jump].filter((e) => !e.hidden && e.offsetParent !== null).map((e) => { const b = e.getBoundingClientRect(); return { l: b.left - 8, t: b.top - 8, r: b.right + 8, b: b.bottom + 8 }; });
   };
-  const seen = new ResizeObserver(measure);
-  seen.observe(root); seen.observe(pegs); seen.observe(grip.el);
+  const resized = new ResizeObserver(measure);
+  resized.observe(root); resized.observe(pegs); resized.observe(lamp); resized.observe(grip.el);
   // Lines still have to be readable while you type, so they stand on top of the composer.
   new ResizeObserver(() => root.style.setProperty('--over', composer.el.offsetHeight ? `${composer.el.offsetHeight + 34}px` : '0px')).observe(composer.el);
 
@@ -113,7 +117,7 @@ export const createUi: CreateUi = (root, on) => {
 
   panels.changed = (kind) => {
     shade.hidden = !kind;
-    pegs.inert = !!kind;
+    pegs.inert = lamp.inert = !!kind;
     root.classList.toggle('reading', !!kind);
     if (kind) stick.drop();
     if (kind === 'news' && panels.data) { news = panels.data.news.length; dot.hidden = true; }
@@ -123,13 +127,21 @@ export const createUi: CreateUi = (root, on) => {
     panels.data = data;
     count.textContent = PEOPLE.peg(data.people.count); people.setAttribute('aria-label', PEOPLE.count(data.people.count)); people.title = PANEL.people;
     document.documentElement.classList.toggle('big-text', data.settings.bigText);
-    const waiting = data.news.length > news || data.agent.state === 'knocking';
+    const { agent } = data, here = agent.state === 'here' || agent.state === 'quiet', name = agent.name ?? '';
+    asks = !!agent.waiting && !agent.door; seen = here;
+    const mood = agent.door ? (agent.door.match ? 'door' : 'coming') : asks ? 'ideas' : here ? agent.state : agent.code ? 'waiting' : 'none';
+    lamp.dataset.mood = mood;
+    lamp.style.setProperty('--hue', String(agent.hue ?? 40));
+    told.textContent = agent.door ? (agent.door.match ? BRING.peg.door : BRING.peg.coming)(agent.door.name) : asks ? BRING.peg.ideas(agent.waiting!) : here ? name : BRING.peg.none;
+    lamp.setAttribute('aria-label', here && !asks && !agent.door ? BRING.peg.here(name) : told.textContent);
+    const waiting = data.news.length > news;
     dot.hidden = !waiting;
     menu.setAttribute('aria-label', waiting ? `${HUD.menu}. ${HUD.news}` : HUD.menu);
   };
 
   const ui: Ui = {
     chat: panels.chat,
+    bring: panels.bring,
     cards(show) { cards.hidden = !show; },
     markers(list) { markers.forEach((tag, i) => { const m = list[i]; tag.hidden = !m || !playing || busy(); if (m) { tag.textContent = m.label; tag.style.left = `${m.x}px`; tag.style.top = `${m.y}px`; } }); },
     lightTarget(at, name) { light.hidden = !at || !playing || busy(); if(at) { light.style.transform = `translate(${at.x}px,${at.y}px) translate(-50%,-50%)`; light.setAttribute('aria-label', name); light.querySelector('span')!.textContent = name; } },
@@ -158,7 +170,7 @@ export const createUi: CreateUi = (root, on) => {
       jump.hidden = !show;
       if (!show) light.hidden = true;
       if (show) grip.leaveDoor();
-      pegs.hidden = !show;
+      pegs.hidden = lamp.hidden = !show;
       root.classList.toggle('hud', show);
       if (!show) { tags.show([], area, keep); stick.drop(); }
       measure();

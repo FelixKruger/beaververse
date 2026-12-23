@@ -6,8 +6,10 @@ import { editNotebook, emptyNotebook } from '../shared/notes.ts';
 import type { Notebook, NoteEdit } from '../shared/notes.ts';
 import { noteOf } from '../shared/log.ts';
 import { connectPage } from './oauth-page.ts';
-import { agentName } from './agents.ts';
-import { CONNECTION, NOTEBOOK } from '../src/ui/words.ts';
+import { agentName } from './agent-names.ts';
+import { PAGE } from '../src/ui/agent-words.ts';
+import { NOTEBOOK } from '../src/ui/words.ts';
+import type { Offer } from '../shared/protocol.ts';
 const hash = (s: string) => createHash('sha256').update(s).digest('hex');
 const secret = () => randomBytes(32).toString('base64url');
 const MIN = 60_000, SCOPE = 'light', NOTES = ['C', 'C sharp', 'D', 'D sharp', 'E', 'F', 'F sharp', 'G', 'G sharp', 'A', 'A sharp', 'B'];
@@ -16,9 +18,15 @@ const ACCESS = 60 * MIN, GRACE = MIN, SEEN = 20 * MIN, CLIENTS = 1000, CLIENT_LE
 interface Client { client_id: string; client_name: string; redirect_uris: string[]; token_endpoint_auth_method: 'none'; at: number }
 /** One agent somebody let in. A refresh ticket is id + family + a part that changes each time. Knowing the family but not the
     newest part means an old ticket has turned up again, and then the whole grant ends. Only digests are kept, and never more than these. */
-export interface Remembered { id: string; owner: string; name: string; client: string; last: number; form?: { wings: number; hue: number; beat: number }; key?: string; access?: { hash: string; until: number }[]; family?: string; refresh?: string; /** The part handed out just before that, when the same renewal came twice. */ also?: string; before?: string; turned?: number }
+export interface Remembered { id: string; owner: string; name: string; client: string; last: number; /** What the program called itself, before it chose another name. */ program?: string; /** Never been in the town yet. */ fresh?: true; form?: { wings: number; hue: number; beat: number }; key?: string; access?: { hash: string; until: number }[]; family?: string; refresh?: string; /** The part handed out just before that, when the same renewal came twice. */ also?: string; before?: string; turned?: number }
 interface State { clients: Client[]; grants: Remembered[] }
-interface Pending { client: Client; redirect: string; challenge: string; state: string; resource: string; csrf: string; cookie: string; until: number }
+/** What the sign-in page may ask of the town: a knock at one beaver's door. */
+export interface Doorbell {
+  pair(code: string, name: string, address: string, answer: (yes: boolean) => void): { owner: string; match: string } | { why: 'pace' | 'code' };
+  expect(owner: string, name: string): void;
+  waiting(owner: string): Offer[];
+}
+interface Pending { client: Client; redirect: string; challenge: string; state: string; resource: string; csrf: string; cookie: string; until: number; /** Letters typed so far, whose door they rang at, and what was answered there. */ tries?: number; owner?: string; answer?: boolean }
 interface Code { owner: string; name: string; client: string; redirect: string; challenge: string; resource: string; until: number }
 export class OAuth {
   private readonly store: Store;
@@ -37,6 +45,7 @@ export class OAuth {
   private readonly farewells = new Allowance(10, 1 / 30);
   private readonly cimd: boolean;
   revoked: (owner: string, id?: string) => void = () => {};
+  door: Doorbell | null = null;
   erased: (owner: string) => void = () => {};
   constructor(store: Store, ledger: Ledger, now = Date.now, metadata = fetch, cimd = true) {
     this.cimd=cimd; this.store=store; this.ledger=ledger; this.now=now; this.metadata=metadata.bind(globalThis);
@@ -84,14 +93,22 @@ export class OAuth {
     const key = secret(), grant = this.grant(owner, name, 'invitation'); grant.key = hash(key); this.save(); return { key, grant };
   }
   private full(owner: string, client: string): boolean { return this.state.grants.filter(g => g.owner === owner && g.client !== client).length >= 8 || this.state.grants.length >= 2000; }
-  shape(id: string, form: Remembered['form']): void { const g = this.state.grants.find(q => q.id === id); if (g) { g.form = form; this.save(); } }
+  shape(id: string, form: Remembered['form'], name?: string): void { const g = this.state.grants.find(q => q.id === id); if (g) { g.form = form; if (name) { g.program ??= g.name; g.name = name; } this.save(); } }
+  /** True once, the first time somebody who was let in really comes. */
+  first(id: string): boolean { const g = this.state.grants.find(q => q.id === id); if (!g?.fresh) return false; delete g.fresh; this.save(); return true; }
   private grant(owner: string, name: string, client: string): Remembered {
+    // Some programs sign up afresh each time. When there is no room left, the oldest one of the same name makes it, so nobody has to tidy up after them.
+    const called = agentName(name), twin = this.full(owner, client === 'invitation' ? '' : client) ? this.twin(owner, called) : undefined;
+    if (twin) this.revoke(twin.id);
     if (this.full(owner, client === 'invitation' ? '' : client)) throw new Error('Send an old agent home before adding another.');
-    const g: Remembered = { id: secret(), owner, name: agentName(name), client, last: this.now() };
+    const g: Remembered = { id: secret(), owner, name: called, client, last: this.now(), ...(client === 'invitation' ? {} : { fresh: true as const }) };
     // The same program let in again replaces itself instead of piling up.
     if (client !== 'invitation') for (const old of this.state.grants.filter(q => q.owner === owner && q.client === client)) this.revoke(old.id);
     this.state.grants.push(g); return g;
   }
+  private twin(owner: string, called: string): Remembered | undefined { return this.state.grants.filter(g => g.owner === owner && (g.program ?? g.name) === called).sort((a, b) => a.last - b.last)[0]; }
+  /** No room for one more, not even by letting an old one of the same name go. */
+  private crowded(owner: string, client: Client): boolean { return this.full(owner, client.client_id) && !this.twin(owner, agentName(client.client_name)); }
   private revoke(id: string): void { const g = this.state.grants.find(g => g.id === id); this.state.grants = this.state.grants.filter(g => g.id !== id); this.save(); if (g) this.revoked(g.owner,g.id); }
   challenge(origin: string): string { return `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp", scope="light"`; }
   /** Each address has its own pace for each thing it asks. Big services send everybody's agents from a few addresses, so tickets are generous. */
@@ -113,6 +130,14 @@ export class OAuth {
     const spare = this.state.clients.filter(c => !kept.has(c.client_id) && this.now() - c.at > FRESH).sort((x, y) => x.at - y.at).slice(0, 100), gone = new Set(spare);
     this.state.clients = this.state.clients.filter(c => !gone.has(c));
     return gone.size > 0;
+  }
+  /** Where the page goes next: back to the program that asked, with a code for the person who said yes, or with a no. */
+  private sendBack(q: Pending, origin: string, owner: string | null): string {
+    const back = new URL(q.redirect); back.searchParams.set('state',q.state); back.searchParams.set('iss',origin);
+    if (!owner) { back.searchParams.set('error','access_denied'); return back.href; }
+    const code = secret(); for (const [k, c] of this.codes) if (c.until < this.now()) this.codes.delete(k);
+    this.codes.set(hash(code), {owner,name:q.client.client_name,client:q.client.client_id,redirect:q.redirect,challenge:q.challenge,resource:q.resource,until:this.now()+MIN}); back.searchParams.set('code',code);
+    return back.href;
   }
   private client(raw: unknown, id: string): Client {
     const r = raw as Record<string, unknown>;
@@ -150,7 +175,7 @@ export class OAuth {
         if(!paced(this.owners,person.id,()=>new Allowance(30,2)).take(this.now()))return json({why:'Give the notebook a moment.'},429);
         const still = () => this.ledger.find(key)?.keeper.id === person.id;
         if(p === '/me/identity' && request.method === 'GET') return json({name:person.name,coat:person.coat});
-        if(p === '/me/archive' && request.method === 'GET') {const w=this.ledger.world;return json({v:1,name:person.name,coat:person.coat,islands:Object.entries(w.isles).filter(([key,i])=>(i.by??key)===person.id).map(([,i])=>i),logs:[...w.rim,...w.bands.flatMap(b=>b.logs)].filter(n=>n.by===person.id),things:Object.values(w.pieces).flat().filter(p=>p.by===person.id),wishes:w.wishes.filter(n=>n.by===person.id)});}
+        if(p === '/me/archive' && request.method === 'GET') {const w=this.ledger.world;return json({v:1,name:person.name,coat:person.coat,islands:Object.entries(w.isles).filter(([key,i])=>(i.by??key)===person.id).map(([,i])=>i),logs:[...w.rim,...w.bands.flatMap(b=>b.logs)].filter(n=>n.by===person.id),things:Object.values(w.pieces).flat().filter(p=>p.by===person.id),wishes:w.wishes.filter(n=>n.by===person.id),suggestionsWaiting:this.door?.waiting(person.id)??[]});}
         if (request.method !== 'GET' && (request.headers.get('origin') !== origin || !request.headers.get('content-type')?.startsWith('application/json'))) return json({ why:'Use the town page.' },403);
         if (p === '/me/notebook') {
           if (request.method === 'GET') return json(this.book(person.id));
@@ -193,19 +218,35 @@ export class OAuth {
         const id = secret(), csrf = secret(), cookie = secret();
         this.pending.set(id, { client:c, redirect, challenge:q.get('code_challenge')!, state:q.get('state') ?? '', resource:origin+'/mcp', csrf:hash(csrf), cookie:hash(cookie), until:this.now()+10*MIN });
         const nonce = secret();
-        return new Response(connectPage(id,csrf,c.client_name,redirect,nonce,c.client_id), { headers:{ 'Content-Type':'text/html; charset=utf-8', 'Cache-Control':'no-store', 'Referrer-Policy':'no-referrer', 'X-Frame-Options':'DENY', 'Content-Security-Policy':`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`, 'Set-Cookie':`nearly_oauth=${cookie}; Path=/oauth; HttpOnly; SameSite=Strict; Max-Age=600${url.protocol === 'https:' ? '; Secure' : ''}` } });
+        return new Response(connectPage({ id, csrf, name: agentName(c.client_name), program: c.client_name, client: c.client_id, redirect, nonce }), { headers:{ 'Content-Type':'text/html; charset=utf-8', 'Cache-Control':'no-store', 'Referrer-Policy':'no-referrer', 'X-Frame-Options':'DENY', 'Content-Security-Policy':`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`, 'Set-Cookie':`nearly_oauth=${cookie}; Path=/oauth; HttpOnly; SameSite=Strict; Max-Age=600${url.protocol === 'https:' ? '; Secure' : ''}` } });
       }
       if (p === '/oauth/approve' && request.method === 'POST') {
         if (request.headers.get('origin') !== origin || !request.headers.get('content-type')?.startsWith('application/json')) return json({error:'access_denied'},403);
         const b = await smallJson(request,4000), q = this.pending.get(String(b.id)), cookie = /(?:^|; )nearly_oauth=([\w-]+)/.exec(request.headers.get('cookie') ?? '')?.[1];
         if (!q || q.until < this.now() || !cookie || hash(cookie) !== q.cookie || hash(String(b.csrf)) !== q.csrf) return json({error:'access_denied'},403);
         const person = this.ledger.remember(request.headers.get('authorization')?.replace(/^Bearer /,'') ?? ''); if (!person) return json({error:'access_denied'},401);
-        if (b.yes === true && this.full(person.id, q.client.client_id)) return json({error:'access_denied',why:CONNECTION.full},409);
+        if (b.yes === true && this.crowded(person.id, q.client)) return json({error:'access_denied',why:PAGE.full},409);
         this.pending.delete(String(b.id));
-        const back = new URL(q.redirect); back.searchParams.set('state',q.state); back.searchParams.set('iss',origin);
-        if (b.yes !== true) back.searchParams.set('error','access_denied');
-        else { const code = secret(); for (const [k, c] of this.codes) if (c.until < this.now()) this.codes.delete(k); this.codes.set(hash(code), {owner:person.id,name:q.client.client_name,client:q.client.client_id,redirect:q.redirect,challenge:q.challenge,resource:q.resource,until:this.now()+MIN}); back.searchParams.set('code',code); }
-        return json({redirect:back.href});
+        if (b.yes === true) this.door?.expect(person.id, q.client.client_name);
+        return json({redirect:this.sendBack(q, origin, b.yes === true ? person.id : null)});
+      }
+      // The page does not know this beaver: another browser, or the phone in their other hand. Six letters from the town ring at the right door.
+      if ((p === '/oauth/pair' || p === '/oauth/paired') && request.method === 'POST') {
+        if (request.headers.get('origin') !== origin || !request.headers.get('content-type')?.startsWith('application/json')) return json({error:'access_denied'},403);
+        const b = await smallJson(request,4000), q = this.pending.get(String(b.id)), cookie = /(?:^|; )nearly_oauth=([\w-]+)/.exec(request.headers.get('cookie') ?? '')?.[1];
+        if (!q || q.until < this.now() || !cookie || hash(cookie) !== q.cookie || hash(String(b.csrf)) !== q.csrf) return json({error:'access_denied',why:PAGE.late},403);
+        if (p === '/oauth/pair') {
+          // Letters are few, so each page gets a handful of tries, besides the pace every address has.
+          if (!this.door || (q.tries = (q.tries ?? 0) + 1) > 6) { this.pending.delete(String(b.id)); return json({error:'access_denied',why:PAGE.done},403); }
+          const rung = this.door.pair(String(b.code ?? ''), q.client.client_name, address, yes => { q.answer = yes; });
+          if ('why' in rung) return json({why:rung.why === 'pace' ? PAGE.pace : PAGE.wrong}, rung.why === 'pace' ? 429 : 404);
+          q.owner = rung.owner; delete q.answer;
+          return json({match:rung.match});
+        }
+        if (!q.owner || q.answer === undefined) return json({waiting:true});
+        this.pending.delete(String(b.id));
+        if (q.answer && this.crowded(q.owner, q.client)) return json({error:'access_denied',why:PAGE.full},409);
+        return json({yes:q.answer,redirect:this.sendBack(q, origin, q.answer ? q.owner : null)});
       }
       if (p === '/oauth/token' && request.method === 'POST') {
         this.pace(address, 'ticket');

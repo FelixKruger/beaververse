@@ -5,7 +5,7 @@ import type { TalkSettings } from './talk.ts';
 import type { ToYou } from '../shared/protocol.ts';
 import { Allowance, LASTS, RULES, Room, ledgerOf, paced } from '../shared/room.ts';
 import type { Store } from '../shared/room.ts';
-import { Agents, CODE_LETTERS, newCode } from './agents.ts';
+import { AGENT, Agents, CODE_LETTERS, newCode } from './agents.ts';
 import { OAuth } from './oauth.ts';
 import { Architect } from './architect.ts';
 import type { ArchitectSettings } from './architect.ts';
@@ -39,7 +39,9 @@ export function liveTown(store: Store, options: { waitMs?: number; spaceMs?: num
   const lines = new Map<string, Line>(), rooms = new Map<string, Room>(), knocks = new Map<string, Allowance>(), leaves = new Map<string, Allowance>(), shut = new Map<string, number>();
   const invites = new Map<string, number>(JSON.parse(store.privateGet?.('desk:invites') ?? '[]'));
   const oauth = new OAuth(store, ledger, now, fetch, options.cimd);
-  const agents = new Agents({ ledger, now, oauth, origin: (client) => lines.get(client)?.origin ?? '', ...options });
+  /** Beavers whose page is asleep while their AI is still at work. They sit where they were, by line. */
+  const dozing = new Map<string, { room: Room; owner: string; until: number }>();
+  const agents = new Agents({ ledger, now, oauth, store, home: () => room(TOWN, false), awake: (client) => lines.has(client), origin: (client) => lines.get(client)?.origin ?? '', ...options });
   let nextLine = 0;
   // The same message usually goes to everyone in a room, so it is only written out once.
   const written = new WeakMap<ToYou, string>();
@@ -98,8 +100,29 @@ export function liveTown(store: Store, options: { waitMs?: number; spaceMs?: num
     const owner = r?.people.get(line.id)?.me.id;
     if(owner) talk.forget(owner);
     r?.leave(line.id);
-    if (r && r.id !== TOWN && !r.people.size && ![...lines.values()].some((l) => l.room === r)) { chat.closeRoom(r); r.close(); rooms.delete(r.id); }
+    if (r) tidy(r);
   };
+  /** A friends' room with nobody in it, not even asleep, is put away. */
+  function tidy(r: Room): void { if (r.id !== TOWN && !r.people.size && ![...lines.values()].some((l) => l.room === r)) { chat.closeRoom(r); r.close(); rooms.delete(r.id); } }
+  /** A phone puts a page to sleep as soon as another app is open, and that app may well be the one their AI lives in. So they nap instead of leaving. */
+  function nodsOff(line: Line): boolean {
+    const r = line.room, owner = r?.people.get(line.id)?.me.id;
+    if (!r || !owner || !agents.keeps(owner)) return false;
+    pulse.depart(line.id); chat.leave(line.id); talk.forget(owner);
+    lines.delete(line.id);
+    r.nap(line.id); agents.dozed(r, owner);
+    dozing.set(line.id, { room: r, owner, until: now() + AGENT.napMs });
+    return true;
+  }
+  function wakeUp(): void {
+    for (const [id, d] of dozing) {
+      const there = d.room.people.has(id);
+      if (there && now() < d.until && agents.keeps(d.owner)) continue;
+      dozing.delete(id);
+      if (there) d.room.leave(id);
+      tidy(d.room);
+    }
+  }
 
   function hear(line: Line, message: unknown, size: number): void {
     const m = message as { t?: unknown; room?: unknown; key?: unknown } | null, t = m && typeof m === 'object' ? m.t : null;
@@ -158,7 +181,8 @@ export function liveTown(store: Store, options: { waitMs?: number; spaceMs?: num
   }
 
   function hidePublic(id: string) {
-    const found = ledger.present.get(id), line = found && lines.get(found.client);
+    const found = ledger.present.get(id), line = found && lines.get(found.client), asleep = found && dozing.get(found.client);
+    if (asleep && !asleep.room.friends) asleep.until = 0;
     if (line && line.room && !line.room.friends) {
       depart(line);
       send(line.id, { t: 'no', what: 'hello', why: 'The public town is closed to you for a day. A friend\u2019s room is still open.', out: 'shut' });
@@ -186,8 +210,10 @@ export function liveTown(store: Store, options: { waitMs?: number; spaceMs?: num
       shut.set(line.address, now() + 10 * 60_000);
       line.socket.close(4008, 'Too many messages'); return false;
     },
-    disconnect(line: Line) { depart(line); lines.delete(line.id); },
-    tick() { chat.tick(); for (const r of rooms.values()) r.tick(); agents.tick(); pulse.tick(); },
+    disconnect(line: Line) { if (nodsOff(line)) return; depart(line); lines.delete(line.id); },
+    /** Somebody naps, so the town keeps its clock running even when no page is open. */
+    get napping() { return dozing.size > 0; },
+    tick() { chat.tick(); for (const r of rooms.values()) r.tick(); agents.tick(); pulse.tick(); wakeUp(); },
     health() { return { ok: true, people: [...rooms.values()].reduce((n,r) => n + r.people.size, 0), rooms: rooms.size, ring: ledger.world.ring, logs: ledger.world.rim.length, upSeconds: Math.round((now()-started)/1000) }; },
     close() { chat.tick(true); talk.off(); architect.stop(); agents.close(); for (const line of lines.values()) { depart(line); line.socket.close(1001, 'The town is restarting'); } for (const r of rooms.values()) r.close(); pulse.tick(true); ledger.close(now()); }
   };

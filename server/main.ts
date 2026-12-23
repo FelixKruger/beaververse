@@ -95,7 +95,7 @@ export async function open(settings: Settings): Promise<Running> {
     if (path.startsWith('/world/isles/')) { if (!mayCall(req)) { answer(403, { why: 'That page may not read islands.' }); return; } if (req.headers.origin) res.setHeader('Access-Control-Allow-Origin', req.headers.origin); res.setHeader('Vary', 'Origin'); }
     const isle = /^\/world\/isles\/([a-z0-9]{4,24})\.json$/.exec(path)?.[1], found = isle ? ledger.isle(isle) : null;
     if (found) { answer(200, found); return; }
-    files(req, res, path === '/desk' || path === '/desk/' ? '/desk.html' : path).catch(failed);
+    files(req, res, path === '/desk' || path === '/desk/' ? '/desk.html' : path === '/bring' || path === '/bring/' ? '/bring.html' : path).catch(failed);
   });
 
   http.maxConnections = 4000;

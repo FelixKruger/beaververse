@@ -19,6 +19,8 @@ import { Nudges } from '../play/nudges.ts';
 import { finishable, INTRO, WHERE } from '../play/nudges.ts';
 import { buildThing } from '../make/build.ts';
 import type { Nudge, Scene as NudgeScene } from '../play/nudges.ts';
+import { Bringing } from './bringing.ts';
+import { LIGHT } from '../ui/agent-words.ts';
 import { Contributions } from './contributions.ts';
 import { Meeting } from './meeting.ts';
 import { Others } from '../play/others.ts';
@@ -115,7 +117,6 @@ export class Game {
   private logs = 0;
   private news: News[] = [];
   private isles: Extract<ToYou, { t: 'isles' }>['isles'] = [];
-  private agent: AgentCard = { state: 'none', meet: false, friends: false };
   private panel: PanelKind | null = null;
 
   phase: 'gate' | 'ride' | 'town' | 'isle' = 'gate';
@@ -215,7 +216,7 @@ export class Game {
         this.refresh();
       },
       dress: (coat, name) => { this.save.coat = coat; if (name) this.save.name = name; this.beaver.dress({ fur: coat.fur, scarf: coat.scarf }); wear(this.beaver, coat.hat); this.done('looks'); this.link.send({ t: 'coat', coat, name }); this.keep(); this.refresh(); },
-      agent: (what, text) => this.agentAsk(what, text),
+      agent: (what, text) => this.agentAsk(what, text), borrow: (text, hat) => this.bringing.borrow(text, hat),
       isle: (what, text) => this.sailing.ask(what, text),
       sail: (isle) => this.sailing.sail(isle),
       bead: (id, what) => { if (what === 'not-me') this.taste.correct(id, 'not-me'); if (what === 'forget-all') this.taste.forget(); if (what === 'stop') this.taste.stop(); if (what === 'start') this.taste.start(); this.morning.privacy(what); this.wear(); this.keep(); this.refresh(); },
@@ -348,8 +349,9 @@ export class Game {
     if(this.phase !== 'town' && this.phase !== 'isle') return;
     this.show(null);
     this.meetLight();
-    if (this.agent.state === 'here') { this.open(null); this.making.talk(); return; }
-    if (this.agent.state !== 'none') { this.open('agent'); return; }
+    // One that listens hears you here. Any other is written to where it lives, and the paper says how.
+    if (this.agent.state === 'here' && this.agent.listens) { this.open(null); this.making.talk(); return; }
+    if (this.agent.state !== 'none' || this.agent.door) { this.open('agent'); return; }
     // Nobody lives in it yet. It is still good company: it knows the way to nine places.
     this.open(null);
     this.pinned = this.time + 20;
@@ -560,7 +562,7 @@ export class Game {
         // They arrive looking the way the town remembers them, not the way this browser was dressed.
         if (this.save.borrowed) { this.save.coat = m.you.coat; this.save.name = m.you.name; delete this.save.borrowed; this.beaver.dress({ fur: m.you.coat.fur, scarf: m.you.coat.scarf }); wear(this.beaver, m.you.coat.hat); }
         this.sailing.belongTo(m.you.id); this.morning.welcome(); this.keep();
-        this.agent.friends = m.friends;
+        this.agent.friends = m.friends; this.tellUi();
         this.others.clear();
         for (const p of m.people) if (p.id !== this.myId) this.others.join(p);
         this.meeting.welcome(m);
@@ -576,7 +578,7 @@ export class Game {
         // Someone already here means only that their light came or went.
         const known = this.others.all.has(m.person.id);
         if (m.person.id === this.myId || this.meeting.hidden.has(m.person.id)) break;
-        if (known) this.others.companion(m.person.id, m.person.companion); else { this.others.join(m.person); this.ears.voice(m.person.at, 'hello'); }
+        if (known) { const o = this.others.all.get(m.person.id); if (o) o.person.naps = m.person.naps; this.others.companion(m.person.id, m.person.companion); } else { this.others.join(m.person); this.ears.voice(m.person.at, 'hello'); }
         this.refresh();
         break;
       }
@@ -653,9 +655,10 @@ export class Game {
         break;
       }
       case 'paw': this.pawFrom(m.from, m.yes); break;
-      case 'agent': this.agentIs(m); break;
+      case 'agent': this.bringing.news(m); break;
       case 'agent-said': this.lightTalk(m.text); this.ears.companion(this.p3(this.light.group.position), 'chirp'); break;
-      case 'offer': this.offered(m.offer); break;
+      case 'offer': this.offered(m.offer, m.back); break;
+      case 'offer-gone': this.making.offerGone(m.id); break;
       case 'wish': this.wishes = [...this.wishes.filter((w) => w.id !== m.wish.id), m.wish]; this.town.village.wishTags(this.wishes.length); this.refresh(); break;
       case 'isle-home': void this.sailing.home().then(() => this.ui.line(m.why, 8)); break;
       case 'isles': this.sailing.sync(m.own, m.removed); this.isles = [...TOWN_ISLES, ...m.isles]; if (this.town.built) this.town.far.set(this.isles); this.refresh(); break;
@@ -935,42 +938,30 @@ export class Game {
   }
   lightTalk(text: string): void { this.lightSays = { text, until: this.time + 4.5 + text.length * 0.055 }; }
 
-  private agentIs(m: Extract<ToYou, { t: 'agent' }>): void {
-    const was = this.agent.state, c = m.companion;
-    this.agent = { ...this.agent, state: m.state, code: m.code, invitation: m.invitation, match: m.match, left: m.left, ...(c ? { name: c.name, hue: c.hue } : {}) };
-    if (c && m.state === 'here') { this.light.set({ wings: c.wings, hue: c.hue, beat: c.beat, live: true }); this.light.group.visible = true; }
-    if (was !== m.state) {
-      if (m.state === 'knocking') { this.ears.companion(this.p3(this.me.at), 'hello'); this.open('agent'); }
-      if (m.state === 'here' && was !== 'quiet') { this.ears.companion(this.p3(this.me.at), 'glad'); this.ui.line(words.agent.here(c?.name ?? 'Your agent'), 6); }
-      if (m.state === 'none') this.making.hangUp();
-      if (m.state === 'none' && (was === 'here' || was === 'quiet')) { this.light.set({ wings: 4, hue: 42, beat: 4, live: false }); this.ears.companion(this.p3(this.me.at), 'bye'); this.ui.line(words.agent.home, 5); }
-    }
-    this.refresh();
-  }
-  private agentAsk(what: string, text?: string): void {
-    if (what === 'remember') this.link.send({ t: 'agent-remember' });
-    if (what === 'invite') this.link.send({ t: 'agent-invite' });
-    if (what === 'mine') this.link.send({ t: 'agent-mine', yes: true });
-    if (what === 'not-mine') this.link.send({ t: 'agent-mine', yes: false });
-    if (what === 'home') this.link.send({ t: 'agent-home' });
-    if (what === 'talk') { this.open(null); this.making.talk(); }
-    if (what === 'meet-on' || what === 'meet-off') { this.agent.meet = what === 'meet-on'; this.link.send({ t: 'agent-allow', meet: this.agent.meet }); this.refresh(); }
-    if (what === 'paste' && text) this.making.paste(text);
-  }
-  get hasAgent(): boolean { return this.agent.state === 'here'; }
-  get agentName(): string { return this.agent.name ?? 'your agent'; }
-  tell(text: string): void { this.link.send({ t: 'agent-tell', text, pointing: this.pointing }); this.light.group.visible = true; }
+  readonly bringing: Bringing = new Bringing(this);
+  get agent(): AgentCard { return this.bringing.card; }
+  agentAsk(what: string, text?: string): void { this.bringing.ask(what, text); }
+  get hasAgent(): boolean { return this.agent.state === 'here' || this.agent.state === 'quiet'; }
+  get agentName(): string { return this.agent.name ?? 'Your AI'; }
+  /** `quietly`: whoever calls says themselves what happens next. */
+  tell(text: string, quietly = false): void { this.link.send({ t: 'agent-tell', text, pointing: this.pointing }); this.light.group.visible = true; if (!quietly && this.bringing.writeTo) this.ui.line(LIGHT.reads(this.bringing.writeTo), 7); }
+  tellUi(): void { this.ui.data(this.data()); }
+  get panelOpen(): PanelKind | null { return this.panel; }
+  get busyWithPaper(): boolean { return this.panel !== null; }
+  /** Chewing or carrying: not the moment for anything else. */
+  get hands(): boolean { return !!this.chew || !!this.carried; }
+  asksAbout(offer: string): boolean { return this.asking?.id === `offer${offer}`; }
+  /** In by the stairs, without being asked. For somebody who was only gone for a moment. */
+  straightIn(): void { if (this.phase === 'gate') this.slipIn(); }
+  /** The page is about to be put to sleep. */
+  settleDown(): void { if (this.phase !== 'town' && this.phase !== 'isle') return; const { me } = this; this.link.send({ t: 'move', at: this.p3(me.at), yaw: me.yaw, mode: 'sit', vy: 0 }); this.sentKey = ''; }
 
-  private offered(o: Offer): void {
-    this.offer = o;
-    this.ears.companion(this.p3(this.light.group.position), 'glad');
-    this.making.offered(o);
-  }
+  private offered(o: Offer, back?: boolean): void { this.offer = o; this.making.offered(o, back); }
   /** With an id, only that very suggestion: a newer one may have arrived while you were deciding. */
   answerOffer(yes: boolean, id = this.offer?.id): void { if (!id) return; this.link.send({ t: 'offer-answer', id, yes }); if (this.offer?.id === id) this.offer = null; }
   /** A question that stays until it is answered, whatever else is near. */
   putQuestion(i: Interest): void { this.dropQuestion(); this.asking = { ...i, pick: (c) => { this.asking = null; i.pick(c); } }; this.show(this.asking); }
-  /** Leaving without answering is a no. */
+  /** Leaving without answering. */
   dropQuestion(): void { const q = this.asking; if (!q) return; if (this.current === q) this.show(null); q.pick('back'); }
   private asking: Interest | null = null;
   get askingNow(): boolean { return this.asking !== null; }
@@ -1028,7 +1019,7 @@ export class Game {
   private data(): PanelData {
     const n = this.others.all.size;
     return {
-      agent: this.agent, beads: this.taste.beads(), guessing: this.taste.on, settings: this.save.settings,
+      agent: this.bringing.fresh(), beads: this.taste.beads(), guessing: this.taste.on, settings: this.save.settings,
       me: { name: this.name, coat: this.save.coat, keyLink: beaverLink(this.save.key ?? ''), friendLink: this.friendLink(), friends: this.friends, others: (this.save.others ?? []).map((o) => o.name) },
       isle: this.sailing.card(), isles: this.isles, news: this.news, wishes: this.wishes, phrases: PHRASES,
       people: this.meeting.data(this.isles), made: this.contributions.data,
@@ -1097,8 +1088,8 @@ export class Game {
     this.lens = Math.max(0, this.lens - dt * 0.95);
     this.ui.lens(this.lens);
     this.hours(dt);
-    if (this.morning.revealing || this.flopJudges.watching || this.meeting.judging(this.time)) this.show(null); else this.ask();
-    if (this.morning.greeting || this.morning.revealing) this.dropNudge();
+    if (this.morning.revealing || this.flopJudges.watching || this.meeting.judging(this.time) || this.bringing.arriving) this.show(null); else this.ask();
+    if (this.morning.greeting || this.morning.revealing || this.bringing.arriving) this.dropNudge();
     else { this.thinkNudge(); this.question(); }
     if (this.pickups.length) { for (const p of this.pickups) p.view.update(dt, beat); if (this.time > this.askAt) this.putAway(this.pickups[0]!.q.left); }
     this.drawTags();
@@ -1153,6 +1144,8 @@ export class Game {
     if (this.flopJudges.watching) return this.flopJudges.shot(this.time, me.at, stage.camera.aspect);
     if (this.firstFall) return { at: me.at.clone().add(new Vector3(1.5, 1.3, -3.3)), to: me.at.clone().add(new Vector3(-0.15, 0.2, 1.6)), hold: 14, wide: 18 };
     if (this.chew) return this.chew.shot(me.at, me.yaw, tall);
+    const comes = this.bringing.shot;
+    if (comes) return comes;
     const parcel = this.morning.shot;
     if (parcel) return parcel;
     if (this.making.shot) return this.making.shot;
@@ -1191,8 +1184,8 @@ export class Game {
 
   private drawLight(dt: number): void {
     const { me, light } = this;
-    if (!light.group.visible) { this.ui.lightTarget(null, ''); return; }
     const side = new Vector3(Math.cos(me.yaw) * -0.62, 1.52, Math.sin(me.yaw) * 0.62), home = me.at.clone().add(side);
+    if (this.bringing.tick(dt, home) || !light.group.visible) { this.ui.lightTarget(null, ''); return; }
     let mood: 'rest' | 'curious' | 'lead' | 'think' | 'talk' | 'glad' | 'sleep' = 'rest';
     if (this.lead) {
       const d = new Vector3().subVectors(this.lead.to, me.at), far = Math.hypot(d.x, d.z);
@@ -1324,7 +1317,7 @@ export class Game {
     };
     for (const o of this.others.all.values()) {
       if ((o.person.place ?? null) !== this.sailing.where) continue;
-      add(o.person.id, o.at, 1.55, o.person.name, 'person', o.says?.text, false, false, !!o.says?.id);
+      add(o.person.id, o.at, 1.55, o.person.naps ? `${o.person.name}, ${LIGHT.napping}` : o.person.name, 'person', o.says?.text, false, false, !!o.says?.id);
       const c = o.person.companion;
       if (c && o.light) add(`${o.person.id}c`, o.light.group.position, 0.3, words.agent.of(c.name, o.person.name), 'companion', undefined, c.live);
     }

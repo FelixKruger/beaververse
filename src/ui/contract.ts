@@ -6,7 +6,7 @@ export interface Choice { id: string; label: string; quiet?: boolean }
 export interface Prompt { key: string; text: string; small?: string; choices: Choice[]; /** Screen position of the thing, or null to sit at the lower middle. */ at: { x: number; y: number } | null }
 export interface Tag { id: string; x: number; y: number; /** 0 far to 1 near */ near: number; name: string; kind: 'person' | 'companion' | 'town'; live?: boolean; says?: string; mine?: boolean; announced?: boolean }
 
-export type ComposeKind = 'folk' | 'thing' | 'hat' | 'isle' | 'wish' | 'tell' | 'chat';
+export type ComposeKind = 'folk' | 'alter' | 'thing' | 'hat' | 'isle' | 'wish' | 'tell' | 'chat';
 export interface Compose {
   kind: ComposeKind;
   title: string;
@@ -16,10 +16,23 @@ export interface Compose {
   more?: (typed: string) => string | null;
   /** Shown after a sketch: what it is, honestly. */
   note?: string;
+  /** Only the choices. There is nothing to type until somebody asks to change it. */
+  plain?: boolean;
   choices?: Choice[];
   shareWish?: string;
 }
-export interface AgentCard { state: 'none' | 'invited' | 'knocking' | 'here' | 'quiet'; name?: string; code?: string; invitation?: string; match?: string; left?: number; hue?: number; meet: boolean; friends: boolean }
+/** Where something a chat AI made would stand. */
+export interface AgentBench { kind: 'spot' | 'hat' | 'isle'; spot: string | null; where: string; size: number; hangs?: boolean; asks?: string }
+export interface AgentCard {
+  state: 'none' | 'invited' | 'knocking' | 'here' | 'quiet'; name?: string; hue?: number; /** Which of the AIs in shared/ais.ts it is, if we can tell. */ ai?: string;
+  code?: string; invitation?: string; door?: { name: string; match?: string }; left?: number; remembered?: boolean; listens?: boolean;
+  meet: boolean; friends: boolean;
+  /** This town's address, and whether nobody answers there. */
+  address: string; alone: boolean;
+  /** Ideas that wait for a yes or a no. */
+  waiting?: number;
+  first: string[]; bench: AgentBench;
+}
 export interface Bead { id: string; label: string; why: string; strength: number }
 export interface Settings { sound: boolean; quietPond: boolean; steady: boolean; tapToHold: boolean; quality: 'low' | 'mid' | 'high'; bigText: boolean; pulse?: boolean; chat?: boolean }
 export type IsleAction = 'start' | 'select' | 'list' | 'change' | 'rename' | 'copy' | 'delete' | 'restore' | 'go' | 'door-me' | 'door-link' | 'door-open' | 'save-file' | 'open-file' | 'link' | 'leave';
@@ -68,15 +81,18 @@ export interface UiEvents {
   phrase(n: number): void;
   setting<K extends keyof Settings>(key: K, value: Settings[K]): void;
   dress(coat: Coat, name: string | null): void;
-  agent(what: 'invite' | 'mine' | 'not-mine' | 'talk' | 'home' | 'remember' | 'meet-on' | 'meet-off' | 'paste', text?: string): void;
+  agent(what: 'invite' | 'mine' | 'not-mine' | 'talk' | 'say' | 'see' | 'home' | 'remember' | 'meet-on' | 'meet-off' | 'sketch' | 'wish', text?: string): void;
+  /** Something a chat AI wrote, pasted by hand. Null when it stands in town as an outline, else what is wrong with it. */
+  borrow(text: string, hat: boolean): { say: string; fix: string[] } | null;
   isle(what: IsleAction, text?: string): void;
   sail(isle: string): void;
   bead(id: string, what: 'not-me' | 'forget-all' | 'stop' | 'start'): void;
-  copied(what: 'friend' | 'key' | 'invitation' | 'gap'): void;
+  copied(what: 'friend' | 'key' | 'gap'): void;
 }
 
 export interface Ui {
   chat: import('./chat.ts').ChatView;
+  bring: import('./agent-panel.ts').AgentPanel;
   /** The tail button, or the gate action before arriving. `label` changes with what a press would do; `charge` fills its ring; null hides it. */
   button(look: { label: string; icon: 'paw' | 'tail' | 'hop' | 'bite' | 'drop' | 'none'; charge?: number; small?: string } | null): void;
   cards(show: boolean): void;

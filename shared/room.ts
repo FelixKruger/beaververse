@@ -140,7 +140,7 @@ export class MemoryStore implements Store {
   private readonly privateRows = new Map<string, string>();
   privateGet(key: string): string | null { return this.privateRows.get(key) ?? null; }
   privateSet(key: string, value: string | null): void { if (value === null) this.privateRows.delete(key); else this.privateRows.set(key, value); }
-  erase(world: World, owner: string): void { this.snapshot(world); this.privateRows.delete(`notes:${owner}`); }
+  erase(world: World, owner: string): void { this.snapshot(world); this.privateRows.delete(`notes:${owner}`); this.privateRows.delete(`light:${owner}`); }
   readonly seed: unknown;
   private base: World | null = null;
   private facts: Fact[] = [];
@@ -1084,7 +1084,7 @@ export class Room {
     }
     if (this.door) return this.door.heard(this, p.me.id, talk);
     this.send(p.client, { t: 'agent', state: 'none' });
-    return 'Your AI agent can only join the live town. This copy is running alone on your device.';
+    return 'Your AI can only join the live town. This copy is running alone on your device.';
   }
 
   // ------------------------------------------------------------ remembering people
@@ -1581,6 +1581,15 @@ export class Room {
     const p = this.person(person);
     if (!p || JSON.stringify(p.me.companion) === JSON.stringify(companion)) return;
     p.me.companion = companion;
+    for (const o of this.people.values()) if (o !== p) this.send(o.client, { t: 'join', person: this.seenBy(p, o) });
+  }
+  /** Their page went to sleep. The beaver sits down where it is, lets go of any paw, and everybody can see that it naps. */
+  nap(client: string): void {
+    const p = this.people.get(client);
+    if (!p) return;
+    try { this.ledger.finishEarth(p.me.id); } catch (error) { console.error(error); }
+    this.saveLater(p); this.releasePaw(p); this.gestures.leave(p.me.id); this.unplan(p.me.id);
+    p.me.mode = 'sit'; p.me.naps = true; p.vy = 0; p.moved = true;
     for (const o of this.people.values()) if (o !== p) this.send(o.client, { t: 'join', person: this.seenBy(p, o) });
   }
   /** Something a companion says out loud to the whole room. */

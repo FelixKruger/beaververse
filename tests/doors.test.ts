@@ -241,15 +241,17 @@ test('two beavers in one browser each have their own notebook and their own isla
 test('an agent’s idea for your island is shown, and kept only when you say so', () => {
   const isle = plainIsle(1), said: string[] = [], shown: string[] = [];
   let choose: (c: string) => void = () => {};
-  const game = { save: { islands: [{ id: 'home', isle, at: 1 }], pendingIslands: [] }, me: { at: null }, agentName: 'Fern', keep() {}, refresh() {}, lightTalk() {}, link: { send(m: { t: string }) { said.push(m.t); } }, making: { nextOffer() {} }, answerOffer(yes: boolean) { said.push(yes ? 'yes' : 'no'); }, putQuestion(q: { pick(c: string): void }) { choose = (c) => q.pick(c); } };
+  const game = { save: { islands: [{ id: 'home', isle, at: 1 }], pendingIslands: [] }, me: { at: null }, agentName: 'Fern', keep() {}, refresh() {}, lightTalk() {}, link: { send(m: { t: string }) { said.push(m.t); } }, making: { asideFor() { said.push('later'); } }, answerOffer(yes: boolean) { said.push(yes ? 'yes' : 'no'); }, putQuestion(q: { pick(c: string): void }) { choose = (c) => q.pick(c); } };
   const s = Object.assign(Object.create(Sailing.prototype), { game, mine: true, where: 'home', isle, view: { patch(i: { name: string }) { shown.push(i.name); } } }) as Pick<Sailing, 'offered'>;
   const idea = { what: 'isle' as const, id: 'a', island: 'home', isle: { name: 'New garden', door: 'open' as const }, why: 'A spare name' };
   s.offered(idea);
   assert.deepEqual([said, shown], [[], ['New garden']]);
-  choose('back');
+  choose('no');
   assert.deepEqual([said, shown], [['no'], ['New garden', 'An island']]);
+  s.offered(idea); choose('back');
+  assert.deepEqual([said.slice(1), shown.at(-1)], [['later'], 'An island'], 'walking off is not a no: it waits');
   s.offered(idea); choose('keep');
-  assert.deepEqual(said.slice(1), ['isle-save', 'place', 'yes']);
+  assert.deepEqual(said.slice(2), ['isle-save', 'place', 'yes']);
   assert.equal(game.save.islands[0]!.isle.name, 'New garden');
   assert.equal(game.save.islands[0]!.isle.door, 'me', 'an agent never opens your door');
 });
@@ -297,7 +299,8 @@ test('a full ring always goes up, also when somebody leaves town in that very mo
 });
 test('what a program calls itself is screened before it hangs over a beaver', () => {
   assert.equal(agentName('Claude Code'), 'Claude Code');
-  assert.equal(agentName('codex_mcp_client 0.9'), 'codex mcp client');
+  assert.equal(agentName('codex_mcp_client 0.9'), 'Codex');
+  assert.equal(agentName('my_own_client 0.9'), 'my own client');
   for (const label of ['free coins at www.evil-example.com', 'Nearly', 'town owner', '!!!', 'x'.repeat(80) + ' official']) assert.ok(['An agent', 'x'.repeat(20)].includes(agentName(label)), label);
 });
 test('looking costs the town nothing, and saving counts against the household and the day', async () => {

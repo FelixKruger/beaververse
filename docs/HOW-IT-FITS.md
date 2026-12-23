@@ -11,7 +11,7 @@ No framework, no engine you have to learn, no art files. TypeScript that Node 24
  |     |            |                       | ws|     |        (shared/room.ts)        |
  |  src/play    src/town, isle, make        |   |  store.ts   facts, in one SQLite file|
  |  beaver,     the place, islands,         |   |     |                                |
- |  sound       and things people made      |   |  agents.ts  the door for your agent <+--- your agent,
+ |  sound       and things people made      |   |  agents.ts  the door for your AI    <+--- your AI,   
  |        \        /                        |   +-----+--------------------------------+    on your computer
  |        src/engine  light, water, ink     |         |
  +------------------------------------------+         |  wishes out, finished things in
@@ -41,7 +41,7 @@ Nothing is overwritten. Each lasting act is a fact in a list: this log went here
 | | May | May not |
 |---|---|---|
 | A visitor | play, fill gaps, make and change things, take back their own last one | fill the gap facing their own log, erase anyone's work |
-| A visitor's agent | look, talk to its person, try things out, suggest | place anything, act without its person's yes |
+| A visitor's AI | look, read, talk to its person, check, suggest | place anything, act without its person's yes |
 | The night shift | put up things that passed every check and a review | touch code, change the charter, overwrite a spot, publish |
 | A pull request | get checked and labelled by itself | get merged by itself |
 | Whoever runs the server | hide, restore, overrule | pretend otherwise |
@@ -57,6 +57,15 @@ Nothing is overwritten. Each lasting act is a fact in a list: this log went here
 - `look.ts`: pictures in the real spot. If the town does not build that day, a plain stand-in of the same place, and the diary says which.
 - `apply.ts`: puts up winners after checking them all again, and takes them down.
 - `check.ts`: the same checks for files people send.
+
+## The door for somebody's own AI
+
+- `server/agents.ts`: who is let in, for whom, how long and how fast. Codes, knocks, naps and keys.
+- `server/agent-tools.ts`: everything an AI can do, one entry each. Web requests and tools are made from the same list. Tools for one place go in a file of their own, with a `where` that says why they do not work elsewhere.
+- `server/agent-facts.ts`, `agent-read.ts`, `agent-suggest.ts`: what it is told, what it may read, and what makes a suggestion fine.
+- `shared/ais.ts`: how each AI connects, with the day somebody last checked. The game and `/bring` both read it.
+- `shared/recipe.ts` and `shared/mend.ts`: the request for a chat AI without a connection, and the reader that forgives its answer.
+- `src/ui/agent-panel.ts`, `src/game/bringing.ts`: the screen, and the moment it arrives. Every word is in `src/ui/agent-words.ts`.
 
 ## Where to start reading
 

@@ -111,6 +111,9 @@ const MARKS = {
     { line: [[3.6, 9.4], [9.6, 9.6], [20.2, 22.4], [25, 22.6]], w: 2.6 }, { line: [[3.6, 22.6], [9.6, 22.4], [20.2, 9.6], [25, 9.4]], w: 2.6 },
     { chip: [[24, 5], [30, 9.6], [24, 14]], sharp: true }, { chip: [[24, 18], [30, 22.6], [24, 27]], sharp: true },
   ],
+  go: [{ line: [[9, 23], [23, 9]], w: 3 }, { line: [[12, 8.6], [23.4, 8.6], [23.4, 20]], w: 3, sharp: true }],
+  check: [{ line: [[6, 17], [13, 24], [26.4, 8]], w: 3.6, sharp: true }],
+  copy: [{ loop: [[5, 9.6], [20, 9], [20.6, 27], [5.4, 27.4]], w: 2.4, sharp: true }, { line: [[11, 5], [26.6, 4.6], [27, 22]], w: 2.4, sharp: true }],
 } satisfies Record<string, Mark[]>;
 export type IconName = keyof typeof MARKS;
 

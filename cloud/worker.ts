@@ -66,9 +66,9 @@ export class Town extends DurableObject<Env> {
         try { this.town.hear(line, message, event.data.length); } catch (error) { console.error(error); socket.close(1011,'Please return'); }
       });
       let gone = false;
-      const leave = () => { if (gone) return; gone = true; clearTimeout(late); this.town.disconnect(line); if (!this.town.lines.size) { if (this.timer) clearInterval(this.timer); this.timer = null; this.town.chat.tick(true); this.town.ledger.close(Date.now()); this.ctx.waitUntil(this.pulseAlarm()); } };
+      const leave = () => { if (gone) return; gone = true; clearTimeout(late); this.town.disconnect(line); if (!this.town.lines.size) { if (this.town.napping) this.town.ledger.close(Date.now()); else this.quiet(); } };
       socket.addEventListener('close', leave); socket.addEventListener('error', leave);
-      if (!this.timer) this.timer = setInterval(() => { this.town.tick(); if (Date.now() >= this.heartbeat) { this.heartbeat = Date.now()+20_000; for (const line of this.town.lines.values()) { if (!line.alive) line.socket.terminate(); line.alive = false; } } },40);
+      if (!this.timer) this.timer = setInterval(() => { this.town.tick(); if (!this.town.lines.size && !this.town.napping) { this.quiet(); return; } if (Date.now() >= this.heartbeat) { this.heartbeat = Date.now()+20_000; for (const line of this.town.lines.values()) { if (!line.alive) line.socket.terminate(); line.alive = false; } } },40);
       return new Response(null, { status: 101, webSocket: client, headers: SECURITY });
     }
     if (path === '/a' || path.startsWith('/a/') || path === '/mcp' || path === '/mcp/invite') return agentFetch(this.town.agents, request, address);
@@ -83,6 +83,8 @@ export class Town extends DurableObject<Env> {
     if (id) { const res = await this.env.ASSETS.fetch(request); const out = new Response(res.body,res); if(origin) out.headers.set('Access-Control-Allow-Origin',origin); out.headers.set('Vary','Origin'); return out; }
     return json({ why: 'There is nothing here.' },404);
   }
+  /** Nobody is here, not even asleep. */
+  private quiet(): void { if (this.timer) clearInterval(this.timer); this.timer = null; this.town.chat.tick(true); this.town.ledger.close(Date.now()); this.ctx.waitUntil(this.pulseAlarm()); }
   private async pulseAlarm(): Promise<void> {
     const next = Math.min(this.town.pulse.nextAlarm() ?? Infinity, this.town.chat.nextAlarm());
     if (Number.isFinite(next) && next !== await this.ctx.storage.getAlarm()) await this.ctx.storage.setAlarm(next);

@@ -3,10 +3,11 @@ import type { PanelData, PanelKind, Settings, UiEvents } from './contract.ts';
 import { invitation } from './invitation.ts';
 import { buildSheet } from './contributions.ts';
 import { peopleSheet } from './people.ts';
-import { NotebookUI, agentManagement } from './notebook.ts';
-import { currentTown } from '../net/town.ts';
+import { NotebookUI } from './notebook.ts';
+import { AgentPanel, leftWords } from './agent-panel.ts';
+import { BRING } from './agent-words.ts';
 import { ChatView } from './chat.ts';
-import { CHAT, CONNECTION } from './words.ts';
+import { CHAT } from './words.ts';
 import type { Isle } from '../../shared/isle.ts';
 import { isleWords } from '../../shared/room.ts';
 import { friendlyName, readName } from '../../shared/words.ts';
@@ -18,7 +19,7 @@ import type { Stock } from './cut.ts';
 import { copy, h } from './dom.ts';
 import { icon } from './icons.ts';
 import type { IconName } from './icons.ts';
-import { ABOUT, AGENT, BEADS, BUILD, COMMON, CONTROLS, ISLE, LAKE, ME, MENU, NEWS, PANEL, SETTINGS, SOURCE, SUPPORT, WISHES, time } from './words.ts';
+import { ABOUT, BEADS, BUILD, COMMON, CONTROLS, ISLE, LAKE, ME, MENU, NEWS, PANEL, SETTINGS, SOURCE, SUPPORT, WISHES } from './words.ts';
 
 /** The dyes the save file deals out to newcomers, in the order ME.scarves names them. */
 const SCARVES = ['#3c4a86', '#c4473a', '#d08a2e', '#4d7f57', '#8a4f7d', '#2f7f8c', '#d9899f', '#e8dfca', '#2c2b35'];
@@ -30,15 +31,11 @@ const press = (label: string, fn: Press, stock: Stock = 'board', more: { icon?: 
 const quiet = (label: string, fn: Press) => h('button', { type: 'button', class: 'quiet', 'data-k': label, onclick: fn }, label);
 const section = (title: string, ...kids: (Node | null)[]) => h('section', {}, h('h3', {}, title), ...kids);
 
-/** The server counts what is left in seconds. */
-export function leftWords(seconds: number | undefined): string | null {
-  if (seconds === undefined) return null;
-  const m = Math.floor(seconds / 60);
-  return m < 1 ? time.soon : m < 60 ? time.minutes(m) : time.hours(Math.floor(m / 60), m % 60);
-}
+export { leftWords } from './agent-panel.ts';
 
 export class Panels {
   readonly chat: ChatView;
+  readonly bring: AgentPanel;
   private notebookView: NotebookUI | null = null;
   notebook(): Node[] { return [(this.notebookView ??= new NotebookUI()).open()]; }
   readonly el = h('section', { class: 'sheet late', role: 'dialog', 'aria-modal': 'true' });
@@ -52,15 +49,17 @@ export class Panels {
   private readonly back: HTMLButtonElement;
   private from: HTMLElement | null = null;
   private sig = '';
+  /** Opened from Pockets, so that is where the arrow leads. */
+  private fromMenu = false;
   private guessing = true;
-  private pasting = false;
   private deleting: string | null = null;
   private shareWish = false;
 
   constructor(on: UiEvents) {
     this.on = on;
     this.chat = new ChatView(on);
-    this.back = h('button', { type: 'button', class: 'round', 'aria-label': COMMON.back, onclick: () => this.ask('menu') }, icon('back', 18));
+    this.bring = new AgentPanel(on, () => { if (this.kind === 'agent') this.refresh(); });
+    this.back = h('button', { type: 'button', class: 'round', 'aria-label': COMMON.back, onclick: () => { if (this.kind === 'agent' && this.data && this.bring.canGoBack(this.data.agent)) this.bring.goBack(); else this.ask('menu'); } }, icon('back', 18));
     const close = h('button', { type: 'button', class: 'round', 'aria-label': COMMON.close, onclick: () => this.close() }, icon('close', 18));
     const head = h('header', {}, this.back, this.title, close);
     this.el.append(h('i', { class: 'fold' }), head, this.body);
@@ -90,6 +89,7 @@ export class Panels {
   show(kind: PanelKind | null): void {
     if (!kind || !this.data) {
       if (!this.kind) return;
+      if (this.kind === 'agent') this.bring.closed();
       this.kind = null;
       this.el.hidden = true;
       this.changed(null);
@@ -98,9 +98,10 @@ export class Panels {
       if (back?.isConnected) back.focus({ preventScroll: true }); else (document.activeElement as HTMLElement | null)?.blur();
       return;
     }
-    const opening = this.kind !== kind;
+    const opening = this.kind !== kind, was = this.kind;
+    if (opening) this.fromMenu = was === 'menu';
     if (!this.kind) { const a = document.activeElement; this.from = a instanceof HTMLElement && a.matches(':focus-visible') && !this.el.contains(a) && a !== document.body ? a : null; }
-    if (opening) { this.sig = ''; this.pasting = false; this.shareWish = false; }
+    if (opening) { this.sig = ''; this.shareWish = false; if (was === 'agent') this.bring.closed(); }
     this.kind = kind;
     this.refresh();
     this.changed(kind);
@@ -120,15 +121,15 @@ export class Panels {
     if (data.guessing !== undefined) this.guessing = data.guessing;
     if (kind === 'say' && this.sig === String(this.chat.live)) return;
     if(kind === 'notebook' && this.sig)return;
-    const { left, ...agent } = data.agent, sig = JSON.stringify([kind, kind === 'menu' || kind === 'agent' ? [agent, leftWords(left)] : kind === 'say' ? [agent.state, agent.name] : 0, this.pasting, this.guessing, this.deleting, kind === 'menu' ? { ...data, agent: 0 } : kind === 'agent' ? 0 : { ...data, agent: 0 }]);
+    const { left, ...agent } = data.agent, sig = JSON.stringify([kind, kind === 'menu' ? [agent.state, agent.name, agent.door, agent.waiting] : kind === 'agent' ? [agent, leftWords(left), this.bring.state] : kind === 'say' ? [agent.state, agent.name] : 0, this.guessing, this.deleting, kind === 'menu' ? { ...data, agent: 0 } : kind === 'agent' ? 0 : { ...data, agent: 0 }]);
     if (sig === this.sig) return;
     const again = this.sig !== '', active = this.body.contains(document.activeElement) ? document.activeElement : null, k = active?.getAttribute('data-k') ?? null, top = this.body.scrollTop;
     const typed = again ? [...this.body.querySelectorAll('textarea')].map((b) => b.value) : [], typing = active instanceof HTMLTextAreaElement ? [...this.body.querySelectorAll('textarea')].indexOf(active) : -1;
     this.sig = kind === 'say' ? String(this.chat.live) : sig;
-    this.title.textContent = kind === 'say' && this.chat.live && !data.me.friends ? CHAT.title : PANEL[kind];
+    this.title.textContent = kind === 'agent' ? this.bring.title(data.agent) : kind === 'say' && this.chat.live && !data.me.friends ? CHAT.title : PANEL[kind];
     this.el.setAttribute('aria-label', this.title.textContent);
     this.el.dataset.kind = kind;
-    this.back.hidden = kind === 'menu';
+    this.back.hidden = kind === 'menu' || (kind === 'agent' && !this.bring.canGoBack(data.agent) && !this.fromMenu);
     const kids = (this[kind] as () => (Node | null)[]).call(this);
     this.body.replaceChildren(...kids.filter((x): x is Node => x !== null));
     this.body.scrollTop = top;
@@ -149,7 +150,7 @@ export class Panels {
     return h('div', { class: 'ask' }, f.el, press(go, () => f.go()), why);
   }
 
-  private copier(label: string, what: 'friend' | 'key' | 'invitation', text: () => string, stock: Stock = 'board', done = COMMON.copied): HTMLElement {
+  private copier(label: string, what: 'friend' | 'key', text: () => string, stock: Stock = 'board', done = COMMON.copied): HTMLElement {
     const by = h('p', { class: 'byhand', hidden: true });
     const b = press(label, async () => {
       const ok = await copy(text()), span = b.querySelector('span')!;
@@ -163,8 +164,8 @@ export class Panels {
   /* ---------- One method per sheet. Each returns what goes on it. ---------- */
 
   menu(): Node[] {
-    const { agent, isle, isles, news, company, me } = this.data!, name = agent.name || AGENT.someone;
-    const mood = { none: MENU.agentNone, invited: MENU.agentInvited, knocking: MENU.agentKnocking, here: MENU.agentHere(name, leftWords(agent.left)), quiet: MENU.agentQuiet(name) }[agent.state];
+    const { agent, isle, isles, news, company, me } = this.data!, name = agent.name ?? '';
+    const mood = agent.door ? (agent.door.match ? BRING.peg.door : BRING.peg.coming)(agent.door.name) : agent.waiting ? BRING.peg.ideas(agent.waiting) : agent.state === 'here' || agent.state === 'quiet' ? BRING.peg.here(name) : MENU.agentNone;
     const big = (kind: PanelKind, art: IconName, sub: string, cls = '') => cut(h('button', { type: 'button', class: `row big ${cls}`, 'data-k': kind, onclick: () => this.ask(kind) }, icon(art, 34), h('span', {}, h('b', {}, PANEL[kind]), h('small', {}, sub))), cls ? 'cloth' : 'card', { stitch: !!cls, bite: 9 });
     const row = (kind: PanelKind, art: IconName, sub = '') => h('button', { type: 'button', class: 'row', 'data-k': kind, onclick: () => this.ask(kind) }, icon(art, 22), h('span', {}, h('b', {}, PANEL[kind]), sub ? h('small', {}, sub) : null));
     return [
@@ -177,40 +178,7 @@ export class Panels {
     ];
   }
 
-  agent(): (Node | null)[] {
-    const { agent } = this.data!, name = agent.name || AGENT.someone, on = this.on;
-    const paste = this.pasting
-      ? h('div', { class: 'paste' }, words(AGENT.paste), this.pasteBox())
-      : quiet(AGENT.chatOnly, () => { this.pasting = true; this.refresh(); });
-    const meet = agent.friends && (agent.state === 'here' || agent.state === 'quiet') ? this.toggle(AGENT.meet, AGENT.meetMore, agent.meet, (v) => on.agent(v ? 'meet-on' : 'meet-off')) : null;
-    switch (agent.state) {
-      case 'none': return [words(AGENT.none, 'lead'), this.connection(), h('ul', { class: 'stitched' }, ...AGENT.facts.map((f) => h('li', {}, f))), press(AGENT.invite, () => on.agent('invite'), 'board', { icon: 'light', cls: 'big' }), paste,agentManagement()];
-      case 'invited': {
-        const text = () => agent.invitation ?? '';
-        const code = agent.code ? cut(h('div', { class: 'pass' }, h('b', {}, AGENT.elsewhere), h('div', { class: 'letters', role: 'img', 'aria-label': `${AGENT.code}: ${[...agent.code].join(' ')}` }, ...[...agent.code].map((c) => h('span', {}, c))), this.sender(text)), 'cloth', { stitch: true, bite: 12 }) : null;
-        return [words(AGENT.give, 'lead'), this.copier(AGENT.copy, 'invitation', text), code, words(AGENT.waiting, 'dim'), paste];
-      }
-      case 'knocking': return [words(AGENT.knock(name), 'lead'), words(AGENT.words), cut(h('div', { class: 'pair' }, h('span', {}, agent.match ?? '')), 'cloth', { stitch: true, bite: 12 }), words(AGENT.ask, 'dim'), h('div', { class: 'choices' }, press(AGENT.mine, () => on.agent('mine')), press(AGENT.notMine, () => on.agent('not-mine'), 'card'))];
-      case 'here': { const left = leftWords(agent.left); return [words(AGENT.here(name), 'lead'), left ? words(AGENT.left(left)) : null, press(AGENT.talk(name), () => on.agent('talk'), 'board', { icon: 'speech', key: 'talk', cls: 'big' }), words(AGENT.hereMore),press(CONNECTION.remember,()=>on.agent('remember'),'card'),meet, press(AGENT.home, () => on.agent('home'), 'card'),agentManagement()]; }
-      case 'quiet': return [words(AGENT.quiet(name), 'lead'), words(CONNECTION.wake), meet, press(AGENT.home, () => on.agent('home'), 'card'),agentManagement()];
-    }
-  }
-
-  private connection(): HTMLElement {
-    const url=(currentTown()??location.origin)+'/mcp',select=h('select',{'aria-label':CONNECTION.choose},...['Claude Code','Codex','Claude app','ChatGPT app','Something else'].map(name=>h('option',{},name))),detail=h('div',{});
-    const show=()=>{const n=select.selectedIndex,text=n===0?`claude mcp add --transport http nearly ${url}`:n===1?`codex mcp add nearly --url ${url}\ncodex mcp login nearly`:url;detail.replaceChildren(words([CONNECTION.code,CONNECTION.codex,CONNECTION.claude,CONNECTION.chatgpt,CONNECTION.other][n]!),h('pre',{},text),this.copier(CONNECTION.copy,'invitation',()=>text,'card'));};select.onchange=show;show();return section(CONNECTION.choose,select,detail,words(CONNECTION.remembered,'dim'));
-  }
-
-  private pasteBox(): HTMLElement {
-    const box = h('textarea', { rows: 4, class: 'plain', 'aria-label': AGENT.pasteLabel, placeholder: AGENT.pasteLabel, spellcheck: false });
-    return h('div', { class: 'ask' }, box, press(AGENT.pasteGo, () => { if (box.value.trim()) this.on.agent('paste', box.value); }));
-  }
-
-  /** On a phone this opens the usual share sheet, which can reach your own computer. Elsewhere it copies. */
-  private sender(text: () => string): HTMLElement {
-    if (!navigator.share) return this.copier(AGENT.send, 'invitation', text, 'card', AGENT.sent);
-    return press(AGENT.send, () => { navigator.share({ text: text() }).then(() => this.on.copied('invitation'), () => { /* they changed their mind */ }); }, 'card', { cls: 'big' });
-  }
+  agent(): (Node | null)[] { return this.bring.view(this.data!); }
 
   isle(): (Node | null)[] {
     const { isle } = this.data!, on = this.on;
@@ -292,7 +260,7 @@ export class Panels {
 
   say(): (Node | null)[] {
     const { phrases, me, agent } = this.data!, on = this.on;
-    const talk = agent.state === 'here' ? press(AGENT.talk(agent.name || AGENT.someone), () => on.agent('talk'), 'board', { icon: 'light', key: 'talk', cls: 'big' }) : null;
+    const talk = agent.state === 'here' && agent.listens ? press(BRING.talk, () => on.agent('talk'), 'board', { icon: 'light', key: 'talk', cls: 'big' }) : null;
     const lines = this.chat.live ? this.chat.sheet(me.friends, this.data!.settings.chat !== false) : [];
     return [...lines, h('div', { class: 'phrases' }, ...phrases.map((p, i) => press(p, () => on.phrase(i), 'card'))), talk];
   }

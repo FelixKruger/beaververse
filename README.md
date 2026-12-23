@@ -70,7 +70,11 @@ And here's a badge for your own README:
 
 ## Bring your AI
 
-Claude Code, Codex and other agents can come in as a small light at your shoulder. Open **Pockets**, then **My light and AI agent**. It can look around, talk to you, try stuff out and suggest things. Nothing it makes exists until you say yes. It runs on your own plan. [How that works](docs/THE-TOWN.md#bring-your-own-agent).
+Claude, ChatGPT, Gemini, Grok, Claude Code, Codex and others can come in as a small light at your shoulder. Tap **Bring your AI** in the corner of the town, say which one you talk to, and follow two or three steps. It can look around, talk to you, try stuff out and suggest things. Nothing it makes exists until you say yes. It runs on your own plan.
+
+You play on your phone and your AI is on a computer? The town shows you six letters, and they find each other. You don't have an AI? You don't need one. You can also copy a request into any chat AI and paste the answer back.
+
+The steps for each one are also at [nearly.palm-oxygen.workers.dev/bring](https://nearly.palm-oxygen.workers.dev/bring). [How it works inside](docs/THE-TOWN.md#bring-your-own-ai).
 
 ## Add something
 

@@ -118,6 +118,7 @@ export class Composer {
     this.el.setAttribute('aria-label', this.title.textContent);
     this.note.textContent = c.note ?? '';
     this.note.hidden = !c.note;
+    this.el.classList.toggle('plain', !!c.plain);
     this.sharing.hidden = !c.shareWish;
     this.sharing.querySelector('span')!.textContent = c.shareWish ?? '';
     if (!same || !c.shareWish) this.share.checked = false;
@@ -132,7 +133,8 @@ export class Composer {
     this.shuffle.hidden = c.ghosts.length < 2;
     this.el.classList.toggle('noted', !!c.note || choices.length > 0);
     this.el.hidden = false;
-    if (!same) this.field.box.focus({ preventScroll: true });
+    if (c.plain) this.choices.querySelector<HTMLElement>('.peg')?.focus({ preventScroll: true });
+    else if (!same) this.field.box.focus({ preventScroll: true });
   }
 
   private submit(text: string): void {

@@ -73,8 +73,19 @@ try {
   const wait=fetch(url+'/a/look?wait=1',{headers}).then(r=>r.json());await sleep(100);a.say({t:'agent-mine',yes:true});assert.equal((await wait as any).you.state,'here');
   const offered=await fetch(url+'/a/offer',{method:'POST',headers,body:JSON.stringify({what:'log',slot:2,log:plainLog(1),why:'A second voice.'})});assert.equal(offered.status,200);const offer=await a.hear('offer');a.say({t:'offer-answer',id:offer.offer.id,yes:true});await a.hear('kept');
   await fetch(url+'/a/look',{headers}).then(r=>r.text());
-  if(!process.argv.includes('--private-only')){const began=Date.now(); const quiet=await fetch(url+'/a/look?wait=1',{headers}).then(r=>r.json()) as any; assert.equal(quiet.you.state,'here'); assert.ok(Date.now()-began>=49_000);}
+  if(!process.argv.includes('--private-only')){const began=Date.now(), pings=setInterval(()=>{for(const q of [a,b])q.say({t:'ping',at:Date.now()});},4000); const quiet=await fetch(url+'/a/look?wait=1',{headers}).then(r=>r.json()) as any; clearInterval(pings); assert.equal(quiet.you.state,'here'); assert.equal(quiet.nothingNew,true); assert.ok(Date.now()-began>=49_000);}
   results.push('Agent joins, waits for approval, offers a log; owner accepts.'+(process.argv.includes('--private-only')?' Legacy 50-second wait skipped in this private-only pass.':' A quiet wait streams for 50 seconds.'));
+  {
+    // A page that falls asleep, and one that finds everything again.
+    const d=await come();d.say({t:'agent-invite'});const first=await d.hear('agent',m=>m.state==='invited');d.say({t:'agent-invite'});assert.equal((await d.hear('agent',m=>m.state==='invited')).code,first.code);
+    const hi=await fetch(url+'/a/hello',{method:'POST',body:JSON.stringify({code:first.code,name:'Claude 4'})}).then(r=>r.json()) as any;assert.equal(hi.you,'Claude');await d.hear('agent',m=>m.state==='knocking');d.say({t:'agent-mine',yes:true});await d.hear('agent',m=>m.state==='here'&&m.fresh);
+    const k={Authorization:`Bearer ${hi.key}`},ask=(path:string,body?:unknown)=>fetch(url+path,{headers:k,...(body?{method:'POST',body:JSON.stringify(body)}:{})}).then(r=>r.json()) as Promise<any>;
+    d.ws.terminate();await b.hear('join',m=>m.person.id===d.welcome.you.id&&m.person.naps);
+    assert.equal((await ask('/a/look')).person.doing,'napping');assert.match((await ask('/a/offer',{what:'thing',spot:'signpost',why:'For later.',thing:{v:1,kind:'thing',name:'A little stool',parts:[{s:'rod',p:[0,.25,0],z:[.4,.5,.4],c:'#c9803a'}],habits:[]}})).note,/asleep/);
+    const back=await come({key:d.welcome.key});assert.equal((await back.hear('offer')).offer.why,'For later.');back.say({t:'agent-home'});await back.hear('agent',m=>m.state==='none');assert.equal((await fetch(url+'/a/look',{headers:k})).status,401);back.ws.close();
+    const page=await fetch(url+'/mcp',{headers:{Accept:'text/html'},redirect:'manual'});assert.equal(page.headers.get('location'),'/bring');assert.match(await fetch(url+'/bring').then(r=>r.text()),/Which one do you talk to/);
+    results.push('Letters stay the same when asked for twice; a dropped page naps, its AI carries on, a reload finds the suggestion, sending home ends it; /mcp in a browser leads to /bring.');
+  }
   assert.equal((await fetch(url+'/a',{headers:{Origin:'https://evil.example'}})).status,403);
   assert.equal((await fetch(url+'/a',{headers:{Origin:'https://page.example'}})).status,200);
   assert.equal((await fetch(url+'/a/offer',{method:'POST',headers,body:'x'.repeat(430000)})).status,413);

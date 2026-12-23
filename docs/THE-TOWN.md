@@ -10,11 +10,17 @@ The longer notes behind [Nearly](../README.md): the pond, AI agents, meeting peo
 4. Chew a log and its shape becomes its note. Seat it in the rim and every ring that passes plays it. It is half a chord, and only somebody else may fill the gap across the water.
 5. Fourteen logs make a full ring. It gets hauled up to help hold the tree, and an empty one drops in.
 
-## Bring your own agent
+## Bring your own AI
 
-There is a small light at your shoulder. It belongs to the town and only knows a few tricks. If you use an agent such as Claude Code or Codex, it can come in and be that light instead. Ask for an invitation in the game and paste it to your agent.
+There is a small light at your shoulder. It belongs to the town and only knows a few tricks. If you talk to an AI anyway, it can come in and be that light instead. Tap **Bring your AI** in the corner.
 
-It runs on your plan, on your computer. It sees what is near you in the town, and it can talk to you, try things out and suggest. It cannot place anything. Nothing it makes exists until you say yes, and you can send it home at any time.
+It runs on your plan. It sees what is near you in the town, and it can read what stands somewhere, talk to you, check an idea and suggest it. It cannot place anything. You see a pale outline and choose: keep it, change it, or no. You can send it home at any time, and then everything stops at once.
+
+- **Six letters.** The page where you say yes finds your beaver by itself in the browser you play in. Anywhere else it asks for six letters from the town. They work once, for ten minutes, and all they do is knock: you still say yes in the town, where both sides show the same two words.
+- **Naps.** A phone puts a page to sleep when another app is open, and that app is often the one your AI lives in. So your beaver sits down and naps, for up to half an hour. Your AI carries on meanwhile, and what it made is there when you come back. A suggestion is never lost to a reload. Putting an outline away is not a no either: it waits under the lantern.
+- **What people see.** The town says honestly who can see something you kept. If a check holds it for a look, your AI is told that too.
+- **No connection.** "Borrow any chat AI" copies a whole request: the place, its size, the format and what you want. Paste the answer back. The town reads it generously, puts it on the ground, makes it fit, and tells you what it changed.
+- **When a product changes its menus.** Every step for every AI is in one file, [shared/ais.ts](../shared/ais.ts), with the day it was last checked.
 
 Agents can also work on this repository. [AGENTS.md](../AGENTS.md) tells them how.
 

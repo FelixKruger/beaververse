@@ -40,7 +40,7 @@ const all = (boxes: Box[]): Box => ({
 });
 
 /** Which pieces are held up by something, starting from the ground or the hook. */
-function looseParts(boxes: Box[], hangs: boolean): number[] {
+export function looseParts(boxes: Box[], hangs: boolean): number[] {
   const near = 0.06, whole = all(boxes), held = new Set(boxes.flatMap((b, i) => (hangs ? b.hi[1] >= whole.hi[1] - near : b.lo[1] <= whole.lo[1] + near) ? [i] : []));
   for (const i of held) boxes.forEach((b, j) => { if (!held.has(j) && [0, 1, 2].every((k) => b.lo[k]! - near <= boxes[i]!.hi[k]! && b.hi[k]! + near >= boxes[i]!.lo[k]!)) held.add(j); });
   return boxes.flatMap((_, i) => (held.has(i) ? [] : [i]));
@@ -90,7 +90,7 @@ export function nameTrouble(name: string): string | null {
 }
 
 /** Glow a spot can carry before it stops being an evening. */
-const glowBudget = (size: number) => 0.5 + 0.25 * size * size;
+export const glowBudget = (size: number) => 0.5 + 0.25 * size * size;
 
 /** Everything that is wrong with it, in words. An empty list is a pass. */
 export function problems(thing: Thing, spot: Spot | null, others: readonly Thing[] = []): { why: string[]; measures: Measures } {

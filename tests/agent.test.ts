@@ -272,7 +272,7 @@ test('codes last ten minutes, keys two hours, and two minutes after their person
   r.join('b', { ...HELLO, key: mine });
   assert.equal(p.last('b', 'agent').state, 'here');
   r.leave('b');
-  p.pass(AGENT.awayMs + 1000);
+  p.pass(AGENT.napMs + 1000);
   assert.equal((await p.call('GET', '/a/look', undefined, key)).status, 401);
   r.join('c', { ...HELLO, key: mine });
   r.handle('c', { t: 'agent-invite' });
@@ -332,7 +332,7 @@ test('the same door as tools, over MCP', async () => {
   assert.equal((await fetch(`${url}/mcp/invite`, { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) })).status, 202);
   assert.deepEqual((await rpc('ping')).body.result, {});
   const { tools } = (await rpc('tools/list')).body.result;
-  assert.deepEqual((tools as Json[]).map((t) => t.name), ['appear', 'remember', 'note_search', 'note_read', 'note_write', 'join', 'guide', 'look', 'say', 'try', 'offer', 'play', 'wishes', 'take_wish', 'meet']);
+  assert.deepEqual((tools as Json[]).map((t) => t.name), ['look', 'read', 'check', 'offer', 'say', 'appear', 'wishes', 'take_wish', 'try', 'play', 'meet', 'note_search', 'note_read', 'note_write', 'remember', 'guide', 'join']);
   assert.ok((tools as Json[]).every((t) => t.inputSchema.type === 'object' && !('what' in t)));
   assert.match((await tool('look')).text, /Join first/);
   ana.say({ t: 'agent-invite' });

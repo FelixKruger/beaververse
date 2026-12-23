@@ -40,6 +40,8 @@ export class Link {
     const url = townUrl();
     if (url) this.dial(url); else void this.alone();
     setInterval(() => { this.send({ t: 'ping', at: Date.now() }); }, 4000);
+    // A phone puts a page to sleep while another app is open, and the line often dies meanwhile without anybody saying so.
+    if (typeof document !== 'undefined' && 'addEventListener' in document) document.addEventListener('visibilitychange', () => { if (!document.hidden && url) this.back(url); });
   }
 
   /** The town's clock, in beats. */
@@ -58,9 +60,22 @@ export class Link {
   }
   remember(hello: Partial<Hello>): void { this.hello = { ...this.hello, ...hello }; }
 
+  private heardAt = 0;
+  private redial: ReturnType<typeof setTimeout> | undefined;
+  /** Back from another app: dial at once instead of waiting for the next try, and do not trust a line that stays silent. */
+  private back(url: string): void {
+    if (this.forgotten || this.resting) return;
+    if (this.state === 'lost') { clearTimeout(this.redial); this.tries = 0; this.dial(url); return; }
+    const s = this.socket, asked = Date.now();
+    if (!s) return;
+    this.send({ t: 'ping', at: asked });
+    setTimeout(() => { if (this.socket !== s || this.heardAt >= asked) return; this.socket = null; s.close(); this.set('lost'); this.tries = 0; this.dial(url); }, 2500);
+  }
+
   private set(state: Link['state']): void { if (this.state !== state) { this.state = state; this.change(state); } }
 
   private take(m: ToYou): void {
+    this.heardAt = Date.now();
     if (m.t === 'welcome') { this.askedOpen = false; this.zero = m.zero; this.offset = m.now - Date.now(); this.best = Infinity; this.hello.key = m.key; this.hello.room = m.room; for (const wait of [50, 350, 900]) setTimeout(() => this.send({ t: 'ping', at: Date.now() }), wait); }
     // That friends' room will not do. The open town will, but ask only once, so a refusal can never go round in circles.
     if (m.t === 'no' && m.out === 'room' && !this.askedOpen) { this.askedOpen = true; this.hello.room = null; this.send({ t: 'hello', v: PROTOCOL, ...this.hello }); }
@@ -75,7 +90,7 @@ export class Link {
     let open = false;
     const slow = setTimeout(() => { if (!open) s.close(); }, 3500);
     s.onopen = () => { open = true; clearTimeout(slow); this.socket = s; this.tries = 0; s.send(JSON.stringify({ t: 'hello', v: PROTOCOL, ...this.hello } satisfies ToRoom)); this.set('live'); };
-    s.onmessage = (e) => { try { this.take(JSON.parse(String(e.data)) as ToYou); } catch (err) { console.error('unreadable message', err); } };
+    s.onmessage = (e) => { if (this.socket !== s) return; try { this.take(JSON.parse(String(e.data)) as ToYou); } catch (err) { console.error('unreadable message', err); } };
     s.onclose = () => {
       clearTimeout(slow);
       // A line that was let go, or that another one has taken over from, has nothing left to do.
@@ -84,7 +99,7 @@ export class Link {
       // Never been in: play alone. Dropped out: keep trying, the town is probably restarting.
       if (!open && this.state === 'opening') { void this.alone(); return; }
       this.set('lost');
-      setTimeout(() => this.dial(url), Math.min(8000, 400 * 2 ** this.tries++) * (0.7 + Math.random() * 0.6));
+      this.redial = setTimeout(() => this.dial(url), Math.min(8000, 400 * 2 ** this.tries++) * (0.7 + Math.random() * 0.6));
     };
   }
 

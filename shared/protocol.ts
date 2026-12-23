@@ -16,7 +16,7 @@ export type Mode = (typeof MODES)[number];
 export const PHRASES = ['Hello!', 'Come with me', 'Slap when I land', 'Again!', 'Look at this', 'Nice one', 'Thank you', 'Shall we make something?', 'I have to go. Bye!', 'Ha!'] as const;
 
 export interface Coat { fur: number; scarf: string; hat: string | null }
-export interface Person { id: string; name: string; coat: Coat; at: [number, number, number]; yaw: number; mode: Mode; companion: Companion | null; /** The island they are on, or nothing while they are in town. */ place?: string | null }
+export interface Person { id: string; name: string; coat: Coat; at: [number, number, number]; yaw: number; mode: Mode; companion: Companion | null; /** The island they are on, or nothing while they are in town. */ place?: string | null; /** Their page is asleep, and their AI is still here. */ naps?: true }
 /** A flying light. `live` only while a real agent is connected. */
 export interface Companion { name: string; wings: number; hue: number; beat: number; live: boolean; owner: string }
 
@@ -107,9 +107,12 @@ export type ToYou =
   | { t: 'said'; by: string; text: string; from: 'person' | 'companion'; line?: import('./chat.ts').ChatLine }
   | { t: 'paw'; from: string; yes?: boolean }
   | { t: 'coat'; id: string; coat: Coat; name: string }
-  | { t: 'agent'; state: 'none' | 'invited' | 'knocking' | 'here' | 'quiet'; code?: string; invitation?: string; companion?: Companion; match?: string; left?: number }
+  | AgentNews
   | { t: 'agent-said'; text: string }
-  | { t: 'offer'; offer: Offer }
+  /** `back`: they have been told before, and a page that was reloaded forgot. */
+  | { t: 'offer'; offer: Offer; back?: true }
+  /** Taken back, or it made room for a newer one. */
+  | { t: 'offer-gone'; id: string }
   | { t: 'wish'; wish: Wish }
   /** The one thing the whole town is making. `done` comes once, at the moment one is finished. */
   | { t: 'together'; theme: string; because: string; have: number; makers: number; finished: number; done?: { theme: string; makers: number } }
@@ -117,6 +120,25 @@ export type ToYou =
   | { t: 'isle-home'; why: string }
   | { t: 'news'; news: News[] }
   | { t: 'pong'; at: number; now: number };
+
+/** Everything about a person's own AI in one message, so that none of them ever has to be remembered. Somebody may be here and another one at the door. */
+export interface AgentNews {
+  t: 'agent'; state: 'none' | 'invited' | 'knocking' | 'here' | 'quiet'; companion?: Companion; match?: string; left?: number;
+  /** The six letters, while they work, and how many seconds that is. */
+  code?: string; invitation?: string; codeLeft?: number;
+  /** Who is at the door. With two words to compare they wait for a yes; without them they have it and are on their way. */
+  door?: { name: string; match?: string };
+  /** Which of the AIs in shared/ais.ts it is, as far as its program says so. */
+  ai?: string;
+  /** It comes back by itself. */
+  remembered?: true;
+  /** It sits on an open line and hears a word in the town at once. */
+  listens?: true;
+  /** It has just been let in, and nobody has seen it arrive yet. */
+  fresh?: true;
+  /** What waited while they were away. */
+  back?: { waiting: number; said: string[] };
+}
 
 /** One light on the lake. */
 export interface IsleCard { id: string; name: string; by: string; hue: number; seed: number; what: string; repo?: string; door: 'link' | 'open'; maker?: string }

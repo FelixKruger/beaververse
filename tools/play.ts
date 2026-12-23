@@ -2,6 +2,7 @@
 //   node tools/play.ts first        the opening, desktop, with pictures at every beat
 //   node tools/play.ts first --phone
 //   node tools/play.ts two          two people, one pond
+//   node tools/play.ts door         bringing an AI, five ways. Add claude, chatgpt, code, borrow or nap for only one of them
 import { giftScene } from './gift-scene.ts';
 import { folkScene } from './folk-scene.ts';
 import { flopScene } from './flop-scene.ts';
@@ -20,6 +21,7 @@ import { busyScene } from './busy-scene.ts';
 import { damScene } from './dam.ts';
 import { privateScene } from './private-scene.ts';
 import { deskScene, DESK_FIXTURE_KEY } from './desk-scene.ts';
+import { doorScene } from './door-scene.ts';
 
 const root = resolve(import.meta.dirname, '..'), [scene = 'first', ...flags] = process.argv.slice(2), phone = flags.includes('--phone');
 const out = join(root, 'artifacts/play', `${scene}${phone ? '-phone' : ''}${flags.includes('--low') ? '-low' : flags.includes('--high') ? '-high' : ''}`), data = mkdtempSync(join(tmpdir(), 'beaver-play-'));
@@ -67,6 +69,14 @@ const built = (p: Page) => p.waitForFunction(() => (window as never as { beaver?
 try {
   if (scene === 'desk') await deskScene(browser, `http://127.0.0.1:${port}`, phone, snap);
   else if (scene === 'busy') await busyScene(browser, `http://127.0.0.1:${port}`, phone, snap);
+  else if (scene === 'door') {
+    const enter = async () => { const p = await join_('door', flags.includes('--low') ? 'q=low' : ''); await built(p); await p.waitForFunction('beaver.arrival.ready', undefined, { timeout: 60000 }); await p.evaluate('beaver.save.done.push("looks","jump-key","tail-key","light"); beaver.save.settings.sound=false; beaver.keep(); beaver.straightIn()'); await wait(700); return p; };
+    await doorScene({ browser, base: `http://127.0.0.1:${port}`, phone, snap, only: flags.find((f) => !f.startsWith('--')), enter, restart: async () => {
+      server.kill('SIGKILL'); await wait(600);
+      const again = spawn(process.execPath, ['server/main.ts'], { cwd: root, env: { ...process.env, HOST: '127.0.0.1', PORT: String(port), DATA_DIR: data }, stdio: 'ignore' }); later.push(() => again.kill());
+      for (let i = 0; i < 60 && !(await fetch(`http://127.0.0.1:${port}/health`).then((r) => r.ok, () => false)); i++) await wait(150);
+    } });
+  }
   else if (scene === 'hive') await hiveScene(browser, `http://127.0.0.1:${port}`, phone, snap);
   else {
   const t0 = performance.now(), a = await join_('a', scene === 'valley' ? 'shaders&q=' + (phone ? 'low' : 'high') : flags.includes('--low') ? 'q=low' : flags.includes('--high') ? 'q=high' : scene === 'dam' && phone ? 'q=low' : '');
@@ -107,7 +117,7 @@ try {
       return new Set(sizes).size === 1;
     }), 'the note stays the same size on every side');
     await choose('Show me a place'); await wait(400); assert(await run(a,'!!beaver.lead && beaver.save.done.some(d=>d.startsWith("sight-"))'),'it leads the way'); await wait(1500); await snap(a,'light-leads');
-    await a.keyboard.press('KeyQ'); await wait(300); await choose('Invite my AI agent'); await wait(300); assert(await run(a,'beaver.panel==="agent"'),'Q, then an invitation');
+    await a.keyboard.press('KeyQ'); await wait(300); await choose('Bring my AI'); await wait(300); assert(await run(a,'beaver.panel==="agent"'),'Q, then an invitation');
     await a.keyboard.press('Escape');
     await run(a,'beaver.lead=null'); await wait(1200); await target.waitFor({state:'visible'});
     // Fractional camera translations can put a 44px box a few millionths below 44.
@@ -145,9 +155,13 @@ try {
     await a.waitForFunction('beaver.agent.state==="invited"');
     await a.keyboard.press('KeyQ');await wait(200);if(!await run(a,'beaver.panel==="agent"'))throw new Error('invited light should open panel');await a.keyboard.press('Escape');
     const code=await run<string>(a,'beaver.agent.code');
-    await fetch(`http://127.0.0.1:${port}/a/hello`, {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code,name:'Moth',form:{wings:6,hue:190,beat:5}})});
+    const moth=await fetch(`http://127.0.0.1:${port}/a/hello`, {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code,name:'Moth',form:{wings:6,hue:190,beat:5}})}).then(r=>r.json()) as {key:string};
     await a.waitForFunction('beaver.agent.state==="knocking"');await a.keyboard.press('KeyQ');await wait(200);await snap(a,'knocking');
     await run(a,'beaver.agentAsk("mine");beaver.open(null)');await a.waitForFunction('beaver.agent.state==="here"');
+    // An AI that waits on an open line is talked to right here. One that does not is written to where it lives.
+    const look=(q='')=>fetch(`http://127.0.0.1:${port}/a/look${q}`,{headers:{authorization:`Bearer ${moth.key}`}});
+    await a.waitForFunction('beaver.panel==="agent" && !beaver.bringing.arriving',undefined,{timeout:12000});await a.keyboard.press('Escape');await a.keyboard.press('KeyQ');await wait(300);if(!await run(a,'beaver.panel==="agent"'))throw new Error('an AI that does not listen here needs the paper that says where');await a.keyboard.press('Escape');
+    await look();void look('?wait=1');await a.waitForFunction('beaver.agent.listens');
     await a.keyboard.press('KeyQ');await a.locator('textarea').waitFor({state:'visible'});if(await a.locator('textarea').inputValue())throw new Error('Q must not type into its newly opened line');await snap(a,'talk-to-moth');
     await a.keyboard.press('Escape');await run(a,'beaver.agentAsk("home")');
     console.log('invited, knocking and here light routes passed');

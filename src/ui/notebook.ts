@@ -4,7 +4,8 @@ import { newId } from '../../shared/room.ts';
 import { notebook, privateCall } from '../game/notebook.ts';
 import { saveKey } from '../net/town.ts';
 import { h } from './dom.ts';
-import { NOTEBOOK as W, CONNECTION } from './words.ts';
+import { NOTEBOOK as W } from './words.ts';
+import { BRING } from './agent-words.ts';
 const button=(text:string,run:()=>void)=>h('button',{type:'button',class:'quiet',onclick:run},text);
 /** Markdown is built out of elements. Neither HTML nor external images are rendered. */
 export function markdown(text:string, follow:(title:string)=>void): HTMLElement {
@@ -60,7 +61,15 @@ export class NotebookUI {
     this.el.replaceChildren(h('h3',{},W.forget),h('p',{},W.forgetMore),button(W.export,()=>this.download()),archive,h('label',{},take,' ',W.take),why,button(W.confirm,()=>{void privateCall('/me/forget',{confirm:'forget',take:take.checked}).then(async r=>{if(!r.ok)throw Error();window.dispatchEvent(new Event('beaver-forgotten'));notebook().wipe();const others=JSON.parse(localStorage.getItem(saveKey())??'{}').others;if(others?.length)localStorage.setItem(saveKey(),JSON.stringify({others}));else localStorage.removeItem(saveKey());localStorage.removeItem('beaver.save');this.el.replaceChildren(h('p',{},W.forgotten));}).catch(()=>{why.textContent=W.failed;});}),button(W.cancel,()=>this.render()));
   }
 }
-export function agentManagement():HTMLElement{
-  const el=h('section',{},h('h3',{},CONNECTION.manage));
-  void privateCall('/me/agents').then(async r=>{if(!r.ok)return;for(const g of await r.json() as {id:string;name:string;last:number}[]){const row=h('div',{class:'row'},h('span',{},g.name,h('small',{},new Date(g.last).toLocaleString())),button(CONNECTION.remove,()=>{void privateCall('/me/agents',{id:g.id}).then(r=>{if(r.ok)row.remove();});}));el.append(row);}}).catch(()=>{});return el;
+/** The AIs that may come back by themselves. Nothing is shown when there are none, or only the one that is here anyway. */
+export function agentManagement(here?: string):HTMLElement{
+  const el=h('section',{class:'let-in',hidden:true},h('h3',{},BRING.manage));
+  void privateCall('/me/agents').then(async r=>{
+    if(!r.ok)return;
+    const all=await r.json() as {id:string;name:string;last:number}[];
+    if(!all.length || (here && all.length===1))return;
+    el.hidden=false;
+    for(const g of all.sort((a,b)=>b.last-a.last)){const row=h('div',{class:'let'},h('span',{},h('b',{},g.name),h('small',{},BRING.last(new Date(g.last).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})))),button(BRING.remove,()=>{void privateCall('/me/agents',{id:g.id}).then(r=>{if(r.ok){row.remove();if(!el.querySelector('.let'))el.hidden=true;}}).catch(()=>{});}));el.append(row);}
+  }).catch(()=>{});
+  return el;
 }
