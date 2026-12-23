@@ -596,8 +596,10 @@ function birds(): Mesh {
 
 export function sculptTownLand(): BufferGeometry { return finish(bakeLandSteps({half:HALF, height:groundHeight, cover}, 512)); }
 
-export function buildWild(): Part & { land: Land; drawWater(gl: WebGLRenderer, scene: Scene, camera: PerspectiveCamera): void } { return finish(buildWildSteps()); }
-export function* buildWildSteps(): Generator<void, Part & { land: Land; drawWater(gl: WebGLRenderer, scene: Scene, camera: PerspectiveCamera): void }> {
+/** `openSouth` takes down the painted hills once there is a real valley behind them. The far shore of the lake stays. */
+export type Wild = Part & { land: Land; drawWater(gl: WebGLRenderer, scene: Scene, camera: PerspectiveCamera): void; openSouth(): void };
+export function buildWild(): Wild { return finish(buildWildSteps()); }
+export function* buildWildSteps(): Generator<void, Wild> {
   const group = new Group(), solids: Solid[] = [];
   group.name = 'wild';
   const land = yield* makeLandSteps({ half: HALF, height: groundHeight, cover }, 512, CREEK_LEVEL, ready('town-land', sculptTownLand));
@@ -631,7 +633,8 @@ export function* buildWildSteps(): Generator<void, Part & { land: Land; drawWate
   };
   yield;
   firs(firGeometry(lite ? 6 : 9, lite ? 6 : 8, lite ? 1 : 2, 3), trees.pine);
-  group.add(makeTufts(trees.far));
+  let farTrees = makeTufts(trees.far);
+  group.add(farTrees);
 
   const wood = paint();
   for (const [kind, at] of [['oak', [...HEROES, ...trees.oak]], ['maple', trees.maple], ['pine', trees.pine]] as const) {
@@ -654,5 +657,12 @@ export function* buildWildSteps(): Generator<void, Part & { land: Land; drawWate
   const tufts = makeTufts(thicket.tufts), life = smallLife(), flock = birds(), hills = farLand();
   group.add(land.mesh, grass, creek.mesh, solid, ...weeping, ferns, docks, tufts, hills, life, flock);
   const unmirrored: Object3D[] = [grass, tufts, life, ferns, docks, flock];
-  return { group, solids, unmirrored, land, drawWater: (gl, scene, camera) => creek.drawMirror(gl, scene, camera) };
+  const openSouth = () => {
+    const at = hills.geometry.getAttribute('position'), from = hills.geometry.getIndex()!.array, keep: number[] = [];
+    for (let i = 0; i < from.length; i += 3) if (at.getZ(from[i]!) < -20 && at.getZ(from[i + 1]!) < -20 && at.getZ(from[i + 2]!) < -20) keep.push(from[i]!, from[i + 1]!, from[i + 2]!);
+    hills.geometry.setIndex(keep);
+    farTrees.removeFromParent(); farTrees.geometry.dispose();
+    farTrees = makeTufts(trees.far.filter((t) => t.z < -20 || Math.max(Math.abs(t.x), Math.abs(t.z)) < HALF)); group.add(farTrees);
+  };
+  return { group, solids, unmirrored, land, openSouth, drawWater: (gl, scene, camera) => creek.drawMirror(gl, scene, camera) };
 }

@@ -1102,7 +1102,7 @@ export class Room {
   // ------------------------------------------------------------ moving and slapping
 
   private move(p: Here, m: Fields, now: number): string | null {
-    const at = Array.isArray(m.at) && m.at.length === 3 ? [within(m.at[0], -140, 140), within(m.at[1], -20, 90), within(m.at[2], -140, 140)] : [null];
+    const at = Array.isArray(m.at) && m.at.length === 3 ? [within(m.at[0], -360, 360), within(m.at[1], -120, 160), within(m.at[2], -140, 700)] : [null];
     const yaw = within(m.yaw, -1e4, 1e4), vy = within(m.vy, -60, 60), mode = MODES.find((q) => q === m.mode);
     if (at.includes(null) || yaw === null || vy === null || !mode) return 'I lost track of where you are. Take a step and I will find you.';
     const top = TOP_SPEED[mode] ?? 12, [x, y, z] = at as P3, from = p.me.at;

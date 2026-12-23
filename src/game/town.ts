@@ -22,7 +22,9 @@ import { buildPondSteps, buildPond } from '../town/pond.ts';
 import { makeFarIsles } from '../isle/far.ts';
 import { makePlonk } from '../play/plonk.ts';
 import { inPond, POND, stumpAt } from '../../shared/pond.ts';
-import { CREEK_LEVEL, DAM, groundHeight, inTown, RIDE_LENGTH } from '../../shared/plan.ts';
+import { CREEK_LEVEL, DAM, groundHeight, inTown, inWorld, RIDE_LENGTH } from '../../shared/plan.ts';
+import { wildWater } from '../../shared/wilds.ts';
+import type { Wilds } from '../wilds/wilds.ts';
 
 const breath = () => new Promise<void>((ok) => { requestAnimationFrame(() => setTimeout(ok, 0)); });
 
@@ -49,6 +51,8 @@ export class Town implements Ground {
   far!: ReturnType<typeof makeFarIsles>;
   floats!: ReturnType<typeof buildFloats>;
   built = false;
+  /** The far valley, once it has been fetched and grown. */
+  wilds: Wilds | null = null;
   private readonly parts: Part[] = [];
   private readonly stage: Stage;
   private readonly carved: ReturnType<typeof carveAhead>;
@@ -103,21 +107,35 @@ export class Town implements Ground {
     this.built = true;
   }
 
-  show(on: boolean): void { this.group.visible = on; if (on) this.wild.land.use(); for (const l of this.parts.flatMap((p) => p.lamps ?? [])) { const i = this.stage.lamps.indexOf(l); if (on && i < 0) this.stage.lamps.push(l); if (!on && i >= 0) this.stage.lamps.splice(i, 1); } }
+  /** Grow the far valley after the town is open. Until then the road ends where the town does. */
+  async outward(): Promise<void> {
+    const { Wilds } = await import('../wilds/wilds.ts'), wilds = new Wilds();
+    this.group.add(wilds.group);
+    await wilds.build(this.stage);
+    this.walk.add(wilds.decks, wilds.solids);
+    if (this.group.visible) this.stage.lamps.push(...wilds.lamps);
+    this.wilds = wilds;
+    this.wild.openSouth();
+  }
+
+  show(on: boolean): void { this.group.visible = on; if (on) this.wild.land.use(); for (const l of [...this.parts.flatMap((p) => p.lamps ?? []), ...this.wilds?.lamps ?? []]) { const i = this.stage.lamps.indexOf(l); if (on && i < 0) this.stage.lamps.push(l); if (!on && i >= 0) this.stage.lamps.splice(i, 1); } }
 
   water(x: number, z: number): number | null {
     if (inPond(x, z, -0.05)) return this.pond?.surface(x, z) ?? POND.water;
     const dx = x - DAM.x, dz = z - DAM.z, r = Math.hypot(dx, dz);
     if (r > DAM.outer - 0.2 && Math.abs(Math.atan2(dx, -dz)) < 1.5) return DAM.lake;
-    return groundHeight(x, z) < CREEK_LEVEL - 0.12 ? CREEK_LEVEL : null;
+    const ground = groundHeight(x, z);
+    if (z > 60) return wildWater(x, z, ground);
+    return ground < CREEK_LEVEL - 0.12 ? CREEK_LEVEL : null;
   }
   inside(x: number, z: number): boolean {
     const dx = x - DAM.x, dz = z - DAM.z, r = Math.hypot(dx, dz), a = Math.abs(Math.atan2(dx, -dz));
-    return inTown(x, z) || (a < 1.4 && r < 58);
+    return (this.wilds?.built ? inWorld(x, z) : inTown(x, z)) || (a < 1.4 && r < 58);
   }
 
   tick(dt: number, time: number, beat: number): void {
     for (const p of this.parts) p.tick?.(dt, time);
+    this.wilds?.tick(dt, time);
     if (this.built) this.pond.update(dt, beat);
   }
   /** One mirror a frame: whichever water is in front of you. */

@@ -293,6 +293,7 @@ export class Game {
     this.arrival.finish();
     if (this.arrival.requested === 'quiet') this.slipIn();
     else if (this.arrival.requested === 'ride') this.go();
+    void this.town.outward();
   }
 
   // ---- arriving -------------------------------------------------------------------------------------------------
