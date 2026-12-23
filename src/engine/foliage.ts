@@ -13,7 +13,7 @@ export type LeafName = keyof typeof Leaf;
 let atlas: CanvasTexture | null = null;
 
 /** Four sprays of leaves, painted with canvas strokes. Red is light, alpha is shape. */
-function leafAtlas(): CanvasTexture {
+export function leafAtlas(): CanvasTexture {
   if (atlas) return atlas;
   const S = 256, c = document.createElement('canvas');
   c.width = c.height = S * 2;
@@ -234,7 +234,7 @@ export function* crownGeometrySteps(masses: Mass[], look: CrownLook): Generator<
   return leaves.build(look.size * 1.5);
 }
 
-const CARD_VERT = /* glsl */ `
+export const CARD_VERT = /* glsl */ `
 attribute vec4 aCard; attribute vec4 aLight;
 varying vec3 vUv2; varying float vShade; varying vec4 vLight;
 uniform float uShake;

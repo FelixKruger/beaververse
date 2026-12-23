@@ -1,7 +1,7 @@
 // The far valley: everything outside town, as pure numbers. The browser grows its land from this, the server and the tests stand on it.
 // Metres. x is east, y is up, z is south. Town sits at the top of the map around (0, 0); the river leaves it and runs south to the Drop.
-import { GREENS, LOTS } from './far-places.ts';
-import { clamp, fbm, lerp, noise3, smoothstep as ease } from './noise.ts';
+import { FAR_PLACES, GREENS, LOTS, SLINGS } from './far-places.ts';
+import { clamp, fbm, lerp, noise3, rng, smoothstep as ease } from './noise.ts';
 
 /** Everything a beaver can reach outside town fits in this box. */
 export const WORLD = { west: -340, east: 340, north: -70, south: 690, drop: 652, below: -96 } as const;
@@ -59,9 +59,9 @@ class Lines {
   readonly lines: LinePoint[][];
   private readonly cells = new Map<number, [line: number, i: number][]>();
   private readonly reach: number;
-  constructor(rough: readonly (readonly LinePoint[])[], reach: number) {
+  constructor(rough: readonly (readonly LinePoint[])[], reach: number, cuts = 7) {
     this.reach = reach;
-    this.lines = rough.map((l) => bend(l));
+    this.lines = rough.map((l) => bend(l, cuts));
     this.lines.forEach((l, n) => {
       for (let i = 1; i < l.length; i++) {
         const a = l[i - 1]!, b = l[i]!;
@@ -74,27 +74,39 @@ class Lines {
     });
   }
   near(x: number, z: number): Near | null {
-    let best: Near | null = null;
-    for (const [n, i] of this.cells.get(Math.floor(x / 24) * 4096 + Math.floor(z / 24)) ?? []) {
+    const links = this.cells.get(Math.floor(x / 24) * 4096 + Math.floor(z / 24));
+    if (!links) return null;
+    let best = this.reach ** 2, line = -1, index = 0, at = 0;
+    for (const [n, i] of links) {
       const l = this.lines[n]!, a = l[i - 1]!, b = l[i]!, dx = b[0] - a[0], dz = b[1] - a[1], t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1e-6));
-      const d = Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t);
-      if (d <= this.reach && (!best || d < best.d)) best = { d, y: lerp(a[2], b[2], t), w: lerp(a[3], b[3], t), t: i - 1 + t, line: n };
+      const d = (x - a[0] - dx*t)**2 + (z - a[1] - dz*t)**2;
+      if (d < best || (line < 0 && d === best)) { best = d; line = n; index = i; at = t; }
     }
-    return best;
+    if (line < 0) return null;
+    const a = this.lines[line][index-1], b = this.lines[line][index];
+    return { d: Math.sqrt(best), y: lerp(a[2], b[2], at), w: lerp(a[3], b[3], at), t: index - 1 + at, line };
   }
 }
 
 /** Running water. The first is the river itself, which is the town's creek grown up. */
 export const RIVERS: readonly (readonly LinePoint[])[] = [
-  [[8, 62, -0.55, 2.4], [6, 90, -0.7, 3], [-14, 118, -0.95, 3.8], [-20, 150, -1.25, 4.6], [2, 184, -1.6, 5], [30, 214, -2, 5.6], [27, 250, -2.6, 6], [-2, 282, -3.4, 6.4], [-14, 308, -4.6, 6.4], [-8, 334, -8.6, 6]],
+  [[8, 62, -0.55, 2.4], [6, 90, -0.7, 3], [-14, 118, -0.95, 3.8], [-20, 150, -1.25, 4.6], [2, 184, -1.6, 5], [30, 214, -2, 5.6], [27, 250, -2.6, 6], [-2, 282, -3.4, 6.4], [-14, 308, -4.6, 6.4], [-8, 334, -8.6, 6], [-4, 355, -10.6, 4.4]],
   // Out through the hole in the Old Dam and on to the Drop.
-  [[10, 404, -9, 5], [20, 432, -9.6, 5], [16, 462, -13.6, 6], [-8, 500, -14.6, 7], [-20, 545, -15.4, 8.5], [2, 590, -16.2, 11], [2, 630, -17, 16], [2, 660, -17.4, 22]],
+  [[1, 375, -10.6, 3], [10, 404, -10.8, 5], [20, 432, -11, 5], [16, 462, -13.6, 6], [-8, 500, -14.6, 7], [-20, 545, -15.4, 8.5], [2, 590, -16.2, 11], [2, 630, -17, 16], [2, 652, -17.4, 20]],
   // Red Creek steps down out of Redleaf.
   [[304, 150, 27, 2.6], [268, 172, 26, 3], [240, 190, 20, 3], [204, 206, 19, 3.4], [170, 212, 12.6, 3.4], [132, 224, 11.6, 3.6], [98, 224, 3, 3.8], [66, 222, -1.2, 4], [34, 218, -2, 4.4]],
   // The slow way out of Sogwood.
-  [[-150, 250, -1.55, 4], [-112, 268, -1.7, 3.6], [-76, 270, -2.1, 3.4], [-40, 284, -3, 3.6], [-6, 292, -3.8, 4]],
+  [[-150, 250, -1.55, 4], [-112, 272, -1.7, 3.6], [-76, 281, -2.1, 3.4], [-40, 284, -3, 3.6], [-6, 292, -3.8, 4]],
 ];
-const water = new Lines(RIVERS, 40);
+const water = new Lines(RIVERS, 40, 16);
+/** Most of the fall of Red Creek is in three short runs over ledges. Both the bed and the surface use these points. */
+export const RUNS: readonly (readonly LinePoint[])[] = water.lines;
+water.lines[2] = water.lines[2].map(([x,z,y,w],i) => {
+  const j = Math.floor(i/16), a = RIVERS[2][j], b = RIVERS[2][j+1];
+  if (!b || a[2]-b[2] < 5) return [x,z,y,w];
+  const t = (i%16)/16;
+  return [x,z,lerp(a[2],b[2],.10*t+.90*ease(.44,.56,t)),w];
+});
 
 /** The lake behind the Old Dam: a big dry bowl with a puddle in it, until somebody mends the hole. Even mended it is only filled part of the way, because the town now stands in the rest of it. */
 export const OLD_LAKE = { x: -4, z: 366, r: 58, puddle: -10.6, full: -3.2, bed: -11.6 } as const;
@@ -107,13 +119,13 @@ export const oldDamPoint = (a: number, r: number = OLD_DAM.radius, y: number = O
 const _ = Number.NaN;
 export const WAYS: readonly (readonly LinePoint[])[] = [
   // The long road: town gate, Lodge Lane, the crossroads, down the west bank to the Old Dam.
-  [[-2, 56, _, 1.9], [-10, 84, _, 1.9], [-34, 112, _, 2], [-42, 146, _, 2], [-22, 176, _, 2.1], [-6, 206, _, 2], [-20, 240, _, 2], [-44, 272, _, 1.9], [-62, 306, 1, 1.9], [-78, 344, 8, 1.8], [-88, 378, 14, 1.8], [-84, 396, 15, 2]],
+  [[-2, 56, _, 1.9], [-10, 84, _, 1.9], [-34, 112, _, 2], [-42, 146, _, 2], [-22, 176, _, 2.1], [-6, 206, _, 2], [-20, 240, .8, 2], [-44, 272, -1.3, 1.9], [-62, 306, 1, 1.9], [-78, 344, 8, 1.8], [-88, 378, 14, 1.8], [-84, 396, 15, 2]],
   // East bank of Lodge Lane, back to the crossroads bridge.
-  [[14, 70, _, 1.7], [24, 100, _, 1.8], [18, 138, _, 1.8], [26, 172, _, 1.8], [-6, 206, _, 1.8]],
+  [[14, 70, _, 1.7], [24, 100, _, 1.8], [18, 138, _, 1.8], [26, 172, .8, 1.8], [-6, 206, .6, 1.8]],
   // Into Sogwood.
-  [[-22, 176, _, 1.9], [-66, 186, _, 1.8], [-108, 204, _, 1.7], [-150, 214, -0.7, 1.6], [-196, 226, -0.7, 1.6], [-236, 214, -0.7, 1.5], [-268, 240, -0.7, 1.5]],
+  [[-22, 176, _, 1.9], [-66, 186, _, 1.8], [-108, 204, -.4, 1.7], [-150, 214, -0.7, 1.6], [-196, 226, -0.7, 1.6], [-236, 214, -0.7, 1.5], [-268, 240, -0.7, 1.5]],
   // Up through Redleaf by its steps.
-  [[26, 172, _, 1.9], [72, 176, _, 1.9], [112, 178, 6, 1.8], [146, 170, 12, 1.8], [182, 164, 17, 1.7], [210, 146, 22, 1.7], [246, 142, 27, 1.7], [272, 172, 31, 1.7], [266, 214, 33, 1.7], [232, 244, 33, 1.7]],
+  [[26, 172, _, 1.9], [72, 176, .6, 1.9], [112, 178, 6, 1.8], [146, 170, 12, 1.8], [182, 164, 17, 1.7], [210, 146, 22, 1.7], [246, 142, 27, 1.7], [272, 172, 24.8, 1.7], [266, 214, 33, 1.7], [232, 244, 33, 1.7]],
   // From the west end of the Old Dam up Whitetooth, twice round.
   [[-84, 396, 15, 1.9], [-112, 412, 15, 1.8], [-138, 446, 19, 1.7], [-134, 494, 27, 1.7], [-154, 540, 36, 1.7], [-202, 566, 45, 1.6], [-250, 548, 54, 1.6], [-268, 500, 63, 1.6], [-240, 462, 72, 1.5], [-200, 462, 80, 1.5], [-180, 494, 88, 1.5], [-194, 522, 97, 1.5], [-220, 520, 106, 1.5], [-218, 504, 112, 1.5]],
   // From the east end of the Old Dam to the Windy Steps.
@@ -122,6 +134,8 @@ export const WAYS: readonly (readonly LinePoint[])[] = [
   [[-84, 396, 15, 1.8], [-96, 428, 8, 1.8], [-84, 462, -2, 1.8], [-58, 496, -10, 1.8], [-52, 540, -12.6, 1.8], [-38, 592, -13.4, 1.8], [-34, 640, -13.6, 2.2]],
 ];
 const ways = new Lines(WAYS, 16);
+export const TRAILS: readonly (readonly LinePoint[])[] = ways.lines;
+export function roadDistance(x: number, z: number): number { return ways.near(x,z)?.d ?? Infinity; }
 
 /** Flat-topped pillars in the Windy Steps, each a landing for the next: x, z, radius, height of the top. */
 export const STEPS: readonly (readonly [number, number, number, number])[] = [
@@ -173,38 +187,66 @@ export function wildHeight(x: number, z: number): number {
   y = lerp(y, 15.5 + bump, arm);
 
   // Water cuts in. A wide soft valley first, then the bed.
-  const r = water.near(x, z), inBowl = ld < OLD_LAKE.r;
-  if (r && !inBowl) {
+  const r = water.near(x, z);
+  if (r) {
     const bank = r.y + 0.75 + Math.max(0, r.d - r.w - 2) * (r.line === 2 ? 0.9 : 0.16);
     if (y > bank) y = lerp(bank, y, ease(r.w + 3, r.line === 2 ? 22 : 38, r.d));
-    else if (r.line !== 3) y = lerp(Math.max(y, r.y + 0.55), y, ease(r.w + 2, r.w + 14, r.d));
+    else if (r.line !== 3 && ld > OLD_LAKE.r) y = lerp(Math.max(y, r.y + 0.55), y, ease(r.w + 2, r.w + 14, r.d));
     y = lerp(r.y - 1.35, y, ease(r.w * 0.55, r.w + 2.2, r.d));
   }
-  // Worn ways are the one place where the climb is always kind to short legs.
-  const p = ways.near(x, z);
-  if (p && !Number.isNaN(p.y) && (!r || r.d > r.w + 2)) y = lerp(p.y, y, ease(p.w + 0.8, p.w + 7.5, p.d));
 
   // Building land is level: each plot has its own floor, each green a softer one.
+  let building = 0;
   for (let i = 0; i < GREENS.length; i++) {
     const [gx, gz] = GREENS[i]!, gd = Math.hypot(x - gx, z - gz);
     if (gd > 56) continue;
     y = lerp(GREEN_FLOOR[i]! + bump * 0.5, y, ease(18, 50, gd));
-    for (const l of LOTS) if (l.green === i) { const d = Math.hypot(x - l.x, z - l.z); if (d < 19) y = lerp(GREEN_FLOOR[i]! + 0.25, y, ease(11.8, 18.5, d)); }
+    for (const l of LOTS) if (l.green === i) { const d = Math.hypot(x - l.x, z - l.z); if (d < 19) {
+      const open = ease(11.8,18.5,d);
+      building = Math.max(building,1-open);
+      y = lerp(GREEN_FLOOR[i]!+.25,y,open);
+    } }
   }
 
   // The valley's walls. Nobody climbs those.
   const wall = ease(278, 336, ax + (fbm(z * 0.012 + (x > 0 ? 40 : 0), 2.5, 6, 3) - 0.5) * 105);
   y += wall * (0.35 + 0.65 * wall) * (70 + roll * 70 + bump * 14);
+  // Cut a clean throat through the wall and leave no dry gaps where a green slopes down to the stream.
+  if (r && r.d < r.w+2.2) y = Math.min(y, r.y-1.35 + 2.35*ease(r.w*.55,r.w+2.2,r.d));
+  // Cut through escarpments too. At the fords the road dips gently below water.
+  const p = ways.near(x,z);
+  if (p && Number.isFinite(p.y)) {
+    let grade = p.y;
+    if (p.line === 1) grade = lerp(-3.1,grade,ease(1,18,Math.hypot(x-9,z-191)));
+    if (p.line === 0) grade = lerp(-3.85,grade,ease(1,15,Math.hypot(x+50,z-281)));
+    y = lerp(grade,y,Math.max(building,ease(p.w+1,p.w+8,p.d)));
+  }
   // And its end: the river runs out over nothing at all.
-  return lerp(y, WORLD.below, ease(WORLD.drop, WORLD.drop + 5, z + (fbm(x * 0.02, 7.5, 2, 3) - 0.5) * 60 * ease(24, 70, ax)));
+  if (z < 600) return y;
+  const lip = brink(x);
+  return lerp(y, WORLD.below, ease(lip, lip+4, z));
 }
 
-/** Water standing or running outside town, or null. `full` is whether the Old Lake has been filled. */
-export function wildWater(x: number, z: number, ground: number, full = false): number | null {
-  const lake = full ? OLD_LAKE.full : OLD_LAKE.puddle;
-  if (Math.hypot((x - OLD_LAKE.x) * 0.86, z - OLD_LAKE.z) < OLD_LAKE.r * 1.3 && z < 440 && ground < lake - 0.1) return lake;
+/** The river has bitten a horseshoe into the rim. From either shoulder you see it fall. */
+export function brink(x: number): number {
+  return WORLD.drop-24*(1-ease(5,20,Math.abs(x-2)))+Math.sin(x*.81)*.8
+    - (fbm(x*.02,7.5,2,3)-.5)*60*ease(24,70,Math.abs(x));
+}
+
+export function lakeLevel(fill: number): number { return lerp(OLD_LAKE.puddle, OLD_LAKE.full, clamp(fill)); }
+
+/** The north end runs up the inlet, the south end stops at the dam. Also used by the water shader. */
+export function inLake(x: number, z: number): boolean {
+  const dz = z - OLD_LAKE.z;
+  return z < OLD_DAM.z + OLD_DAM.radius && Math.hypot((x - OLD_LAKE.x)*.86, dz < 0 ? dz*.78 : dz) < OLD_LAKE.r*1.3;
+}
+
+/** Water standing or running outside town. A fractional fill lets the shore move without steps. */
+export function wildWater(x: number, z: number, ground: number, full: boolean | number = false): number | null {
+  const lake = inLake(x,z) ? lakeLevel(Number(full)) : -Infinity;
   const r = water.near(x, z);
-  if (r && r.d < r.w + 2.4 && ground < r.y - 0.08) return r.y;
+  if (r && (z < 600 || z <= brink(x)) && r.d < r.w + 2.4 && ground < r.y - 0.08) return Math.max(r.y,lake);
+  if (ground < lake - 0.1) return lake;
   if (ground < SOG && Math.hypot(x + 205, z - 232) < 128) return SOG;
   return null;
 }
@@ -219,4 +261,48 @@ export function bankAt(x: number, z: number): number { const r = water.near(x, z
 /** Where beavers may go outside town. */
 export function inWilds(x: number, z: number): boolean {
   return z > 40 && z < WORLD.drop + 26 && Math.abs(x) < 322 && Math.hypot(x, z - 6) > 40;
+}
+
+/** Everyone on the mountain has the same northern lights on the same UTC nights. */
+export function auroraAt(x: number, z: number, now: number): number {
+  return Math.floor(now / 86400000) % 3 === 0 ? ease(360,450,z) * ease(80,160,-x) : 0;
+}
+
+export type Species = 'oak' | 'maple' | 'pine' | 'snag' | 'birch';
+export interface ValleyTree {
+  x: number; z: number; y: number; size: number; yaw: number; species: Species; zone: ZoneId;
+  tint: number; solid: { x: number; z: number; y0: number; y1: number; r: number };
+}
+
+// Keep the two sites clear even on builds whose place list predates them.
+const clearings = [...FAR_PLACES, { id:'shell-bank', x:40, z:206, r:7 }, { id:'giant-carving', x:-226, z:494, r:5 }];
+export function reserved(x: number, z: number, margin = 0): boolean {
+  return clearings.some(p => (x-p.x)**2 + (z-p.z)**2 < (p.r+margin)**2);
+}
+
+/** Stream the same groves to the renderer and to anyone who needs their trunks. No player state. */
+export function* forest(seed = 8903): Generator<ValleyTree> {
+  const random = rng(seed);
+  for (let z0 = 110; z0 < 636; z0 += 5) for (let x0 = -315; x0 < 315; x0 += 5) {
+    const x = x0 + random()*3.8, z = z0 + random()*3.8;
+    if (roadDistance(x,z) < 5.3 || bankAt(x,z) < 2 || inLake(x,z)) continue;
+    if (GREENS.some(([a,b]) => Math.hypot(x-a,z-b) < 46)) continue;
+    if (reserved(x,z,4)) continue;
+    if (SLINGS.some(s => [s.from,s.to].some(([a,b]) => Math.hypot(x-a,z-b) < 6))) continue;
+    const zone = zoneAt(x,z)!;
+    const grove = noise3(x*.028,z*.028,seed) + random()*.24;
+    const threshold = { longgrass:.77, sogwood:.45, redleaf:.46, olddam:.81, whitetooth:.57, windysteps:.81, drop:.88 };
+    if (grove < threshold[zone]) continue;
+    const y = wildHeight(x,z);
+    if (y>54 || y < -16 || (zone === 'whitetooth' && y>38)) continue;
+    if (Math.hypot(wildHeight(x+1,z)-y,wildHeight(x,z+1)-y) > .72) continue;
+    const submerged = wildWater(x,z,y) !== null;
+    if (submerged && zone !== 'sogwood') continue;
+    const species = zone === 'whitetooth' || zone === 'windysteps' ? 'pine' :
+      zone === 'sogwood' && (submerged || random()<.27) ? 'snag' :
+      zone === 'redleaf' ? (random()<.78 ? 'maple' : 'birch') : 'oak';
+    const size = (.61+random()*.75) * (zone === 'whitetooth' ? .63 : zone === 'sogwood' ? 1.25 : 1);
+    const r = size * (species === 'snag' ? .63 : species === 'oak' ? .52 : .34);
+    yield { x,z,y,size,zone,species,tint: random(),yaw:random()*Math.PI*2, solid:{ x,z,r,y0:y-1,y1:y+6*size } };
+  }
 }

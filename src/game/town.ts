@@ -1,8 +1,10 @@
 // Puts Nearly together, piece by piece, so the first frame can be on screen before the last lamp is hung.
 import { buildFlopSteps } from '../town/flop.ts';
 import type { FlopClimb } from '../town/flop.ts';
-import { Group, Vector3 } from 'three';
+import { Box3, Frustum, Group, Matrix4, Vector3 } from 'three';
 import type { Object3D } from 'three';
+import { U } from '../engine/uniforms.ts';
+import { valleyMaps } from '../engine/land.ts';
 import { sliced } from '../engine/slices.ts';
 import type { Stage } from '../engine/stage.ts';
 import { Walk } from '../engine/walk.ts';
@@ -35,6 +37,12 @@ export const TOWN_CUTS: Job[] = [
   { name: 'elder-east', args: [ELDER_CELL] }, { name: 'heron', args: [HERON_CELL] },
 ];
 
+const lakeArc = Array.from({length: 16}, (_, i) => {
+  const box = new Box3();
+  for (const r of [44, 96]) for (const a of [(i-8)*0.2, (i-7)*0.2]) box.expandByPoint(new Vector3(Math.sin(a)*r, DAM.lake, DAM.z-Math.cos(a)*r));
+  return box;
+});
+
 export class Town implements Ground {
   readonly group = new Group();
   readonly walk = new Walk(groundHeight);
@@ -53,6 +61,7 @@ export class Town implements Ground {
   built = false;
   /** The far valley, once it has been fetched and grown. */
   wilds: Wilds | null = null;
+  private readonly close = new Group();
   private readonly parts: Part[] = [];
   private readonly stage: Stage;
   private readonly carved: ReturnType<typeof carveAhead>;
@@ -110,20 +119,31 @@ export class Town implements Ground {
   /** Grow the far valley after the town is open. Until then the road ends where the town does. */
   async outward(): Promise<void> {
     const { Wilds } = await import('../wilds/wilds.ts'), wilds = new Wilds();
-    this.group.add(wilds.group);
+    this.close.add(...this.group.children);
+    this.group.add(this.close, this.wild.grass, this.wild.land.mesh);
+    this.pond.unmirrored.push(wilds.group);
+    this.dam.lake.unmirrored.push(wilds.group);
     await wilds.build(this.stage, this.walk);
+    this.group.add(wilds.group);
     this.wilds = wilds;
+    valleyMaps.uValley.value = this.group.visible;
     this.wild.openSouth();
   }
 
-  show(on: boolean): void { this.group.visible = on; this.wilds?.patches.lit(on); if (on) this.wild.land.use(); for (const l of this.parts.flatMap((p) => p.lamps ?? [])) { const i = this.stage.lamps.indexOf(l); if (on && i < 0) this.stage.lamps.push(l); if (!on && i >= 0) this.stage.lamps.splice(i, 1); } }
+  show(on: boolean): void {
+    if (!on) {
+      U.uAurora.value = U.uFog.value.y = 0;
+      U.uWind.value.z = .5;
+      this.stage.picture.grade.saturation = 1.12;
+    }
+    this.group.visible = on; valleyMaps.uValley.value = on && !!this.wilds; this.wilds?.patches.lit(on); if (on) this.wild.land.use(); for (const l of this.parts.flatMap((p) => p.lamps ?? [])) { const i = this.stage.lamps.indexOf(l); if (on && i < 0) this.stage.lamps.push(l); if (!on && i >= 0) this.stage.lamps.splice(i, 1); } }
 
   water(x: number, z: number): number | null {
     if (inPond(x, z, -0.05)) return this.pond?.surface(x, z) ?? POND.water;
     const dx = x - DAM.x, dz = z - DAM.z, r = Math.hypot(dx, dz);
     if (r > DAM.outer - 0.2 && Math.abs(Math.atan2(dx, -dz)) < 1.5) return DAM.lake;
     const ground = groundHeight(x, z);
-    if (z > 60) return wildWater(x, z, ground);
+    if (z > 60) return wildWater(x, z, ground, this.wilds?.lakeFill);
     return ground < CREEK_LEVEL - 0.12 ? CREEK_LEVEL : null;
   }
   inside(x: number, z: number): boolean {
@@ -132,16 +152,30 @@ export class Town implements Ground {
   }
 
   tick(dt: number, time: number, beat: number): void {
-    for (const p of this.parts) p.tick?.(dt, time);
+    const f = this.stage.focus;
+    const near = !this.wilds || f.x * f.x + f.z * f.z < 185 * 185;
+    // Even invisible objects get their matrices updated. Detach the sleeping town as one piece.
+    if (this.wilds && near !== !!this.close.parent) {
+      if (near) this.group.add(this.close);
+      else this.close.removeFromParent();
+    }
+    if (near) for (const p of this.parts) p.tick?.(dt, time);
     if (this.group.visible) this.wilds?.tick(this.stage.focus, dt, time);
-    if (this.built) this.pond.update(dt, beat);
+    if (this.built && near) this.pond.update(dt, beat);
   }
   /** One mirror a frame: whichever water is in front of you. */
   mirror(eye: Vector3): void {
-    if (!this.built || !this.group.visible) return;
+    if (!this.built || !this.group.visible || eye.lengthSq() > 10000) return;
     const { gl, scene, camera } = this.stage;
-    if (eye.y > DAM.lake + 0.4) this.dam.lake.drawMirror(gl, scene, camera); else this.pond.drawMirror(gl, scene, camera);
+    if (eye.y > DAM.lake + 0.4 && this.lakeInView()) this.dam.lake.drawMirror(gl, scene, camera);
+    else this.pond.drawMirror(gl, scene, camera);
     this.wild.drawWater(gl, scene, camera);
+  }
+  private lakeInView(): boolean {
+    const c = this.stage.camera;
+    const view = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse), c.coordinateSystem, c.reversedDepth);
+    // Only the nearby arc can contain reflections. The distant lake reflects the sky.
+    return lakeArc.some(box => view.intersectsBox(box));
   }
   get unmirrored(): Object3D[] { return this.parts.flatMap((p) => p.unmirrored ?? []); }
   static readonly rideLength = RIDE_LENGTH;

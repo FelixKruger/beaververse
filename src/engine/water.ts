@@ -69,9 +69,11 @@ export class Mirror {
     // Tilt the near plane onto the water so nothing under the surface shows in it.
     const plane = new Plane(new Vector3(0, 1, 0), -L + 0.03).applyMatrix4(e.matrixWorldInverse);
     const c = new Vector4(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant), m = e.projectionMatrix.elements;
-    const q = new Vector4((Math.sign(c.x) + m[8]!) / m[0]!, (Math.sign(c.y) + m[9]!) / m[5]!, -1, (1 + m[10]!) / m[14]!);
-    c.multiplyScalar(2 / c.dot(q));
-    m[2] = c.x; m[6] = c.y; m[10] = c.z + 1; m[14] = c.w;
+    // At the opposite corner the far clip plane is z=0 for reverse depth, z=w otherwise.
+    const reverse = camera.reversedDepth;
+    const q = new Vector4(Math.sign(c.x), Math.sign(c.y), reverse ? 0 : 1, 1).applyMatrix4(camera.projectionMatrixInverse);
+    c.multiplyScalar((reverse ? -1 : 2) / c.dot(q));
+    m[2] = c.x; m[6] = c.y; m[10] = c.z + (reverse ? -1 : 1); m[14] = c.w;
     const shown = hide.filter((x) => x.visible), auto = gl.shadowMap.autoUpdate;
     shown.forEach((x) => { x.visible = false; });
     gl.shadowMap.autoUpdate = false;
@@ -143,7 +145,7 @@ export class Water {
           vec3 R = reflect(-toCam, n); R.y = abs(R.y);
           #ifdef MIRROR
             vec2 muv = vM.xy / vM.w + slope * vec2(0.16, 0.22);
-            vec3 refl = texture2D(uMirror, clamp(muv, 0.002, 0.998)).rgb;
+            vec3 refl = mix(texture2D(uMirror, clamp(muv, 0.002, 0.998)).rgb, skyColor(R), smoothstep(65.0, 95.0, length(vW-cameraPosition)));
           #else
             vec3 refl = skyColor(R);
             float wood = smoothstep(0.34, 0.10, R.y + (texture2D(uDetail, R.xz * 0.9).r - 0.5) * 0.22);
@@ -522,8 +524,8 @@ export class PondWater {
   }
 
   drawMirror(gl: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, hide: Object3D[]): void {
-    if (!quality.mirror) return;
-    this.seen.setFromProjectionMatrix(this.view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    if (!quality.mirror || camera.position.lengthSq() > 85 * 85) return;
+    this.seen.setFromProjectionMatrix(this.view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
     if (this.seen.intersectsSphere(this.reach)) this.glass.draw(gl, scene, camera, hide);
   }
 }

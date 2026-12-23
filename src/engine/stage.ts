@@ -20,6 +20,7 @@ export class Stage {
   /** Run before the main render, for example to draw the river's mirror. */
   readonly before: ((dt: number) => void)[] = [];
   readonly lamps: Lamp[] = [];
+  afterHour?: () => void;
   hour = 0.32;
   lampStrength = 1;
   private readonly ticks: ((dt: number, t: number) => void)[] = [];
@@ -32,7 +33,8 @@ export class Stage {
   frameMs = 16;
 
   constructor(canvas: HTMLCanvasElement) {
-    this.gl = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    this.gl = new WebGLRenderer({ canvas, reversedDepthBuffer: true, antialias: false, powerPreference: 'high-performance' });
+    if (!this.gl.capabilities.reversedDepthBuffer) this.camera.near = 0.26;
     this.gl.shadowMap.enabled = true;
     this.gl.shadowMap.type = PCFShadowMap;
     makeDetailTextures();
@@ -63,7 +65,7 @@ export class Stage {
 
   /** Let the graphics driver build shaders on its own threads, so nothing freezes the first time it is seen. */
   async prepare(thing: Object3D): Promise<void> {
-    this.gl.debug.checkShaderErrors = false;
+    this.gl.debug.checkShaderErrors = new URLSearchParams(location.search).has('shaders');
     this.gl.setRenderTarget(this.picture.target);
     const done = this.gl.compileAsync(thing, this.camera, this.scene);
     this.gl.setRenderTarget(null);
@@ -81,12 +83,13 @@ export class Stage {
     g.exposure = l.exposure;
     g.shadowTint.copy(l.shadowTint);
     g.lightTint.copy(l.lightTint);
+    this.afterHour?.();
   }
 
   /** Hand the shader the lamps that matter from here, easing swaps so none pop. */
   private gatherLamps(dt: number): void {
     const f = this.focus, n = Math.min(quality.lamps, MAX_LAMPS);
-    const lit = this.lamps.filter((l) => U.uIgnite.value * 1.05 > l.phase);
+    const lit = this.lamps.filter((l) => U.uIgnite.value * 1.05 > l.phase && Math.abs(f.x-l.x)+Math.abs(f.z-l.z) < 120 + 2*l.radius);
     const want = new Set(lit.map((l) => ({ l, d: (l.x - f.x) ** 2 + (l.y - f.y) ** 2 + (l.z - f.z) ** 2 - l.radius * l.radius * 4 })).sort((a, b) => a.d - b.d).slice(0, n).map((e) => e.l));
     for (const l of this.held.keys()) if (!want.has(l)) { const v = this.held.get(l)! - dt * 3; if (v <= 0) this.held.delete(l); else this.held.set(l, v); }
     for (const l of want) if (this.held.has(l) || this.held.size < n) this.held.set(l, Math.min(1, (this.held.get(l) ?? 0) + dt * 2.5));

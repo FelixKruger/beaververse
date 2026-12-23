@@ -6,9 +6,13 @@ const shapes = new Map<string, BufferGeometry>();
 
 /** The carved shape if the worker finished it, otherwise carve it now. */
 export function ready(name: string, carve: () => BufferGeometry): BufferGeometry {
+  return takeCarving(name) ?? carve();
+}
+
+export function takeCarving(name: string): BufferGeometry | undefined {
   const hit = shapes.get(name);
   shapes.delete(name);
-  return hit ?? carve();
+  return hit;
 }
 
 export function pack(g: BufferGeometry): [Packed, Transferable[]] {

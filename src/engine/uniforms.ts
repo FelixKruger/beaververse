@@ -8,6 +8,7 @@ export const MAX_LAMPS = 14;
 /** Uniform objects shared by every material, so the whole world changes light together. */
 export const U = {
   uTime: { value: 0 },
+  uAurora: { value: 0 },
   uSunDir: { value: new Vector3(0.5, 0.4, 0.3).normalize() },
   uSunCol: { value: new Color(1, 0.8, 0.6) },
   uSkyTop: { value: new Color(0.2, 0.4, 0.8) },
@@ -108,14 +109,23 @@ vec3 skyColor(vec3 d) {
   c += uGlowCol * (0.42 * pow(s, 5.0) + 0.5 * pow(s, 42.0)) * (1.0 - 0.6 * uNight);
   return c;
 }
+float sunlight(vec3 p) {
+  vec2 shadow = p.xz + (178.-p.y)*uSunDir.xz/max(.25,uSunDir.y);
+  float bank = texture2D(uDetail,(shadow-uTime*vec2(1.65,.54))*.0026).r;
+  return 1.-.38*smoothstep(.48,.64,bank);
+}
 vec3 air(vec3 col, vec3 wpos, vec3 cam) {
   vec3 v = wpos - cam;
   float dist = length(v);
   vec3 dir = v / max(dist, 0.001);
-  float far = 1.0 - exp(-pow(dist * uFog.x, 1.35));
-  // Mist pools low and thickens over distance, like breath over water.
-  float low = exp(-max(wpos.y - uFog.y, 0.0) * uFog.z);
-  float mist = uFog.w * low * (1.0 - exp(-dist * 0.016));
+  // Long sight lines above the mist keep a little contrast, even at dusk.
+  float height = smoothstep(3.0, 44.0, max(wpos.y, cam.y) - uFog.y);
+  float reach = mix(0.76, 0.40, height);
+  float far = 1.0 - exp(-pow(dist * uFog.x * reach, 1.13));
+  float a0 = max(cam.y - uFog.y, 0.0) * uFog.z;
+  float a1 = max(wpos.y - uFog.y, 0.0) * uFog.z;
+  float low = abs(a1-a0) < 0.001 ? exp(-a0) : (exp(-a0)-exp(-a1))/(a1-a0);
+  float mist = uFog.w * low * (1.0 - exp(-dist * 0.022));
   float wisps = texture2D(uDetail, wpos.xz * 0.006 + uTime * vec2(0.0016, 0.0009)).r;
   mist *= 0.45 + 1.1 * wisps;
   float a = clamp(far + mist * (1.0 - far), 0.0, 1.0);

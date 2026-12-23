@@ -1,3 +1,4 @@
+import { sculptValley } from '../wilds/relief.ts';
 import { sculptOpeningSound } from '../play/sound.ts';
 import { sculptDetail } from './uniforms.ts';
 import { sculptBeaver } from '../play/beaver.ts';
@@ -23,5 +24,5 @@ const CARVE: Record<string, (...a: number[]) => BufferGeometry> = {
 };
 addEventListener('message', (e: MessageEvent<Job>) => {
   const { name, args } = e.data;
-  try { const [shape, move] = pack(CARVE[name]!(...args)); postMessage({ name, shape }, { transfer: move }); } catch (err) { console.warn('carving failed', name, err); postMessage({ name, shape: null }); }
+  try { const [shape, move] = pack(name.startsWith('valley-') ? sculptValley(args[0], args[1]) : CARVE[name]!(...args)); postMessage({ name, shape }, { transfer: move }); } catch (err) { console.warn('carving failed', name, err); postMessage({ name, shape: null }); }
 });

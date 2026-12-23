@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Camera, Color, DepthTexture, HalfFloatType, LinearFilter, Mesh, NoToneMapping, OrthographicCamera, PerspectiveCamera, Scene, ShaderMaterial, UnsignedIntType, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget } from 'three';
+import { BufferAttribute, BufferGeometry, Camera, Color, DepthTexture, FloatType, HalfFloatType, LinearFilter, Mesh, NoToneMapping, OrthographicCamera, PerspectiveCamera, Scene, ShaderMaterial, UnsignedIntType, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget } from 'three';
 import type { IUniform } from 'three';
 import { quality } from './quality.ts';
 import { U } from './uniforms.ts';
@@ -63,7 +63,13 @@ export class Picture {
         gl_FragColor = vec4(c / 16.0 * 0.86 + texture2D(b, vUv).rgb, 1.0);
       }`, { t: tex(), b: tex(), px: { value: new Vector2() } });
     this.mask = new Pass(`varying vec2 vUv; uniform sampler2D t, d; void main() {
-        float sky = step(0.99999, texture2D(d, vUv).r);
+        float sky =
+        #ifdef USE_REVERSED_DEPTH_BUFFER
+          step(texture2D(d, vUv).r, 0.000001)
+        #else
+          step(0.99999, texture2D(d, vUv).r)
+        #endif
+        ;
         vec3 c = min(texture2D(t, vUv).rgb, vec3(3.0));
         gl_FragColor = vec4(c * sky, 1.0); }`, { t: tex(), d: tex() });
     this.rays = new Pass(`varying vec2 vUv; uniform sampler2D t; uniform vec2 sun; uniform float len;
@@ -73,7 +79,11 @@ export class Picture {
         gl_FragColor = vec4(c / sum, 1.0); }`, { t: tex(), sun: { value: new Vector2() }, len: { value: 0.1 } });
     this.ao = new Pass(`varying vec2 vUv; uniform sampler2D d; uniform vec2 px; uniform vec3 cam; // near, far, tan(fov/2)
       uniform float aspect;
-      float lin(vec2 uv) { float z = texture2D(d, uv).r * 2.0 - 1.0; return 2.0 * cam.x * cam.y / (cam.y + cam.x - z * (cam.y - cam.x)); }
+      float lin(vec2 uv) { float z = texture2D(d, uv).r * 2.0 - 1.0;
+        #ifdef USE_REVERSED_DEPTH_BUFFER
+          z = -z;
+        #endif
+        return 2.0 * cam.x * cam.y / (cam.y + cam.x - z * (cam.y - cam.x)); }
       vec3 vp(vec2 uv) { float z = lin(uv); vec2 n = (uv * 2.0 - 1.0) * vec2(aspect, 1.0) * cam.z; return vec3(n * z, -z); }
       void main() {
         vec3 p = vp(vUv);
@@ -127,7 +137,7 @@ export class Picture {
   resize(w: number, h: number): void {
     for (const t of [this.main, this.rayA, this.rayB, this.aoA, this.aoB, ...this.mips, ...this.ups]) t?.dispose();
     this.main = new WebGLRenderTarget(w, h, { type: HalfFloatType, samples: quality.samples });
-    this.main.depthTexture = new DepthTexture(w, h, UnsignedIntType);
+    this.main.depthTexture = new DepthTexture(w, h, this.gl.capabilities.reversedDepthBuffer ? FloatType : UnsignedIntType);
     this.mips = []; this.ups = [];
     for (let i = 0, a = w / 2, b = h / 2; i < 6 && Math.min(a, b) > 8; i++, a /= 2, b /= 2) { this.mips.push(half(a, b)); this.ups.push(half(a, b)); }
     this.rayA = half(w / 4, h / 4); this.rayB = half(w / 4, h / 4);
@@ -161,7 +171,7 @@ export class Picture {
 
     // Shafts only when the sun is in front of the camera.
     const s = U.uSunDir.value.clone().multiplyScalar(500).add(camera.position).project(camera);
-    const facing = s.z < 1 ? Math.max(0, 1 - Math.max(Math.abs(s.x), Math.abs(s.y)) / 1.7) : 0;
+    const facing = (camera.reversedDepth ? s.z > 0 : s.z < 1) ? Math.max(0, 1 - Math.max(Math.abs(s.x), Math.abs(s.y)) / 1.7) : 0;
     if (quality.rays && facing > 0) {
       u(this.mask).t!.value = this.main.texture;
       u(this.mask).d!.value = this.main.depthTexture;

@@ -1262,18 +1262,31 @@ export class Game {
     // After the Big Wet, four beats of nothing at all, then one frog.
     if (this.flopJudges.quiet || (this.time - this.wetAt > 1.4 && this.time - this.wetAt < 4.6)) { this.ears.beds({ water: 0, falls: 0, night: 0, wind: 0, ride: 0 }); return; }
     const { me } = this, d = Math.hypot(me.at.x, me.at.z), riding = me.state === 'ride', night = U.uNight.value;
+    if (this.phase === 'town' && me.at.z > 70 && this.town.wilds) {
+      const {x,z} = me.at;
+      const channel = this.town.wilds.beds(x,z);
+      this.ears.beds({ ...channel, night, ride: 0, under: this.lens > .75 ? 1 : 0 });
+      return;
+    }
     const falls = Math.max(0, 1 - Math.hypot(me.at.x - damPoint(-0.72, 38)[0], me.at.z - damPoint(-0.72, 38)[2]) / 26);
     this.ears.beds({ water: this.phase === 'gate' ? 0.25 : Math.max(0.12, 0.5 - d * 0.012), falls: this.phase === 'gate' ? 0 : 0.15 + falls * 0.7, night: this.phase === 'gate' ? 0 : night, wind: me.diving ? Math.min(1, 0.16 + Math.max(0, -me.vel.y) / 24) : Math.min(1, 0.15 + Math.max(0, me.at.y) * 0.05), ride: riding ? Math.min(1, me.speed / 8) : 0, under: this.lens > 0.75 ? 1 : 0, tunnel: riding && me.ride < RIDE_BURST ? 1 : 0 });
   }
 
   private hours(dt: number): void {
     this.hourAt -= dt;
+    const wilds = this.town.wilds;
+    if (wilds) {
+      const zoom = wilds.vista(dt, this.phase !== 'town' || this.eye.steady || this.input.sinceLook < .25);
+      const c = this.stage.camera;
+      if (c.zoom !== zoom) { c.zoom = zoom; c.updateProjectionMatrix(); }
+    }
     // Under the roof of the gatehouse and in the tunnel there is hardly any sky to light you.
     const roof = this.phase === 'gate' ? 1 : this.me.state === 'ride' ? gloomAt(this.me.ride) : 0;
     this.stage.hemi.intensity = this.sky * (1 - 0.8 * roof);
     if (this.hourAt > 0 || this.phase === 'isle') return;
     this.hourAt = 0.25;
     const shared = (this.link.now % DAY) / DAY;
+    U.uAurora.value = wilds?.auroraAt(this.me.at.x, this.me.at.z, this.link.now) ?? 0;
     // A first visit always begins at dusk, then eases into the evening everyone else is having.
     const own = this.save.visits === 1 ? Math.max(0, 1 - Math.max(0, this.time - 150) / 90) : 0;
     let gap = shared - 0.5;

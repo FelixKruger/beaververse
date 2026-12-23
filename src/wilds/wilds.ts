@@ -1,5 +1,5 @@
 // The far valley, seen and stood on. It is fetched after the town is up, so nobody waits for it at the gate.
-import { BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshLambertMaterial, ShaderMaterial } from 'three';
+import { Group, Mesh, ShaderMaterial } from 'three';
 import type { Vector3 } from 'three';
 import { quality } from '../engine/quality.ts';
 import type { Stage } from '../engine/stage.ts';
@@ -7,89 +7,113 @@ import type { Walk } from '../engine/walk.ts';
 import { Patches } from './patch.ts';
 import { ALL_PATCHES } from './patches/index.ts';
 import { GLSL_WORLD, U } from '../engine/uniforms.ts';
-import { groundHeight } from '../../shared/plan.ts';
-import { RIVERS, WORLD, ZONES, wornAt, zonesAt, SOG, OLD_LAKE } from '../../shared/wilds.ts';
+import { auroraAt, bankAt, lakeLevel, zoneAt, zonesAt } from '../../shared/wilds.ts';
+import { sliced } from '../engine/slices.ts';
+import { banks, spray } from './banks.ts';
+import { woods } from './wood.ts';
+import { river } from './river.ts';
+import { valleyMaps } from '../engine/land.ts';
 import type { ZoneId } from '../../shared/wilds.ts';
 
-/** Town's own land reaches this far from the middle. The valley starts under its hem. */
-const HEM = 94, TILE = 64;
+import { clouds, mood, weather } from './air.ts';
+import { earth } from './earth.ts';
+import { Kit } from '../engine/kit.ts';
+import { makeRidges } from '../engine/sky.ts';
+import { TREE, damPoint } from '../../shared/plan.ts';
 
-const EARTH: Record<ZoneId, Color> = {
-  longgrass: new Color('#8f9a3e'), sogwood: new Color('#3f6a52'), redleaf: new Color('#b0592c'), olddam: new Color('#8a8064'),
-  whitetooth: new Color('#d8e2ee'), windysteps: new Color('#a4a650'), drop: new Color('#6f8f86'),
-};
-
-/** Lit like everything else in the world, coloured per corner. A plain first version of the ground. */
-function plainGround(): MeshLambertMaterial {
-  const m = new MeshLambertMaterial({ vertexColors: true });
-  m.defines = { LAMPS: quality.lamps };
-  m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, U);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos;').replace('#include <project_vertex>', 'vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#include <project_vertex>');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${GLSL_WORLD}\nvarying vec3 vWPos;`)
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 0.7 + 0.6 * texture2D(uDetail, vWPos.xz * 0.05).r;')
-      .replace('#include <fog_fragment>', 'gl_FragColor.rgb = air(gl_FragColor.rgb, vWPos, cameraPosition);');
-  };
-  return m;
-}
-
-function tile(x0: number, z0: number, cells: number, mat: MeshLambertMaterial): Mesh {
-  const n = cells + 1, step = TILE / cells, P = new Float32Array(n * n * 3), N = new Float32Array(n * n * 3), C = new Float32Array(n * n * 3), idx: number[] = [], c = new Color();
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const o = (j * n + i) * 3, x = x0 + i * step, z = z0 + j * step, y = groundHeight(x, z), nx = groundHeight(x - 1, z) - groundHeight(x + 1, z), nz = groundHeight(x, z - 1) - groundHeight(x, z + 1), l = Math.hypot(nx, 2, nz);
-    P.set([x, y, z], o); N.set([nx / l, 2 / l, nz / l], o);
-    const w = zonesAt(x, z), worn = wornAt(x, z), steep = Math.min(1, Math.max(0, (0.86 - 2 / l) * 5));
-    c.setRGB(0, 0, 0); for (const q of ZONES) { const e = EARTH[q.id]; c.r += e.r * w[q.id]; c.g += e.g * w[q.id]; c.b += e.b * w[q.id]; }
-    c.lerp(new Color('#7d7064'), steep).lerp(new Color('#b08a58'), worn * 0.8);
-    C.set([c.r, c.g, c.b], o);
-    if (i < cells && j < cells) {
-      const hem = Math.max(Math.abs(x + step / 2), Math.abs(z + step / 2)) < HEM - step;
-      if (!hem) { const a = j * n + i; idx.push(a, a + n, a + 1, a + 1, a + n, a + n + 1); }
-    }
+/** The familiar bite and a few windows survive long after the town is too far away to visit. */
+function skyline() {
+  const k = new Kit(91), wood = { color: '#713d2a' }, leaf = { color: '#456643' };
+  const { x, z } = TREE;
+  k.log([x,0,z],[x,16,z],7,2,wood);
+  k.log([x,16,z],[x,34,z],2,6,wood);
+  for(let i=0; i<14; i++) k.rock(x+k.r(-10,10),k.r(29,40),z+k.r(-9,9),8,7,8,leaf,4);
+  for(let i=-10; i<10; i++) {
+    k.beam(damPoint(i*.16,42,5),damPoint((i+1)*.16,42,5),5,18,wood,0,0);
+    const [a,,b] = damPoint(i*.16,33);
+    k.rock(a,3,b,5,k.r(5,11),5,leaf,3);
+    k.rock(a,6,b+4,1,.9,1,{kind:'glow',color:'#ffbc56',glow:9},3);
   }
-  const g = new BufferGeometry();
-  g.setAttribute('position', new BufferAttribute(P, 3)); g.setAttribute('normal', new BufferAttribute(N, 3)); g.setAttribute('color', new BufferAttribute(C, 3));
-  g.setIndex(idx);
-  const m = new Mesh(g, mat); m.receiveShadow = true; m.name = 'wild-land'; m.matrixAutoUpdate = false;
-  return m;
-}
-
-/** Flat water for now: a ribbon per river, a sheet for the bog and one for the old lake. */
-function plainWater(): Mesh {
-  const P: number[] = [], idx: number[] = [];
-  for (const line of RIVERS) line.forEach(([x, z, y, w], i) => {
-    const a = line[Math.max(0, i - 1)]!, b = line[Math.min(line.length - 1, i + 1)]!, dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz), s = w + 3;
-    P.push(x - (dz / l) * s, y, z + (dx / l) * s, x + (dz / l) * s, y, z - (dx / l) * s);
-    if (i) { const o = P.length / 3 - 4; idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); }
-  });
-  const sheet = (x: number, z: number, rx: number, rz: number, y: number) => { const o = P.length / 3; P.push(x - rx, y, z - rz, x + rx, y, z - rz, x - rx, y, z + rz, x + rx, y, z + rz); idx.push(o, o + 2, o + 1, o + 1, o + 2, o + 3); };
-  sheet(-205, 232, 122, 122, SOG); sheet(OLD_LAKE.x, OLD_LAKE.z, 60, 50, OLD_LAKE.puddle);
-  const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(P), 3)); g.setIndex(idx);
-  const mat = new ShaderMaterial({ uniforms: U, defines: { LAMPS: quality.lamps }, transparent: true, side: 2,
-    vertexShader: 'varying vec3 w; void main() { w = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `${GLSL_WORLD} varying vec3 w; void main() { vec3 v = normalize(w - cameraPosition), n = normalize(vec3((texture2D(uDetailN, w.xz * 0.11 + uTime * 0.02).xy - 0.5) * 0.5, 1.0).xzy);
-      vec3 r = reflect(v, n); r.y = abs(r.y); float f = 0.06 + 0.94 * pow(1.0 - max(dot(-v, n), 0.0), 5.0);
-      gl_FragColor = vec4(air(mix(vec3(0.03, 0.10, 0.12), skyColor(r), f), w, cameraPosition), 0.9); }` });
-  const m = new Mesh(g, mat); m.name = 'wild-water'; m.frustumCulled = false; return m;
+  return new Mesh(k.build(), new ShaderMaterial({
+    vertexColors: true, uniforms: U, defines: { LAMPS: quality.lamps },
+    vertexShader: `attribute vec4 aSurf; varying vec3 p, tint; varying float lamp;
+      void main(){ p=position; tint=color; lamp=aSurf.z; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
+    fragmentShader: `${GLSL_WORLD} varying vec3 p,tint; varying float lamp;
+      void main(){
+        vec3 c=air(tint*(uSunCol*.14+uSkyMid*.46),p,cameraPosition);
+        gl_FragColor=vec4(c+tint*lamp*uNight,1.);
+      }`,
+  }));
 }
 
 export class Wilds {
   readonly group = new Group();
   patches!: Patches;
   built = false;
+  private fill = 0;
+  get lakeFill() { return this.fill; }
+  /** The shared clock can drive the rise without rebuilding a single triangle. */
+  setLake(fraction: number): void {
+    if (!Number.isFinite(fraction)) return;
+    this.fill = Math.min(1,Math.max(0,fraction));
+    valleyMaps.uLake.value = lakeLevel(this.fill);
+  }
 
-  /** Build in small bites between frames. */
+  onEnter?: (zone: ZoneId) => void;
+  private visited = new Set<ZoneId>();
+  private breath = 0;
+  private readonly reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  readonly auroraAt = auroraAt;
+  private snow = weather();
+  private sea = clouds(true);
+  /** Zoom only. Turning the camera cancels the sweep, as does a preference for steady views. */
+  vista(dt: number, cancel: boolean): number {
+    this.breath = cancel || this.reduced.matches ? 0 : Math.max(0, this.breath-dt);
+    return 1-.115*Math.sin(Math.PI*this.breath/2.8)**2;
+  }
+
+  beds(x: number, z: number) {
+    const w = zonesAt(x,z), river = Math.max(0,1-Math.max(0,bankAt(x,z))/30);
+    return { water: .08+.52*river+.24*w.sogwood, falls: river*(w.drop+.46*w.redleaf), wind: .16+.64*w.windysteps+.27*w.whitetooth };
+  }
+  private distant = skyline();
+  private trees!: Awaited<ReturnType<typeof woods>>;
+  private land!: Awaited<ReturnType<typeof earth>>;
+
   async build(stage: Stage, walk: Walk): Promise<void> {
-    const mat = plainGround(), breath = () => new Promise<void>((ok) => { requestAnimationFrame(() => setTimeout(ok, 0)); });
-    for (let z = -64; z < WORLD.south; z += TILE) for (let x = -352; x < 352; x += TILE) {
-      if (z < 0 && Math.abs(x + TILE / 2) < 64) continue;
-      this.group.add(tile(x, z, quality.land > 200 ? 32 : 20, mat));
-      await breath();
+    this.land = await earth(this.group,stage.focus);
+    this.land(stage.focus);
+    this.trees = await woods(this.group,stage.gl,walk);
+    this.trees(stage.focus);
+    this.distant.visible = false;
+    const ridges = makeRidges([{radius: 515, height: 110, seed: 31, color:'#537682'}, {radius:580,height:158,seed:9,color:'#687598'}]);
+    ridges.position.z = 255;
+    // Leave the south end open to the sky.
+    for(const ring of ridges.children as Mesh[]) {
+      const g=ring.geometry, a=g.getAttribute('position');
+      for(let i=0;i<a.count;i++) a.setY(i,a.getY(i)-320*Math.max(0,a.getZ(i)/520));
     }
-    this.group.add(plainWater());
+    this.group.add(this.distant,river(),ridges,clouds(false),this.sea,this.snow.mesh,spray(),await sliced(banks()));
+    stage.afterHour = () => { if (valleyMaps.uValley.value) mood(stage,stage.focus); };
     this.patches = new Patches(stage, walk, ALL_PATCHES);
     this.group.add(this.patches.group);
+    await stage.prepare(this.group);
     this.built = true;
   }
-  tick(at: Vector3, dt: number, time: number): void { this.patches.tick(at, dt, time); }
+  tick(at: Vector3, dt: number, time: number): void {
+    this.distant.visible = at.x*at.x + at.z*at.z >= 185*185;
+    if(at.z > 70) {
+      const zone = zoneAt(at.x,at.z);
+      if(zone && !this.visited.has(zone)) {
+        this.visited.add(zone);
+        this.breath = 2.8;
+        this.onEnter?.(zone);
+      }
+    }
+    this.snow.focus(at);
+    this.sea.visible = at.z > 315;
+    this.trees(at);
+    this.land(at);
+    this.patches.tick(at,dt,time);
+  }
 }

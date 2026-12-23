@@ -1,3 +1,4 @@
+import { OLD_DAM, OLD_LAKE } from '../../shared/wilds.ts';
 import { finish } from './slices.ts';
 import { BufferAttribute, BufferGeometry, Color, DataTexture, DataUtils, DoubleSide, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshLambertMaterial, RGBAFormat, SRGBColorSpace } from 'three';
 import { GLSL_WORLD, U } from './uniforms.ts';
@@ -117,13 +118,13 @@ vec3 grassTone(vec2 xz) {
 float gustAt(vec2 p) { return smoothstep(0.40, 0.66, texture2D(uDetail, p * 0.0125 - uWind.xy * uTime * 0.024).r); }`;
 
 /** Sun with drifting leaf shade, the same for soil and for everything that grows out of it. */
-const GROUND_LIGHT = /* glsl */ `
+export const GROUND_LIGHT = /* glsl */ `
 varying vec3 vViewPosition; struct LambertMaterial { vec3 diffuseColor; float specularStrength; };
 vec3 sunSeen = vec3(0.0);
 void RE_Direct_G(const in IncidentLight l, const in vec3 gp, const in vec3 gn, const in vec3 gv, const in vec3 cc, const in LambertMaterial m, inout ReflectedLight r) {
   vec2 g = vWPos.xz - uSunDir.xz / max(uSunDir.y, 0.25) * vWPos.y;
   float gobo = texture2D(uDetail, g * 0.021 + uTime * 0.0016).r * 0.65 + texture2D(uDetail, g * 0.083 - uTime * 0.0034).r * 0.35;
-  vec3 sun = mix(0.34, 1.0, smoothstep(0.34, 0.60, gobo)) * l.color;
+  vec3 sun = sunlight(vWPos) * mix(0.34, 1.0, smoothstep(0.34, 0.60, gobo)) * l.color;
   sunSeen += sun;
   r.directDiffuse += paintRamp(dot(gn, l.direction)) * sun * BRDF_Lambert(m.diffuseColor);
 }
@@ -379,22 +380,60 @@ function plantAtlas(): DataTexture {
 
 type Stand = 'blades' | 'meadow' | 'placed' | 'fronds';
 
-// Shared by blades and cards: where this one stands on land that wraps round the camera.
+// Separate from uLandMap: islands and the pond keep their own local maps.
+export const valleyMaps = {
+  uRelief: { value: null as DataTexture | null }, uDye: { value: null as DataTexture | null },
+  uValley: { value: false }, uLake: { value: OLD_LAKE.puddle as number },
+};
+export const VALLEY_GLSL = /* glsl */ `
+uniform sampler2D uRelief, uDye;
+uniform bool uValley;
+uniform float uLake;
+bool inLake(vec2 p) {
+  vec2 d = p - vec2(${OLD_LAKE.x}.0,${OLD_LAKE.z}.0);
+  return p.y < ${OLD_DAM.z + OLD_DAM.radius}.0 && length(d*vec2(.86,d.y<0.?.78:1.)) < ${OLD_LAKE.r*1.3};
+}
+vec2 valleyUv(vec2 p) { return (p + vec2(384.5,64.5)) / 769.0; }
+// Same diagonal as the triangles underfoot. Bilinear sampling cuts across the ridge.
+float bed(vec2 p, float stepSize) {
+  vec2 a = floor(p/stepSize)*stepSize, f = (p-a)/stepSize;
+  vec2 s = vec2(stepSize,0.);
+  if(f.x+f.y>1.) { a += stepSize; f=1.-f; s=-s; }
+  return dot(vec3(1.-f.x-f.y,f), vec3(texture2D(uRelief,valleyUv(a)).x,
+    texture2D(uRelief,valleyUv(a+s)).x,texture2D(uRelief,valleyUv(a+s.yx)).x));
+}`;
+
+// Blades and cards wrap round the camera on either side of the town boundary.
 const WRAP = /* glsl */ `
   float span = SPAN(aSeat);
   vec2 ahead = cameraPosition.xz - vec2(viewMatrix[0][2], viewMatrix[2][2]) * span * 0.36;
   vec2 xz = mod(aSeat.xy - ahead + span * 0.5, span) - span * 0.5 + ahead;
   vec4 land = texture2D(uLandMap, landUv(xz)), cv = texture2D(uCoverMap, landUv(xz));
+  bool outside = max(abs(xz.x),abs(xz.y)) >= uLandHalf;
+  bool valley = outside && uValley && xz.y > 32.;
+  vec3 dye = vec3(1.);
+  if(valley) {
+    land = texture2D(uRelief,valleyUv(xz));
+    land.x = bed(xz,1.);
+    cv = vec4(land.w,0.,0.,0.);
+    dye = texture2D(uDye,valleyUv(xz)).rgb;
+    if(inLake(xz) && land.x < uLake) cv.r = 0.;
+  }
   float edge = 1.0 - smoothstep(0.38, 0.5, length(xz - ahead) / span);
   float patchy = texture2D(uDetail, xz * 0.05).r, dist = distance(xz, cameraPosition.xz);
   float damp = 1.0 - smoothstep(0.12, 0.75, land.x - uWaterY);
   float keep = step(fract(aSeat.w * 7.31), smoothstep(0.02, 0.22, cv.r)) * edge * step(uWaterY - 0.04, land.x);
+  if(outside) {
+    keep = valley ? edge * smoothstep(.0,.2,cv.r) * (1.-smoothstep(68.,79.,dist)) : 0.;
+    damp = 0.;
+  }
   float gust = gustAt(xz);
   vec3 up = vec3(land.y, sqrt(max(0.0, 1.0 - land.y * land.y - land.z * land.z)), land.z);`;
 
 const STANDS: Record<Stand, string> = {
   blades: /* glsl */ `${WRAP}
     float tall = mix(0.12, 0.27, cv.r) * (0.62 + 0.76 * aSeat.z) * (0.72 + 0.62 * patchy) * (1.0 + 0.7 * damp) * keep;
+    if(valley) tall *= 1.15 + cv.r * 1.15;
     float t = position.y, yaw = aSeat.z * 40.0;
     vec2 side = vec2(cos(yaw), sin(yaw)), lean = vec2(-side.y, side.x) * (0.35 + 0.65 * aSeat.w);
     lean += uWind.xy * uWind.z * (gust * 1.5 + 0.20 * sin(uTime * 3.6 + aSeat.z * 30.0 + xz.x));
@@ -407,7 +446,7 @@ const STANDS: Record<Stand, string> = {
     transformed.y += tall * t * (1.0 - 0.5 * push) - 0.015;
     objectNormal = normalize(up + vec3(side.x, 0.0, side.y) * position.x * 0.25);
     vUp = t; vLeaf = vec3(0.0);
-    vTint = grassTone(xz) * mix(vec3(0.88, 1.0, 0.94), vec3(1.16, 1.10, 0.86), aSeat.w) * (1.0 + 0.16 * gust) * (1.0 + 0.13 * position.x);`,
+    vTint = (valley ? mix(dye,grassTone(xz),.33) * 1.16 : grassTone(xz)) * mix(vec3(0.88, 1.0, 0.94), vec3(1.16, 1.10, 0.86), aSeat.w) * (1.0 + 0.16 * gust) * (1.0 + 0.13 * position.x);`,
   meadow: /* glsl */ `${WRAP}
     float luck = fract(aSeat.w * 23.7), t = position.y;
     float driftA = texture2D(uDetail, xz * 0.027 + 0.17).r, driftB = texture2D(uDetail, xz.yx * 0.033 + 0.61).r;
@@ -418,6 +457,12 @@ const STANDS: Record<Stand, string> = {
       if (driftA > 0.575 && luck < 0.28) { kind = 4.0; size = vec2(0.46, 0.40); tint = vec3(1.0); }
       else if (driftB > 0.585 && luck < 0.30) { kind = 5.0; size = vec2(0.42, 0.42); tint = vec3(1.0); }
       else if (driftA < 0.415 && luck < 0.20) { kind = 10.0; size = vec2(0.44, 0.36); tint = vec3(1.0); }
+    }
+    if(valley && kind < 3.5) {
+      tint = mix(dye,grassTone(xz),.28) * 1.9;
+      size *= vec2(1.25,1.2+cv.r*1.5);
+      if(dye.b > dye.r && patchy > .5) { kind = 8.; size.y *= 1.7; }
+      if(xz.x > 100. && xz.y > 390. && driftA > .54) { kind = 11.; tint = vec3(1.3); }
     }
     float grown = kind < 3.5 ? mix(0.45, 1.05, cv.r) * (0.75 + 0.5 * patchy) * (1.0 + 0.75 * damp) : mix(0.72, 1.0, cv.r);
     size *= (0.78 + 0.5 * aSeat.z) * vec2(1.0, grown) * keep * smoothstep(1.6, 3.2, dist) * (aSeat.w > SHARE ? 2.1 : 1.0);
@@ -457,9 +502,9 @@ function plantMaterial(stand: Stand, cells = 512, span = SPAN): MeshLambertMater
   const card = stand !== 'blades', m = new MeshLambertMaterial({ side: DoubleSide, alphaToCoverage: card && quality.samples > 0 });
   m.defines = { ...(m.defines ?? {}), LAMPS: quality.lamps, SHARE: SHARE.toFixed(3), ROOT: stand === 'fronds' ? '0.42' : '0.72', ...landDefines(cells), ...(card ? { CARD: '' } : {}), 'SPAN(s)': stand === 'blades' ? (span * NEAR).toFixed(1) : `(s.w > ${SHARE.toFixed(3)} ? ${(span * FAR).toFixed(1)} : ${span.toFixed(1)})` };
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, U, landUniforms, { uPlants: { value: plantAtlas() } });
+    Object.assign(s.uniforms, U, landUniforms, valleyMaps, { uPlants: { value: plantAtlas() } });
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', `#include <common>\n${GLSL_WORLD}\n${GROUND_GLSL}
+      .replace('#include <common>', `#include <common>\n${GLSL_WORLD}\n${GROUND_GLSL}\n${VALLEY_GLSL}
         ${stand === 'fronds' ? 'attribute float aCell;' : 'attribute vec4 aSeat;'} ${stand === 'placed' ? 'attribute vec3 aSize, aTint;' : ''}
         varying vec3 vWPos, vWNrm, vTint, vLeaf; varying float vUp; vec3 plantBase;`)
       .replace('#include <beginnormal_vertex>', `vec3 objectNormal = vec3(0.0, 1.0, 0.0), transformed = vec3(0.0);\n{ ${STANDS[stand]} }\nvWPos = transformed; vWNrm = objectNormal;`)

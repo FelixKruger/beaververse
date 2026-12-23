@@ -42,6 +42,13 @@ const problems: string[] = [], later: (() => void)[] = [];
 async function join_(name: string, query = ''): Promise<Page> {
   const ctx = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true } : { viewport: { width: 1280, height: 720 } });
   const p = await ctx.newPage();
+  if (scene === 'valley' && !phone) await p.setViewportSize({ width: 1920, height: 1080 });
+  if (scene === 'valley' && flags.includes('--forward')) await p.addInitScript(() => {
+    const proto = WebGL2RenderingContext.prototype, get = proto.getExtension;
+    proto.getExtension = function (this: WebGL2RenderingContext, id: string) {
+      return id === 'EXT_clip_control' ? null : Reflect.apply(get, this, [id]);
+    } as typeof get;
+  });
   if (scene === 'two') p.on('websocket', ws => ws.on('framereceived', event => {
     try { const m=JSON.parse(String(event.payload)); if(m.t==='wave')twoWave=true; if(m.t==='arrive' && m.who?.length)twoArrival=true; if(m.t==='no' && m.what==='slap')problems.push(`server refused slap: ${m.why}`); } catch { /* not a JSON room frame */ }
   }));
@@ -62,7 +69,7 @@ try {
   else if (scene === 'busy') await busyScene(browser, `http://127.0.0.1:${port}`, phone, snap);
   else if (scene === 'hive') await hiveScene(browser, `http://127.0.0.1:${port}`, phone, snap);
   else {
-  const t0 = performance.now(), a = await join_('a', flags.includes('--low') ? 'q=low' : flags.includes('--high') ? 'q=high' : scene === 'dam' && phone ? 'q=low' : '');
+  const t0 = performance.now(), a = await join_('a', scene === 'valley' ? 'shaders&q=' + (phone ? 'low' : 'high') : flags.includes('--low') ? 'q=low' : flags.includes('--high') ? 'q=high' : scene === 'dam' && phone ? 'q=low' : '');
   await a.waitForFunction(() => 'beaver' in window, undefined, { timeout: 30000 });
   console.log('first script running after', Math.round(performance.now() - t0), 'ms');
   await wait(500); await snap(a, 'gate');
@@ -77,6 +84,7 @@ try {
   const run = <T>(p: Page, js: string) => p.evaluate(js) as Promise<T>;
   if (scene === 'chat') await chatScene(a, await join_('b'), 'http://127.0.0.1:' + port, phone, quiet, snap);
   if (scene === 'meet') await meetScene(a, `http://127.0.0.1:${port}`, phone, () => quiet(a), snap);
+  if (scene === 'valley') await (await import('./valley.ts')).valley(a, out, phone, flags, () => quiet(a));
   if (scene === 'gift') await giftScene(a,phone,snap);
   if (scene === 'flop') await flopScene(a, out, snap, () => join_('bank', phone ? 'q=low' : ''));
   if (scene === 'folk') await folkScene(a,`http://127.0.0.1:${port}`,out,()=>join_('b'),snap);
