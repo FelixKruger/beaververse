@@ -96,8 +96,8 @@ export const RIVERS: readonly (readonly LinePoint[])[] = [
 ];
 const water = new Lines(RIVERS, 40);
 
-/** The lake behind the Old Dam: a big dry bowl with a puddle in it, until somebody mends the hole. */
-export const OLD_LAKE = { x: -4, z: 366, r: 58, puddle: -10.6, full: 1.6, bed: -11.6 } as const;
+/** The lake behind the Old Dam: a big dry bowl with a puddle in it, until somebody mends the hole. Even mended it is only filled part of the way, because the town now stands in the rest of it. */
+export const OLD_LAKE = { x: -4, z: 366, r: 58, puddle: -10.6, full: -3.2, bed: -11.6 } as const;
 /** The Old Dam itself: a curved wall far bigger than ours, broken near the middle. */
 export const OLD_DAM = { x: -4, z: 330, radius: 104, from: -0.86, to: 0.86, thick: 11, crest: 15, foot: -11, gap: [0.13, 0.34] } as const;
 /** A point on the Old Dam. Angle 0 is its middle, positive is east. */
