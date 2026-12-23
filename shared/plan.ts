@@ -1,6 +1,7 @@
 // Where everything in Nearly stands. Metres. x is east, y is up, z is south, so the tree is ahead of you at -z.
 // Pure numbers: the browser builds from this, the server checks spots against it.
 import { POND } from './pond.ts';
+import { inWilds, wildHeight } from './wilds.ts';
 
 export type P3 = [number, number, number];
 const TAU = Math.PI * 2;
@@ -140,8 +141,12 @@ export const SPOTS: Spot[] = [
 ];
 
 export const POND_BED = -1.9;
-/** Lie of the land. Dam, tree and buildings stand on top of this. */
+/** Lie of the land, town and far valley together. Dam, tree and buildings stand on top of this. */
 export function groundHeight(x: number, z: number): number {
+  const r = Math.hypot(x - DAM.x, z - DAM.z), far = ease(64, 104, r) * ease(6, 44, z);
+  return far <= 0 ? townHeight(x, z) : far >= 1 ? wildHeight(x, z) : mix(townHeight(x, z), wildHeight(x, z), far);
+}
+function townHeight(x: number, z: number): number {
   const dx = x - DAM.x, dz = z - DAM.z, r = Math.hypot(dx, dz), a = Math.atan2(dx, -dz);
   const soft = (Math.sin(x * 0.21 + 1.3) * Math.cos(z * 0.17) + Math.sin(x * 0.09 - z * 0.13)) * 0.16;
   let y = soft * ease(8, 16, Math.hypot(x / 0.8, z)) * (1 - ease(30, 38, r) * 0.5);
@@ -164,8 +169,10 @@ export function groundHeight(x: number, z: number): number {
 }
 /** Places a beaver may appear at without walking there: the gate, the quiet stair, and the dock when a boat comes home. */
 export const SHORTCUTS: P3[] = [[GATE.x, GATE.y, GATE.z], [-2.6, 0, 12.4], damPoint(PLACES.dock.angle, 42.8, DAM.crest)];
-/** Beavers may roam inside this. */
+/** Beavers may roam inside this without leaving town. */
 export function inTown(x: number, z: number): boolean {
   const [jx, , jz] = damPoint(PLACES.dock.angle, 50);
   return Math.hypot(x - DAM.x, z - DAM.z) < 45 || (z > 0 && Math.hypot(x - 2, z - 34) < 26) || Math.hypot(x - jx, z - jz) < 7;
 }
+/** Town and the far valley: everywhere a beaver may go on foot. */
+export const inWorld = (x: number, z: number): boolean => inTown(x, z) || inWilds(x, z);
