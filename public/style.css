@@ -410,7 +410,7 @@ body.shaping-earth #ui .low:not(:has(.note)) { bottom: calc(6rem + var(--sab)) !
 #ui:not(.hud) .jump { display:none; }
 #ui[data-hand=touch]:not(.door) #grip { --size:76px;right:max(.7rem,calc(var(--sar) + .6rem));bottom:max(2rem,calc(var(--sab) + 1rem)); }
 #ui[data-hand=touch]:not(.door) #grip .strap { display:none; }
-#ui.chewing[data-hand=touch] #grip .strap { display:flex; left:auto; right:100%; bottom:50%; transform:translateY(50%); }
+#ui:is(.chewing,.carrying)[data-hand=touch] #grip .strap { display:flex; left:auto; right:100%; bottom:50%; transform:translateY(50%); }
 #ui.chewing[data-hand=touch] #grip .strap small { display:none; }
 #ui .light-target {position:absolute;left:0;top:0;width:36px;height:36px;border-radius:50%;z-index:12;touch-action:none;}
 #ui[data-hand=touch] .light-target {width:44px;height:44px;}

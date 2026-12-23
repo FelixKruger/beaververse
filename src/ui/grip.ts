@@ -7,7 +7,7 @@ import { icon } from './icons.ts';
 import { DOOR, HUD } from './words.ts';
 
 interface Early { pressed: boolean; quiet: boolean; progress: number; off(): void }
-export interface GripLook { label: string; icon: 'paw' | 'tail' | 'hop' | 'bite' | 'none'; charge?: number; small?: string }
+export interface GripLook { label: string; icon: 'paw' | 'tail' | 'hop' | 'bite' | 'drop' | 'none'; charge?: number; small?: string }
 
 export class Grip {
   readonly el: HTMLButtonElement;

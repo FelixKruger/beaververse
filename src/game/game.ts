@@ -46,6 +46,8 @@ import { Town } from './town.ts';
 import { bankAt, gloomAt } from '../town/flume.ts';
 import type { Flume } from '../town/flume.ts';
 import { Making } from './making.ts';
+import { PutDown } from './put-down.ts';
+import type { Around } from './put-down.ts';
 import { GamePulse } from './pulse.ts';
 import { Sailing } from './sailing.ts';
 import { SignBoard } from './sign-board.ts';
@@ -130,6 +132,9 @@ export class Game {
   private stare: { shot: () => Shot; until: number } | null = null;
   private chew: Chew | null = null;
   private carried: Chew | null = null;
+  /** The log on its way into a gap, until the town answers. */
+  private sent: Chew | null = null;
+  private readonly down = new PutDown();
   private current: Interest | null = null;
   private dismissed = new Map<string, number>();
   private nudge: { n: Nudge; since: number } | null = null;
@@ -370,6 +375,7 @@ export class Game {
       return;
     }
     if (this.chew || this.making.active) return;
+    if (this.carried) { this.putDown(); return; }
     this.pressing = true;
     if(this.save.settings.tapToHold && this.me.holding !== null) { this.me.release(); this.pressing=false; return; }
     this.me.press();
@@ -622,7 +628,7 @@ export class Game {
         break;
       }
       case 'kept': this.kept(m.what, m.id); break;
-      case 'no': if (m.out) { this.turnedAway(m.why, m.out); break; } this.ui.line(m.why, 6); this.making.refused(m.what); if (m.what === 'thing') this.morning.placed('town',false); if (m.what === 'log') this.ears.creak(this.p3(this.me.at), 0.5); break;
+      case 'no': if (m.out) { this.turnedAway(m.why, m.out); break; } this.ui.line(m.why, 6); this.making.refused(m.what); if (m.what === 'thing') this.morning.placed('town',false); if (m.what === 'log') { this.sent = null; this.ears.creak(this.p3(this.me.at), 0.5); } break;
       case 'thing': this.things = [...this.things.filter((t) => t.spot !== m.thing.spot), m.thing]; this.making.setThings(this.things); break;
       case 'gone': this.things = this.things.filter((t) => t.id !== m.id); this.rim = this.rim.filter((l) => l.id !== m.id); this.making.setThings(this.things); this.town.pond.setRim(this.rim); if (this.making.hatId === m.id) this.making.setHat(null); break;
       case 'hat': this.making.setHat(m.hat); break;
@@ -667,6 +673,8 @@ export class Game {
     }
     if (what === 'log') {
       const log = this.rim.find((l) => l.id === id);
+      if (this.sent && this.sent === this.down.log) this.down.clear();
+      this.sent = null;
       this.dropLog();
       // The first thing they ever leave here: say where it can be found again.
       if (!this.save.done.includes('log')) this.cues.at(this.link.beat + 17, () => this.ui.line(words.madeIt, 9));
@@ -710,6 +718,32 @@ export class Game {
     this.taste.saw('chew', Math.min(4, this.carried.bites / 20));
     this.ui.line(words.carry, 6);
   }
+  /** Out of your paws and onto the ground. It waits there, so nothing you made is lost by letting go. */
+  private putDown(): void {
+    const log = this.carried;
+    if (!log) return;
+    this.carried = null; this.me.carrying = false;
+    this.show(null);
+    this.down.lay(log, this.stage.scene, this.me.at, this.me.yaw, this.around, this.sailing.where);
+    const at = this.p3(log.group.position);
+    if (this.around.water(at[0], at[2]) !== null) this.ears.splash(at, 0.3); else this.ears.slap(at, 0.3, 'wood');
+    this.dismissed.set('my-log', this.time + 1);
+    this.ui.line(words.log.down, 5);
+  }
+  private pickUp(): void {
+    if (this.chew || this.carried) return;
+    this.carried = this.down.take();
+    if (!this.carried) return;
+    this.beaver.grip.add(this.carried.group);
+    this.me.carrying = true;
+    this.ears.ui('yes');
+    this.ui.line(words.carry, 6);
+  }
+  private get around(): Around { return this.phase === 'isle' ? { walk: this.sailing.walk, water: (x, z) => this.sailing.water(x, z) } : { walk: this.town.walk, water: (x, z) => this.town.water(x, z), taken: PILE }; }
+  private myLog(): Interest[] {
+    const at = this.carried ? null : this.down.near(this.sailing.where);
+    return at ? [{ id: 'my-log', kind: 'log', at, r: 2, weight: 0.3, text: words.log.mine, choices: [{ id: 'take', label: words.pick }], pick: () => this.pickUp() }] : [];
+  }
   private dropLog(): void { this.carried?.dispose(); this.chew?.dispose(); this.carried = null; this.chew = null; this.me.carrying = false; if (this.me.state === 'held') this.me.state = 'free'; }
   private chips(at: Vector3): void { this.town.pond.chips?.(at); }
 
@@ -740,8 +774,8 @@ export class Game {
   // ---- what is in reach -------------------------------------------------------------------------------------------
 
   private interests(): Interest[] {
-    const list: Interest[] = [], p = this.town.pond, add = (i: Interest) => list.push(i);
-    if (this.phase === 'isle') return this.sailing.interests();
+    const list: Interest[] = this.phase === 'isle' ? [] : this.myLog(), p = this.town.pond, add = (i: Interest) => list.push(i);
+    if (this.phase === 'isle') return [...this.sailing.interests(), ...this.myLog()];
     // Once, just after landing: a name and looks of their own. Walking away is an answer too.
     if (!this.save.done.includes('looks') && this.time > this.greetAt && this.time < this.greetAt + 60 && this.still > 1 && !this.me.inWater && !this.carried)
       add({ id: 'looks', kind: 'me', at: this.me.at.clone(), r: 9, weight: 3, text: words.looks.text(this.name), small: words.looks.small, choices: [{ id: 'yes', label: words.looks.yes }, { id: 'no', label: words.looks.no, quiet: true }], pick: (c) => { this.done('looks'); this.dismiss(); if (c === 'yes') this.open('me'); } });
@@ -756,7 +790,8 @@ export class Game {
     const spare = this.gaps().some((g) => g.ok), ready = this.flights >= 2 || this.save.done.includes('log') || this.time - this.landedAt > 40;
     // The first one finds you: it drifts over and bumps your foot. After that they are stacked by the steps.
     const first = !this.save.done.includes('log') && !!this.pondSide();
-    if (spare && ready) add({ id: 'log', kind: 'log', at: first ? this.gift.mesh.position : PILE, r: first ? 9 : 2.6, weight: this.save.done.includes('log') ? 0 : 0.9, text: first ? words.log.bump : words.log.text, small: words.log.small, choices: [{ id: 'chew', label: words.log.chew }, { id: 'no', label: words.notNow, quiet: true }], pick: (c) => (c === 'chew' ? this.startChew(Math.floor(Math.random() * 6)) : this.dismiss()) });
+    // Your own log comes first: beside it, nobody offers you a new one.
+    if (spare && ready && (this.down.near(null)?.distanceTo(this.me.at) ?? 9) > 2.5) add({ id: 'log', kind: 'log', at: first ? this.gift.mesh.position : PILE, r: first ? 9 : 2.6, weight: this.save.done.includes('log') ? 0 : 0.9, text: first ? words.log.bump : words.log.text, small: words.log.small, choices: [{ id: 'chew', label: words.log.chew }, { id: 'no', label: words.notNow, quiet: true }], pick: (c) => (c === 'chew' ? this.startChew(Math.floor(Math.random() * 6)) : this.dismiss()) });
     for (const g of this.gaps()) if (g.mine) { const s = slotAt(g.slot); add({ id: `gap${g.slot}`, kind: 'gap', at: new Vector3(s.x, POND.rim, s.z), r: 1.7, text: words.gap.yours, choices: [{ id: 'send', label: words.gap.send }, { id: 'leave', label: words.gap.leave, quiet: true }], pick: (c) => this.sendGap(c) }); }
     for (const l of this.rim) add({ id: `log${l.slot}`, kind: 'rim-log', at: p.logPoint(l.slot), r: 1.15, text: l.by === 'river' ? words.rim.river : l.by === this.myId ? words.rim.mine : words.rim.theirs(l.maker), choices: [{ id: 'how', label: words.how }, { id: 'ring', label: words.rim.ring }], pick: (c) => { if (c === 'how') { this.taste.saw(`how:${l.slot}`); this.ui.line(explainLog(l.log, l.slot), 12); } else { this.taste.saw(`ring-log:${l.id}:${noteOf(l.log.cut)}`); this.ears.log(noteOf(l.log.cut), this.p3(p.logPoint(l.slot)), 0.8); } } });
     add(this.meeting.bellInterest());
@@ -819,6 +854,7 @@ export class Game {
     this.me.yaw = Math.atan2(s.x - this.me.at.x, s.z - this.me.at.z);
     this.ears.creak([s.x, POND.rim, s.z], 1);
     this.ears.voice(this.p3(this.me.at), 'effort');
+    this.sent = log;
     this.link.send({ t: 'log', slot, log: log.log });
   }
   private sendGap(choice: string): void {
@@ -1039,6 +1075,7 @@ export class Game {
     this.flopJudges.tick(dt, this.time, this.town, this.ears, this.myId, !!(moving || dx || dy || zoom || this.panel), this.phase === 'town');
     this.folk.tick(dt, this.phase === 'town',this.me);
     this.driftLog(dt);
+    this.down.tick(this.around, this.sailing.where);
     this.making.tick(dt, beat); tickHats(dt, beat);
     this.sailing.tick(dt);
     this.morning.tick(dt, !this.chew && !this.carried && !this.making.active && !this.panel && !this.ui.busy && !this.flopJudges.watching && !this.asking && !this.paw, this.name);
@@ -1092,7 +1129,7 @@ export class Game {
     }
     if (!this.chew && !this.making.active) {
       const { me } = this;
-      this.ui.button(me.carrying ? null : { label: me.diving ? words.flop.action : me.stump || me.inWater ? words.slap : words.slapDry, icon: 'tail', charge: me.holding === null ? undefined : me.charge });
+      this.ui.button(me.carrying ? { label: words.log.putDown, icon: 'drop' } : { label: me.diving ? words.flop.action : me.stump || me.inWater ? words.slap : words.slapDry, icon: 'tail', charge: me.holding === null ? undefined : me.charge });
     }
   }
 

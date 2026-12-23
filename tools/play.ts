@@ -155,7 +155,25 @@ try {
     await a.mouse.move(centre - 80, 380); await a.mouse.down(); for (let i = 0; i < 60; i++) { await a.mouse.move(centre + Math.sin(i * 0.9) * 46, 380 + (i % 2) * 34); await wait(12); } await a.mouse.up();
     if (!await run(a, 'beaver.chew.bites > 0')) throw new Error('The log was left plain');
     await wait(400); await snap(a, 'bitten'); console.log('hum', await run(a, 'JSON.stringify({bites:beaver.chew?.bites, thin: Math.min(...beaver.chew.log.cut)})'));
+    if (phone) await run(a, `document.querySelector('#ui').dataset.hand='touch'`);
     await a.keyboard.press('KeyE'); await wait(700); await snap(a, 'carrying');
+    // Putting it down is one press, by key and by the button, and it can be picked up again as it was.
+    const cut = await run<string>(a, 'JSON.stringify(beaver.carried.log.cut)');
+    for (const way of ['key', 'button']) {
+      if (way === 'key') await a.keyboard.press('KeyF'); else if (phone) await a.locator('#grip').tap(); else await a.locator('#grip').click();
+      await wait(700); await snap(a, 'down-' + way);
+      if (!await run(a, '!beaver.carried && !beaver.me.carrying && !!beaver.down.log && beaver.me.holding===null')) throw new Error('The log is still in the paws after the ' + way);
+      await a.waitForFunction('beaver.current?.id==="my-log"', undefined, { timeout: 9000 }); await snap(a, 'my-log');
+      await a.keyboard.press('KeyE'); await wait(500);
+      if (await run<string>(a, 'JSON.stringify(beaver.carried?.log.cut)') !== cut) throw new Error('The log came back different');
+    }
+    // On a stump, in the water and high on the diving board it has to work as well.
+    for (const [name, x, y, z] of [['stump', 0, 0.6, 6.9], ['water', 1, 0.2, 0], ['board', 1.8, 18, -15]] as const) {
+      await run(a, `beaver.me.place(${x},${y},${z},0)`); await wait(900); await a.keyboard.press('KeyF'); await wait(700); await snap(a, 'down-' + name);
+      console.log(name, await run(a, 'JSON.stringify([beaver.me.at.toArray(), beaver.down.log.group.position.toArray()].map(v=>v.map(n=>+n.toFixed(2))))'));
+      if (!await run(a, '!beaver.carried && beaver.down.log.group.position.distanceTo(beaver.me.at) < 2.5')) throw new Error('No log beside you: ' + name);
+      await a.waitForFunction('beaver.current?.id==="my-log"', undefined, { timeout: 9000 }); await a.keyboard.press('KeyE'); await wait(400);
+    }
     const slot = await run<number>(a, 'beaver.gaps().find(g=>g.ok).slot'); console.log('gap', slot);
     await run(a, `(()=>{const p=beaver.town.pond.logPoint(${slot});const k=1+1.5/Math.hypot(p.x,p.z);beaver.me.place(p.x*k,0,p.z*k,Math.atan2(-p.x,-p.z));})()`); await wait(1200); await snap(a, 'at-gap');
     if (!await run(a, 'beaver.pile.every(l=>l.mesh.visible)')) throw new Error('Spare logs did not return');

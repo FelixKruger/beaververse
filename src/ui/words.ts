@@ -396,7 +396,7 @@ export const CONTROLS = {
   teachTouch: 'The arrow jumps. The tail slaps. Hold it for a bigger wave.',
   keys: 'Keys',
   list: [
-    ['W A S D', 'walk'], ['Space', 'jump; hold to go higher'], ['F', 'slap your tail; hold for a bigger wave'], ['E', 'use what is in front of you'],
+    ['W A S D', 'walk'], ['Space', 'jump; hold to go higher'], ['F', 'slap your tail; hold for a bigger wave. If you carry a log, put it down'], ['E', 'use what is in front of you'],
     ['Q', 'talk to your light'], ['Enter', 'open the chat'], ['Tab', 'use the grey text'], ['Esc', 'close'],
   ] as const,
 };

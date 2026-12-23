@@ -139,6 +139,7 @@ export const createUi: CreateUi = (root, on) => {
       grip.look(look);
       if (look?.icon === 'bite') stick.drop();
       root.classList.toggle('chewing', look?.icon === 'bite');
+      root.classList.toggle('carrying', look?.icon === 'drop');
       if (was !== grip.el.hidden) measure();
     },
     prompt: (p) => notes.prompt(p, area, keep),

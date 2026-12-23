@@ -25,7 +25,8 @@ export const lines = {
   pick: 'Pick it up',
   how: 'How does this work?',
 
-  log: { bump: 'A log for the pond.', text: 'Logs for the pond.', small: 'The pond has gaps where water leaks out. Chew a log into shape and put it in a gap. It stops the leak, and it plays a note whenever a wave goes by.', chew: 'Chew a log' },
+  log: { bump: 'A log for the pond.', text: 'Logs for the pond.', small: 'The pond has gaps where water leaks out. Chew a log into shape and put it in a gap. It stops the leak, and it plays a note whenever a wave goes by.', chew: 'Chew a log',
+    putDown: 'Put the log down', down: 'You put your log down. Go up to it to pick it up again.', mine: 'Your log.' },
   rub: 'Drag across the log to chew it. The shape makes the note: thin in the middle is low, thin at the ends is high.',
   thatsIt: 'Done chewing',
   usePlain: 'or use it as it is',
