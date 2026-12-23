@@ -1,5 +1,6 @@
 // The far valley: everything outside town, as pure numbers. The browser grows its land from this, the server and the tests stand on it.
 // Metres. x is east, y is up, z is south. Town sits at the top of the map around (0, 0); the river leaves it and runs south to the Drop.
+import { GREENS, LOTS } from './far-places.ts';
 import { clamp, fbm, lerp, noise3, smoothstep as ease } from './noise.ts';
 
 /** Everything a beaver can reach outside town fits in this box. */
@@ -130,6 +131,9 @@ export const STEPS: readonly (readonly [number, number, number, number])[] = [
 /** The peak you can see from town. */
 export const PEAK = { x: -214, z: 508, height: 118, r: 158 } as const;
 
+/** How high each green lies. */
+const GREEN_FLOOR = [1.6, 1.7, 0.6, 1.4] as const;
+
 // ---- the land ------------------------------------------------------------------------------------------------------
 
 /** The land outside town. `plan.ts` joins this to the town's own ground, so ask `groundHeight` there unless you know you are far out. */
@@ -179,6 +183,14 @@ export function wildHeight(x: number, z: number): number {
   // Worn ways are the one place where the climb is always kind to short legs.
   const p = ways.near(x, z);
   if (p && !Number.isNaN(p.y) && (!r || r.d > r.w + 2)) y = lerp(p.y, y, ease(p.w + 0.8, p.w + 7.5, p.d));
+
+  // Building land is level: each plot has its own floor, each green a softer one.
+  for (let i = 0; i < GREENS.length; i++) {
+    const [gx, gz] = GREENS[i]!, gd = Math.hypot(x - gx, z - gz);
+    if (gd > 56) continue;
+    y = lerp(GREEN_FLOOR[i]! + bump * 0.5, y, ease(18, 50, gd));
+    for (const l of LOTS) if (l.green === i) { const d = Math.hypot(x - l.x, z - l.z); if (d < 19) y = lerp(GREEN_FLOOR[i]! + 0.25, y, ease(11.8, 18.5, d)); }
+  }
 
   // The valley's walls. Nobody climbs those.
   const wall = ease(278, 336, ax + (fbm(z * 0.012 + (x > 0 ? 40 : 0), 2.5, 6, 3) - 0.5) * 105);

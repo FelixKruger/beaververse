@@ -1,8 +1,11 @@
 // The far valley, seen and stood on. It is fetched after the town is up, so nobody waits for it at the gate.
 import { BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshLambertMaterial, ShaderMaterial } from 'three';
-import type { Part, Deck, Solid } from '../contract.ts';
+import type { Vector3 } from 'three';
 import { quality } from '../engine/quality.ts';
-import type { Stage, Lamp } from '../engine/stage.ts';
+import type { Stage } from '../engine/stage.ts';
+import type { Walk } from '../engine/walk.ts';
+import { Patches } from './patch.ts';
+import { ALL_PATCHES } from './patches/index.ts';
 import { GLSL_WORLD, U } from '../engine/uniforms.ts';
 import { groundHeight } from '../../shared/plan.ts';
 import { RIVERS, WORLD, ZONES, wornAt, zonesAt, SOG, OLD_LAKE } from '../../shared/wilds.ts';
@@ -10,9 +13,6 @@ import type { ZoneId } from '../../shared/wilds.ts';
 
 /** Town's own land reaches this far from the middle. The valley starts under its hem. */
 const HEM = 94, TILE = 64;
-
-/** One zone's landmarks, plants and lights. Zones are built one after another, and drawn only when near enough to matter. */
-export type ZoneBuilder = () => Generator<void, Part>;
 
 const EARTH: Record<ZoneId, Color> = {
   longgrass: new Color('#8f9a3e'), sogwood: new Color('#3f6a52'), redleaf: new Color('#b0592c'), olddam: new Color('#8a8064'),
@@ -75,14 +75,11 @@ function plainWater(): Mesh {
 
 export class Wilds {
   readonly group = new Group();
-  readonly decks: Deck[] = [];
-  readonly solids: Solid[] = [];
-  readonly lamps: Lamp[] = [];
-  private readonly parts: Part[] = [];
+  patches!: Patches;
   built = false;
 
   /** Build in small bites between frames. */
-  async build(stage: Stage, zones: ZoneBuilder[] = []): Promise<void> {
+  async build(stage: Stage, walk: Walk): Promise<void> {
     const mat = plainGround(), breath = () => new Promise<void>((ok) => { requestAnimationFrame(() => setTimeout(ok, 0)); });
     for (let z = -64; z < WORLD.south; z += TILE) for (let x = -352; x < 352; x += TILE) {
       if (z < 0 && Math.abs(x + TILE / 2) < 64) continue;
@@ -90,15 +87,9 @@ export class Wilds {
       await breath();
     }
     this.group.add(plainWater());
-    for (const make of zones) {
-      const it = make(); let r = it.next();
-      while (!r.done) { await breath(); r = it.next(); }
-      const part = r.value;
-      await stage.prepare(part.group);
-      this.parts.push(part); this.group.add(part.group);
-      this.decks.push(...part.decks ?? []); this.solids.push(...part.solids ?? []); this.lamps.push(...part.lamps ?? []);
-    }
+    this.patches = new Patches(stage, walk, ALL_PATCHES);
+    this.group.add(this.patches.group);
     this.built = true;
   }
-  tick(dt: number, time: number): void { for (const p of this.parts) p.tick?.(dt, time); }
+  tick(at: Vector3, dt: number, time: number): void { this.patches.tick(at, dt, time); }
 }

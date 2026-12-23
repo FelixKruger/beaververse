@@ -111,14 +111,12 @@ export class Town implements Ground {
   async outward(): Promise<void> {
     const { Wilds } = await import('../wilds/wilds.ts'), wilds = new Wilds();
     this.group.add(wilds.group);
-    await wilds.build(this.stage);
-    this.walk.add(wilds.decks, wilds.solids);
-    if (this.group.visible) this.stage.lamps.push(...wilds.lamps);
+    await wilds.build(this.stage, this.walk);
     this.wilds = wilds;
     this.wild.openSouth();
   }
 
-  show(on: boolean): void { this.group.visible = on; if (on) this.wild.land.use(); for (const l of [...this.parts.flatMap((p) => p.lamps ?? []), ...this.wilds?.lamps ?? []]) { const i = this.stage.lamps.indexOf(l); if (on && i < 0) this.stage.lamps.push(l); if (!on && i >= 0) this.stage.lamps.splice(i, 1); } }
+  show(on: boolean): void { this.group.visible = on; this.wilds?.patches.lit(on); if (on) this.wild.land.use(); for (const l of this.parts.flatMap((p) => p.lamps ?? [])) { const i = this.stage.lamps.indexOf(l); if (on && i < 0) this.stage.lamps.push(l); if (!on && i >= 0) this.stage.lamps.splice(i, 1); } }
 
   water(x: number, z: number): number | null {
     if (inPond(x, z, -0.05)) return this.pond?.surface(x, z) ?? POND.water;
@@ -135,7 +133,7 @@ export class Town implements Ground {
 
   tick(dt: number, time: number, beat: number): void {
     for (const p of this.parts) p.tick?.(dt, time);
-    this.wilds?.tick(dt, time);
+    if (this.group.visible) this.wilds?.tick(this.stage.focus, dt, time);
     if (this.built) this.pond.update(dt, beat);
   }
   /** One mirror a frame: whichever water is in front of you. */
