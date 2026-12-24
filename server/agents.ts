@@ -8,6 +8,7 @@ import type { Fields, Tongue } from './agent-kit.ts';
 import { agentName, plainForm } from './agent-names.ts';
 import type { Form } from './agent-names.ts';
 import { facingWay, nearby, pointed, ringFacts, valleyFacts, whereIs } from './agent-facts.ts';
+import { nearHill } from '../shared/where.ts';
 import type { Stand } from './agent-facts.ts';
 import { asTheirs, whoSees } from './agent-suggest.ts';
 import type { Offered } from './agent-suggest.ts';
@@ -606,6 +607,7 @@ export class Agents implements Door {
       person: { doing: stand.napping ? 'napping' : stand.mode, where: here ? whereIs(stand.at) : 'on an island', place: this.placeWords(stand.place, g.owner), at: stand.at.map((v) => near(v)), facing: facingWay(stand.yaw) },
       ...(stand.napping ? { note: ASLEEP } : {}),
       within10m: nearby(room, g.owner, stand).filter((q) => (q.metres as number) <= 10).slice(0, 16),
+      hill: valley ? nearHill(stand.at, now) : undefined,
       ...(valley ? { valley } : {}),
       emptySpots: empty.slice(0, show), otherEmptySpots: empty.slice(show).map((l) => l.spot),
       standing: Object.fromEntries([...SPOTS.map((s) => s.id), PLONK].flatMap((s) => { const p = room.standing(s, g.owner); return p ? [[s, p.id]] : []; })),

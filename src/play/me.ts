@@ -15,11 +15,12 @@ import type { Throw } from '../../shared/slings.ts';
 import { driftAt, driftHome, inClouds } from '../../shared/rescue.ts';
 import type { Drift } from '../../shared/rescue.ts';
 import { roadAt } from '../../shared/wilds.ts';
+import { breeze, hillFloor, ride, type Hill } from '../../shared/hill.ts';
 import { BOOM, RIDE_AIR, RIDE_LENGTH, RIDE_LIP, RIDE_SPLASH, rideAt } from '../../shared/plan.ts';
 
 /** What the body needs to know about where it is. */
 export interface Ground {
-  walk: Walk;
+  walk: Walk & { hillNow?: Hill };
   /** Height of the water surface here, or null on dry land. */
   water(x: number, z: number): number | null;
   /** Can a beaver be here at all? */
@@ -495,6 +496,19 @@ export class Me {
   }
   climbOnto(s: Stump | null): void { this.seek = s; }
 
+  carryOnHill(from: Hill, to: Hill, dt: number): void {
+    if (this.state === 'slung' && this.vel.y < 0) {
+      const y = hillFloor(to,this.at);
+      if (this.at.y >= y && this.at.y + this.vel.y*dt <= y) {
+        this.place(this.at.x,y,this.at.z,this.yaw);
+        this.on.heap?.(this.at);
+      }
+    }
+    if (this.state !== 'free' || this.towed) return;
+    if (this.grounded) this.yaw = ride(from,to,this.at,this.yaw);
+    breeze(to,this.at,dt);
+  }
+
   step(dt: number, axis: { x: number; y: number }, camYaw: number, ground: Ground): void {
     if (this.holding !== null) this.holding += dt;
     for (const k of ['slapping', 'flopping', 'dizzy', 'shaking'] as const) this[k] = Math.max(0, this[k] - dt);
@@ -567,7 +581,8 @@ export class Me {
     this.above = Math.max(0, this.at.y - floor.y);
     if (this.swimming) this.swimStep(dt, surface, floor.y, walk);
     else if (this.grounded) {
-      if (floor.y < this.at.y - 0.45) { this.vel.y = 0; this.leave(); }
+      if (walk.hillNow && floor.on === 'wood' && Math.abs(floor.y-this.at.y)<.85 && floor.y===hillFloor(walk.hillNow,this.at)) this.at.y=floor.y;
+      else if (floor.y < this.at.y - 0.45) { this.vel.y = 0; this.leave(); }
       else {
         this.at.y += (floor.y - this.at.y) * (1 - Math.exp(-22 * dt));
         if (surface !== null && this.at.y < surface - FLOAT - 0.02) this.enterWater(0);

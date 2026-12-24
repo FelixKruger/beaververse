@@ -1003,6 +1003,17 @@ export class Sound implements Ears {
     this.play(`slap ${on}`, (on === 'ground' ? 0.55 : 0.62) * (0.35 + 0.65 * hit), { at, rate: vary(70) * (1.08 - 0.1 * hit), bright: 2600 + 13000 * hit, echo: 0.26 });
   }
 
+  hill(at: P3, sound: 'foot' | 'snore' | 'sneeze'): void {
+    if (sound === 'sneeze') this.play('voice sneeze', .88, { at, rate: .49, carry: .34 });
+    else if (sound === 'snore') {
+      this.play('voice effort', .27, { at, rate: .28, bright: 420 });
+      this.play('leaves', .25, { at, rate: .42, when: 1.2 });
+    } else {
+      this.play('whomp', .66, { at, rate: .56, bright: 280, carry: .3 });
+      this.play('slap ground', .46, { at, rate: .38, bright: 940, carry: .45 });
+    }
+  }
+
   splash(at: P3, size: number): void {
     const big = clamp(size);
     if (big > 0.7) this.play('splash big', 0.85 * push(size), { at, rate: vary(50), echo: 0.24 });

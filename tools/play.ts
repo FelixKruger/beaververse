@@ -42,11 +42,12 @@ const port = await new Promise<number>((ok, fail) => {
     if (match) ok(Number(match[1]));
   });
 });
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=user-gesture-required'] });
+const launch = () => chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=user-gesture-required'] });
+const browser = await launch();
 let twoWave = false, twoArrival = false;
 const problems: string[] = [], later: (() => void)[] = [];
-async function join_(name: string, query = ''): Promise<Page> {
-  const ctx = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true } : { viewport: { width: 1280, height: 720 } });
+async function join_(name: string, query = '', host = browser): Promise<Page> {
+  const ctx = await host.newContext(phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true } : { viewport: { width: 1280, height: 720 } });
   const p = await ctx.newPage();
   if (scene === 'valley' && !phone) await p.setViewportSize({ width: 1920, height: 1080 });
   if (scene === 'valley' && flags.includes('--forward')) await p.addInitScript(() => {
@@ -84,7 +85,7 @@ try {
   }
   else if (scene === 'hive') await hiveScene(browser, `http://127.0.0.1:${port}`, phone, snap);
   else {
-  const t0 = performance.now(), a = await join_('a', (scene === 'valley' || scene === 'homes') ? 'shaders&q=' + (phone ? 'low' : 'high') : flags.includes('--low') ? 'q=low' : flags.includes('--high') ? 'q=high' : scene === 'dam' && phone ? 'q=low' : '');
+  const t0 = performance.now(), a = await join_('a', (scene === 'valley' || scene === 'homes') ? 'shaders&q=' + (phone ? 'low' : 'high') : flags.includes('--low') ? 'q=low' : flags.includes('--high') ? 'q=high' : (scene === 'dam' || scene === 'hill' || scene === 'hill-pair') && phone ? 'q=low' : '');
   await a.waitForFunction(() => 'beaver' in window, undefined, { timeout: 30000 });
   console.log('first script running after', Math.round(performance.now() - t0), 'ms');
   await wait(500); await snap(a, 'gate');
@@ -97,6 +98,15 @@ try {
   }
   const quiet = async (p: Page) => { await p.waitForFunction('beaver.arrival.ready', undefined, {timeout:60000}); await p.keyboard.up('Space').catch(() => undefined); await p.evaluate(() => { const g = (window as never as { beaver: { slipIn(): void; phase: string } }).beaver; (g as unknown as { save: { done: string[] } }).save.done.push('looks'); if (g.phase === 'gate') g.slipIn(); }); await wait(600); };
   const run = <T>(p: Page, js: string) => p.evaluate(js) as Promise<T>;
+  if (scene==='hill' || scene==='hill-pair') {
+    await quiet(a);
+    const second = scene === 'hill-pair' ? await launch() : null;
+    try {
+      const b = second ? await join_('b', phone ? 'q=low' : 'q=high', second) : null;
+      if (b) { await built(b); await quiet(b); }
+      await (await import('./hill-scene.ts')).hillScene(a,b,out,phone,flags);
+    } finally { await second?.close(); }
+  }
   if (scene === 'homes') await homeScene(a, phone, snap);
   if (scene === 'leak') await leakScene({ page: a, url: `http://127.0.0.1:${port}`, phone, only: flags.find((f) => !f.startsWith('--')), join: () => join_('b', flags.includes('--low') ? 'q=low' : ''), quiet, snap, restart: async () => {
     server.kill('SIGKILL'); await wait(600);

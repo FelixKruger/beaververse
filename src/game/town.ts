@@ -7,7 +7,8 @@ import { U } from '../engine/uniforms.ts';
 import { valleyMaps } from '../engine/land.ts';
 import { sliced } from '../engine/slices.ts';
 import type { Stage } from '../engine/stage.ts';
-import { Walk } from '../engine/walk.ts';
+import { HillWalk } from '../wilds/hill/ride.ts';
+import type { WalkingHill } from '../wilds/hill/hill.ts';
 import type { Part } from '../contract.ts';
 import type { Ground } from '../play/me.ts';
 import { buildFlume } from '../town/flume.ts';
@@ -48,7 +49,8 @@ const lakeArc = Array.from({length: 16}, (_, i) => {
 
 export class Town implements Ground {
   readonly group = new Group();
-  readonly walk = new Walk(groundHeight);
+  readonly walk = new HillWalk();
+  hill?: WalkingHill;
   readonly gravity = 1;
   readonly springs = true;
   readonly out = VALLEY;
@@ -143,6 +145,11 @@ export class Town implements Ground {
     for (const g of [slings.group, wind.group]) { await this.stage.prepare(g); this.group.add(g); }
     this.walk.add([], slings.solids);
     this.slings = slings; this.wind = wind;
+    const { growHill } = await import('../wilds/hill/hill.ts');
+    const hill = await sliced(growHill());
+    await hill.prepare(this.stage);
+    wilds.group.add(hill.group);
+    this.hill = hill;
     this.wilds = wilds;
     valleyMaps.uValley.value = this.group.visible;
     this.wild.openSouth();

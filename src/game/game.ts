@@ -1101,6 +1101,7 @@ export class Game {
     if (this.stare && (dx || dy || Math.hypot(axis.x, axis.y) > 0.05)) this.stare = null;
     this.feet.leaves.begin(dt, this.time);
     this.followPaw(dt);
+    if (this.phase === 'town') this.town.hill?.step(this.link.now, dt, this.town.walk, me, this.others.all, this.ears);
     me.step(dt, axis, eye.heading, ground);
     if (this.phase === 'town') this.town.wilds?.places.step(me,dt,this.others.all.values(),
       (at,power)=>this.ears.log(power===2?69:57,[at.x,at.y,at.z],.65));
