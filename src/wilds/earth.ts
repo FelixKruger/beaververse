@@ -71,12 +71,12 @@ function soil(): MeshLambertMaterial {
   return m;
 }
 
-export async function earth(group: Group, focus: Vector3) {
+export async function earth(group: Group, focus: Vector3, places:string[] = []) {
   const jobs = Array.from({length:36}, (_,i) => {
     const x = i%6*TILE-384, z = Math.floor(i/6)*TILE-64;
     return { name: 'valley-'+i, args: [x,z], d: Math.hypot(x+64-focus.x,z+64-focus.z) };
   }).sort((a,b) => a.d-b.d).map((job,i) => ({...job, hand: (i%2) as 0|1}));
-  const work = carveAhead(jobs);
+  const work = carveAhead([...jobs,...places.map((id,i)=>({name:'place/'+id,args:[],hand:(i%2) as 0|1}))]);
   const relief = new Uint16Array(SIDE*SIDE*4), dye = new Uint8Array(relief.length);
   for (const {name,args:[x,z]} of jobs) {
     await work.get(name);

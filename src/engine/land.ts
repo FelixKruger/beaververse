@@ -453,7 +453,7 @@ const STANDS: Record<Stand, string> = {
     float kind = luck < 0.55 ? 0.0 : 1.0; vec2 size = vec2(0.50, 0.26); vec3 tint = grassTone(xz) * 1.72 * (1.0 + 0.14 * gust);
     if (cv.r > 0.62 && patchy > 0.47 && luck > 0.36) { kind = 2.0; size = vec2(0.52, 0.40); }
     if (luck > 0.88 && patchy < 0.52) { kind = 3.0; size = vec2(0.46, 0.22); }
-    if (cv.r > 0.30 && dist < 40.0) {
+    if ((cv.r > 0.30 || (valley && cv.r>.11 && luck<.16)) && dist < 40.0) {
       if (driftA > 0.575 && luck < 0.28) { kind = 4.0; size = vec2(0.46, 0.40); tint = vec3(1.0); }
       else if (driftB > 0.585 && luck < 0.30) { kind = 5.0; size = vec2(0.42, 0.42); tint = vec3(1.0); }
       else if (driftA < 0.415 && luck < 0.20) { kind = 10.0; size = vec2(0.44, 0.36); tint = vec3(1.0); }

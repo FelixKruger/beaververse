@@ -1,5 +1,6 @@
 // node tools/play.ts valley --high   (or --phone --low [--walk]). --only=drop,redleaf --tag=before
 // --input exercises the controls. --walk sweeps each region for 30 s, then takes an untimed strip.
+// --places visits the story locations. --lit lights the beacon. --open lifts the hatch. --mend=1 repairs the dam.
 // --fill=1 fills the lake. --aurora picks the last aurora date. --forward hides EXT_clip_control.
 import type { Page } from 'playwright-core';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -18,6 +19,45 @@ const views = {
   whitetooth: [-217, 505, 4, -26, 4, 109],
   windysteps: [206, 500, 3, 229, 13, 552],
   drop: [-17, 644, 4.4, 9, -23, 647],
+};
+const places = {
+  gatehouse: [27,-27,0,-217,118,505],
+  hatch: [11,191,7,13.4,1,188.3],
+  boat3: [-252,262,18,-246,16,264],
+  summit: [-217,517,7,-217,117,505],
+  sign: [-7,211,2,-4,2,205],
+  roof: [157,193,7,150,19,186],
+  steps2: [206,500,2,237,24,550],
+  lamp2: [-208,506,11,-217,117,505],
+  boat2: [-241,269,19,-246,16,264],
+  maple2: [240,254,2,236,44,244],
+  fromdam: [-83,399,3,-217,118,505],
+  wall2: [-63,369,3,11,9,432],
+  bridge: [2,187,3,14,1,188],
+  marsh: [-194,224,2.1,-217,5,204],
+  boat: [-241,268,10,-246,14,262],
+  maple: [265,217,3,236,50,244],
+  house: [150,199,2,150,18,186],
+  hole: [15,381,3,11,4,431],
+  wall: [-36,398,2,0,6,433],
+  crestwalk: [-6,434,20,29,15,428],
+  steps: [168,441,2,197,18,440],
+  hats: [249,561,2,241,61,549],
+  lamp: [-217,518,7,-217,117,505],
+  cave: [-261,546,3,-262,58,540],
+  ice: [-130,515,8.7,-128,41,520],
+  bench: [-32,642,2,-36,-13,638],
+  stump: [-23,638,2,-14,-16,642],
+  falls: [178,212,2,187,16,209],
+  sofa: [-128,431,2,-128,17.6,424],
+  moose: [-106,208,2,-114,1.4,206],
+  field: [46,154,2,46,2.6,146],
+  bowl: [158,468,2,158,6,462],
+  jetty: [180,257,3,176,16,250],
+  bath: [44,476,3,44,-8.6,470],
+  frogs: [-163,242,2,-164,-.7,236],
+  race: [-10,212,2,-10,1,207],
+  falls2: [105,228,2,115,8,225],
 };
 const light = { gold: 0, dusk: 0.5, night: 0.72, dawn: 0.92 };
 type Station = { name: string; pos: number[]; hour: number; seconds: number; fill: number };
@@ -42,7 +82,9 @@ export async function valley(page: Page, folder: string, phone: boolean, flags: 
     const g = (window as unknown as { beaver: Game }).beaver;
     const entered: string[] = [];
     g.town.wilds!.onEnter = id => entered.push(id);
-    Object.assign(window,{ entered });
+    const bites:[string,number][]=[];
+    g.town.wilds!.patches.onBite=(id,ms)=>bites.push([id,ms]);
+    Object.assign(window,{ entered,bites });
     if (aurora) {
       const clock = g.link.now, start = performance.now();
       const date = clock - (Math.floor(clock / 86400000) % 3) * 86400000;
@@ -70,6 +112,14 @@ export async function valley(page: Page, folder: string, phone: boolean, flags: 
     console.log(phone?'Thumb stick':'KeyW',moved,'metres');
     if(moved<1) throw Error('No movement');
   }
+  if (flags.includes('--input') && flags.includes('--places')) {
+    await page.evaluate(()=>{
+      const g=(window as unknown as {beaver:Game}).beaver;
+      g.me.place(-207,g.town.walk.hill(-207,218)+.38,218,0);
+    });
+    await page.waitForFunction('beaver.me.at.y>6',undefined,{timeout:5000});
+    console.log('Launched from the first toadstool');
+  }
   const info = await page.evaluate(() => {
     const g = (window as unknown as { beaver: Game }).beaver, s = g.stage, gl = s.gl;
     gl.setAnimationLoop(null);
@@ -81,12 +131,18 @@ export async function valley(page: Page, folder: string, phone: boolean, flags: 
   if (flags.includes('--forward') && info.reversed) throw Error('Forward depth override failed');
   const run = { ready, raw, gzip, rate, ...info };
   console.log(run);
+  await page.evaluate(({lit,door,mend})=>{
+    const g=(window as unknown as {beaver:Game}).beaver, w=g.town.wilds!;
+    w.places.lit=lit;
+    w.places.setDoor(g.town.walk,door);
+    w.places.mend(g.town.walk,mend);
+  },{lit:flags.includes('--lit'),door:flags.includes('--open'),mend:Number(arg('mend')||0)});
   const results = [];
-  for (const [name, pos] of Object.entries(views)) {
+  for (const [name, pos] of Object.entries(flags.includes('--places') ? places : views)) {
     if (arg('only') && !arg('only')!.split(',').includes(name)) continue;
     const walk = flags.includes('--walk') && name !== 'gate' && name !== 'crest';
     for (const [key, hour] of Object.entries(light)) {
-      if ((phone && key !== 'gold' && key !== 'night') || (arg('hour') && key !== arg('hour'))) continue;
+      if ((phone && !arg('hour') && key !== 'gold' && key !== 'night') || (arg('hour') && key !== arg('hour'))) continue;
       const seconds = walk && key === 'gold' ? 30 : 0;
       const stats = await page.evaluate(async ({ name, pos, hour, seconds, fill }: Station) => {
         const g = (window as unknown as { beaver: Game }).beaver, s = g.stage, c = s.camera;
@@ -99,7 +155,7 @@ export async function valley(page: Page, folder: string, phone: boolean, flags: 
         let last = 0, calls = 0, triangles = 0;
         const draw = (t: number, metres: number, record = true) => {
           const px = x + (name === 'drop' ? -Math.abs(metres) : metres), pz = z + 0.22 * metres;
-          const y = name === 'crest' ? 19 : g.town.walk.hill(px, pz) + up;
+          const y = name === 'crest' ? 19 : name === 'gatehouse' ? 16.2 : g.town.walk.hill(px, pz) + up;
           lens.set(px,y,pz);
           // Stand just behind the lens so the shoulder light can't cover the view.
           g.me.place(px-(tx-x)*back, y-1.6, pz-(tz-z)*back, 0);
@@ -123,12 +179,19 @@ export async function valley(page: Page, folder: string, phone: boolean, flags: 
         s.setHour = () => setHour(hour);
         s.focus.set(x,0,z); s.setHour(hour);
         s.before.unshift(set);
-        for (let i = 0; i < 16; i++) draw(await frame(), 0);
+        for (let i = 0; i < 240; i++) {
+          draw(await frame(), 0);
+          if (i>=15 && !wilds.patches.growing) break;
+        }
         const canvas=document.createElement('canvas');
         canvas.width=innerWidth; canvas.height=innerHeight;
         canvas.getContext('2d')!.drawImage(s.gl.domElement,0,0,canvas.width,canvas.height);
         const jpg=canvas.toDataURL('image/jpeg', .94);
         const total=s.gl.info.render.calls;
+        wilds.patches.group.visible=false;
+        draw(await frame(),0);
+        const patchCalls=total-s.gl.info.render.calls;
+        wilds.patches.group.visible=true;
         wilds.group.visible=false;
         draw(await frame(),0);
         const valleyCalls=total-s.gl.info.render.calls;
@@ -155,19 +218,24 @@ export async function valley(page: Page, folder: string, phone: boolean, flags: 
         s.before.splice(0, s.before.length, ...old);
         s.setHour = setHour;
         const pct = (a: number[], k: number) => +a.sort((a,b) => a-b)[Math.floor((a.length-1)*k)].toFixed(2);
-        return { jpg, strip, calls, valleyCalls, triangles, frames: times.length, submitMs: pct(times, .5), p95: pct(times, .95), worstMs: pct(times, 1), frameMs: pct(gaps, .5), gapMs: pct(gaps, 1) };
+        return { jpg, strip, calls, patchCalls, valleyCalls, triangles, frames: times.length, submitMs: pct(times, .5), p95: pct(times, .95), worstMs: pct(times, 1), frameMs: pct(gaps, .5), gapMs: pct(gaps, 1) };
       }, { name, pos, hour, seconds, fill: Number(arg('fill') || 0) });
       const { jpg, strip, ...counts } = stats;
       if (strip) writeFileSync(join(out, name+'-walk.jpg'), Buffer.from(strip.split(',')[1], 'base64'));
       const file = name + '-' + key + '.jpg';
       writeFileSync(join(out, file), Buffer.from(jpg.split(',')[1], 'base64'));
+      if (counts.patchCalls>(phone?30:120)) throw Error('Patch budget exceeded at '+file);
       results.push({ file, seconds, ...counts });
       console.log(file, JSON.stringify(counts));
       writeFileSync(join(out, 'frames.json'), JSON.stringify({ run, results }, null, 2));
     }
   }
   const entered = await page.evaluate(() => (window as unknown as {entered:string[]}).entered);
+  const bites = await page.evaluate(() => (window as unknown as {bites:[string,number][]}).bites);
+  bites.sort((a,b)=>b[1]-a[1]);
+  writeFileSync(join(out,'growth.json'),JSON.stringify(bites));
+  console.log('Growth slices',bites.length,'above 4 ms',bites.filter(b=>b[1]>=4).length,'slowest',bites.slice(0,8));
   console.log('First entries', entered.join(', '));
-  if (new Set(entered).size !== entered.length || (!arg('only') && entered.length !== 7)) throw Error('Unexpected first entry count');
+  if (new Set(entered).size !== entered.length || (!arg('only') && !flags.includes('--places') && entered.length !== 7)) throw Error('Unexpected first entry count');
   console.log(out);
 }

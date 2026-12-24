@@ -45,12 +45,13 @@ export function mood(stage: Stage, at: Vector3) {
 export function clouds(below: boolean) {
   const lite=tier==='low', rnd=rng(below ? 15 : 42), count=below ? 104 : 40;
   const mat=new ShaderMaterial({
-    uniforms: U, alphaToCoverage:true, defines:{LAMPS:quality.lamps, BELOW:below?1:0},
+    uniforms: U, transparent:!below, depthWrite:below, defines:{LAMPS:quality.lamps, BELOW:below?1:0},
     vertexShader:`varying vec3 p,n; uniform float uTime;
       void main(){
         p=(instanceMatrix*vec4(position,1.)).xyz;
         n=normal;
         #if BELOW == 0
+          n/=vec3(1.35,.78,1.);
           vec2 centre=instanceMatrix[3].xz;
           p.xz+=mod(centre+vec2(1.65,.54)*uTime-cameraPosition.xz+750.,1500.)-750.+cameraPosition.xz-centre;
         #else
@@ -76,9 +77,9 @@ export function clouds(below: boolean) {
           colour=mix(colour,uSkyLow,smoothstep(80.,420.,d));
         #else
           vec3 edge=mix(uSkyLow,uGlowCol,.47)*(1.36-.56*uNight);
-          colour=mix(uSkyMid*.74+uSkyTop*.18,edge,light*.8+rim*.18+.18);
-          colour+=rim*uGlowCol*pow(max(dot(dir,uSunDir),0.),6.);
-          alpha=1.-smoothstep(390.,615.,d);
+          colour=mix(uSkyMid*.74+uSkyTop*.18,edge,light*.76+.21);
+          colour+=.22*light*uGlowCol*pow(max(dot(dir,uSunDir),0.),6.);
+          alpha=(1.-smoothstep(390.,615.,d))*smoothstep(.02,.67,dot(-dir,norm)+fluff*.14);
           if(alpha<.03) discard;
           colour=mix(colour,skyColor(dir),.11+.34*smoothstep(340.,600.,d));
         #endif

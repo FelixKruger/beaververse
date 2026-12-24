@@ -5,7 +5,8 @@ import { quality } from '../engine/quality.ts';
 import type { Stage } from '../engine/stage.ts';
 import type { Walk } from '../engine/walk.ts';
 import { Patches } from './patch.ts';
-import { ALL_PATCHES } from './patches/index.ts';
+import { allPatches } from './patches/index.ts';
+import { Places } from './patches/places.ts';
 import { GLSL_WORLD, U } from '../engine/uniforms.ts';
 import { auroraAt, bankAt, lakeLevel, zoneAt, zonesAt } from '../../shared/wilds.ts';
 import { sliced } from '../engine/slices.ts';
@@ -48,6 +49,7 @@ function skyline() {
 
 export class Wilds {
   readonly group = new Group();
+  readonly places=new Places();
   patches!: Patches;
   built = false;
   private fill = 0;
@@ -56,6 +58,7 @@ export class Wilds {
   setLake(fraction: number): void {
     if (!Number.isFinite(fraction)) return;
     this.fill = Math.min(1,Math.max(0,fraction));
+    this.places.fill=this.fill;
     valleyMaps.uLake.value = lakeLevel(this.fill);
   }
 
@@ -81,7 +84,8 @@ export class Wilds {
   private land!: Awaited<ReturnType<typeof earth>>;
 
   async build(stage: Stage, walk: Walk): Promise<void> {
-    this.land = await earth(this.group,stage.focus);
+    const patches=allPatches(this.places);
+    this.land = await earth(this.group,stage.focus,patches.filter(p=>p.carve).map(p=>p.id));
     this.land(stage.focus);
     this.trees = await woods(this.group,stage.gl,walk);
     this.trees(stage.focus);
@@ -95,7 +99,7 @@ export class Wilds {
     }
     this.group.add(this.distant,river(),ridges,clouds(false),this.sea,this.snow.mesh,spray(),await sliced(banks()));
     stage.afterHour = () => { if (valleyMaps.uValley.value) mood(stage,stage.focus); };
-    this.patches = new Patches(stage, walk, ALL_PATCHES);
+    this.patches = new Patches(stage, walk, patches);
     this.group.add(this.patches.group);
     await stage.prepare(this.group);
     this.built = true;
@@ -114,6 +118,7 @@ export class Wilds {
     this.sea.visible = at.z > 315;
     this.trees(at);
     this.land(at);
+    this.places.at.copy(at);
     this.patches.tick(at,dt,time);
   }
 }

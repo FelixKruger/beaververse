@@ -22,7 +22,12 @@ const CARVE: Record<string, (...a: number[]) => BufferGeometry> = {
   heron: (cell) => sculptHeron(cell!),
   plonk: (fine) => sculptPlonk(fine === 1),
 };
-addEventListener('message', (e: MessageEvent<Job>) => {
+addEventListener('message', async (e: MessageEvent<Job>) => {
   const { name, args } = e.data;
-  try { const [shape, move] = pack(name.startsWith('valley-') ? sculptValley(args[0], args[1]) : CARVE[name]!(...args)); postMessage({ name, shape }, { transfer: move }); } catch (err) { console.warn('carving failed', name, err); postMessage({ name, shape: null }); }
+  try {
+    const geometry = name.startsWith('place/') ? (await import('../wilds/patches/index.ts')).carvePlace(name.slice(6))
+      : name.startsWith('valley-') ? sculptValley(args[0], args[1]) : CARVE[name]!(...args);
+    const [shape,move]=pack(geometry);
+    postMessage({name,shape},{transfer:move});
+  } catch (err) { console.warn('carving failed', name, err); postMessage({ name, shape: null }); }
 });

@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, ShaderMaterial } from 'three';
-import { brink, OLD_LAKE, RUNS, SOG, wildWater, WORLD } from '../../shared/wilds.ts';
+import { brink, OLD_LAKE, RUNS, SOG, wildWater, WORLD, type LinePoint } from '../../shared/wilds.ts';
 import { valleyMaps, VALLEY_GLSL } from '../engine/land.ts';
 import { GLSL_WORLD, U } from '../engine/uniforms.ts';
 import { quality } from '../engine/quality.ts';
@@ -9,7 +9,18 @@ import { rippleTexture } from '../engine/water.ts';
 export function river() {
   const pos: number[] = [], data: number[] = [], indices: number[] = [];
   const join = (a: number, n: number) => indices.push(a,a+n,a+1,a+1,a+n,a+n+1);
-  RUNS.forEach((line,which) => {
+  RUNS.forEach((source,which) => {
+    // Round each corner of the fast runs with a quadratic through the two midpoints.
+    const line:LinePoint[]=[];
+    source.forEach((p,i)=>{
+      const a=source[i-1],b=source[i+1];
+      if(which!==2 || !a || !b || a[2]-b[2]<.6) { line.push(p); return; }
+      for(let j=0;j<6;j++){
+        const t=j/6, u=(1-t)**2*.5, v=t*t*.5;
+        const at=(k:number)=>a[k]*u+b[k]*v+p[k]*(1-u-v);
+        line.push([at(0),at(1),at(2),at(3)]);
+      }
+    });
     let run = 0;
     const cols = which === 1 ? 64 : 12;
     const [endX,endZ,endY,endW]=line[line.length-1];
@@ -29,7 +40,10 @@ export function river() {
         if (which===1 && z>600) {
           const t=(z-600)/(endZ-600), edge=lip[j];
           pos.push(px, y+(edge.y-endY)*t, z-dx/len*across*(1-t)+(edge.z-endZ)*t);
-        } else pos.push(px,y,z-dx/len*across);
+        } else {
+          const curl=which===2 ? speed*(.22+.24*Math.sin(across*3.2+run*.38)) : 0;
+          pos.push(px+curl*dx/len,y+curl*.68,z-dx/len*across+curl*dz/len);
+        }
         data.push(across,run,speed,0);
         if (i && j) join(k-cols-2,cols+1);
       }

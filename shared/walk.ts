@@ -1,7 +1,7 @@
 // Walk surfaces shared by the player's feet and the townsfolk. No drawing code.
 import type { P3 } from './plan.ts';
 export interface Solid { x: number; z: number; y0: number; y1: number; r: number; hw?: number; hd?: number; yaw?: number }
-export type Deck = { kind: 'ribbon'; points: P3[]; width: number } | { kind: 'disc'; x: number; y: number; z: number; r: number; hole?: number };
+export type Deck = { kind: 'ribbon'; points: P3[]; width: number; straightEnds?: boolean } | { kind: 'disc'; x: number; y: number; z: number; r: number; hole?: number };
 
 
 export interface Floor { y: number; on: 'grass' | 'wood' | 'stone' }
@@ -89,6 +89,15 @@ export class Walk {
 function heightOn(d: Deck, i: number, x: number, z: number): number | null {
   if (d.kind === 'disc') { const r = Math.hypot(x - d.x, z - d.z); return r <= d.r && r >= (d.hole ?? 0) ? d.y : null; }
   const a = d.points[i - 1]!, b = d.points[i]!, dx = b[0] - a[0], dz = b[2] - a[2], len = dx * dx + dz * dz || 1e-6;
-  const t = Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[2]) * dz) / len));
+  const along = ((x - a[0]) * dx + (z - a[2]) * dz) / len, t = Math.min(1, Math.max(0, along));
+  // Square ends on stairs. A round cap at every tread would catch a chest on the next rise.
+  if (d.straightEnds) {
+    if (along > 1.001 && i < d.points.length - 1) return null;
+    if (along < -0.001 && i > 1) {
+      // Keep the outside of a bend where neither straight projects onto the path.
+      const prev = d.points[i - 2]!;
+      if ((x - a[0]) * (a[0] - prev[0]) + (z - a[2]) * (a[2] - prev[2]) < 0) return null;
+    }
+  }
   return Math.hypot(x - a[0] - dx * t, z - a[2] - dz * t) > d.width / 2 ? null : a[1] + (b[1] - a[1]) * t;
 }

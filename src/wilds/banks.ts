@@ -55,6 +55,16 @@ export function* banks() {
     const s=rand()*1.1+.84;
     rocks.setMatrixAt(rocks.count++,m.makeRotationY(x).scale(size.set(s*1.2,1.7,s*1.35)).setPosition(x,-18.4,brink(x)-1.6));
   }
+  for(const i of [24,56,88]) for(const step of [-1,0,1]) {
+    const [x,z,y,w]=RUNS[2][i+step], [a,b]=RUNS[2][i+step+1], angle=Math.atan2(a-x,b-z);
+    for(const side of [-1,1]) for(let j=0;j<7;j++){
+      const d=side*(w-.22+rand()*2.4), s=.52+rand()*1.23;
+      const px=x+Math.cos(angle)*d+rand()-.5,pz=z-Math.sin(angle)*d+rand()-.5;
+      rocks.setMatrixAt(rocks.count++,m.makeRotationY(rand()*6).scale(size.set(s,Math.max(s*1.5,y-groundHeight(px,pz)+.32),s))
+        .setPosition(px,y-.84+rand()*.49,pz));
+    }
+    yield;
+  }
   rocks.receiveShadow=true;
   group.add(rocks);
   return group;
@@ -81,7 +91,7 @@ export function spray() {
         gl_FragColor=vec4(mix(vec3(1.,.84,.63),vec3(.3,.56,1.),uNight),.20*fade*soft*soft*texture2D(uDetail,st*.25).r);
       }`,
   });
-  const mist=new InstancedMesh(new PlaneGeometry(),mat,92), rand=rng(221);
+  const mist=new InstancedMesh(new PlaneGeometry(),mat,164), rand=rng(221);
   const m=new Matrix4();
   mist.count=0;
   for(let i=0;i<56;i++) {
@@ -89,9 +99,9 @@ export function spray() {
     mist.setMatrixAt(mist.count++,m.makeTranslation(x,-23-rand()*18,brink(x)+rand()*9));
   }
   const creek=RUNS[2];
-  for(const i of [26,58,90]) for(let j=0;j<12;j++) {
+  for(const i of [25,57,89]) for(let j=0;j<36;j++) {
     const [x,z,y]=creek[i];
-    mist.setMatrixAt(mist.count++,m.makeTranslation(x,y-.7,z+rand()*5-2.5));
+    mist.setMatrixAt(mist.count++,m.makeTranslation(x-rand()*2,y-.63,z+rand()*6-3));
   }
   mist.renderOrder=8;
   return mist;

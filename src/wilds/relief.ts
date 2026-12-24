@@ -37,8 +37,8 @@ export function* carveTile(x0: number, z0: number): Generator<void, BufferGeomet
       }
       const bank = bankAt(x,z);
       const grass = w.longgrass + .7*w.sogwood + .3*w.redleaf + .6*w.windysteps + .14*w.drop;
-      const grow = z > 38 && z < 650 && wildWater(x,z,y) === null && bank > .5 && !reserved(x,z,.6) ?
-        grass * smoothstep(.72,.94,2/len) * (1-smoothstep(.02,.53,way)) * (.63+.45*brush) : 0;
+      const grow = z > 38 && z < 650 && wildWater(x,z,y) === null && bank > .5 ?
+        (reserved(x,z,.6) ? .18*(1-w.whitetooth) : grass) * smoothstep(.72,.94,2/len) * (1-smoothstep(.02,.53,way)) * (.63+.45*brush) : 0;
       relief[o] = half(y); relief[o+1] = half(dx/len); relief[o+2] = half(dz/len); relief[o+3] = half(grow);
       if (bank < 2) shade.lerp(ink.set('#876341'), (1-smoothstep(0,2,bank))*.68);
       shade.multiplyScalar(.94+hollow*.72);

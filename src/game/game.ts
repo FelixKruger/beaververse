@@ -1066,6 +1066,8 @@ export class Game {
     this.feet.leaves.begin(dt, this.time);
     this.followPaw(dt);
     me.step(dt, axis, eye.heading, ground);
+    if (this.phase === 'town') this.town.wilds?.places.step(me,dt,this.others.all.values(),
+      (at,power)=>this.ears.log(power===2?69:57,[at.x,at.y,at.z],.65));
     this.pulse.observe(me.at, this.phase === 'town', stage.frameMs);
     const moving = Math.hypot(axis.x, axis.y) > 0.05 || me.inAir || this.pressing;
     this.still = moving || this.input.sinceLook < 0.4 ? 0 : this.still + dt;
