@@ -4,10 +4,12 @@ import type { ThingView } from '../make/build.ts';
 import { GREENS, LOTS } from '../../shared/far-places.ts';
 import type { Lot } from '../../shared/far-places.ts';
 import { groundHeight } from '../../shared/plan.ts';
-import { PAINTS, ROOFS, showPlot, workCount } from '../../shared/home.ts';
+import { PAINTS, PIECES, ROOFS, showPlot, workCount } from '../../shared/home.ts';
 import type { Cell, HomePiece, HomePlot, Piece, Placement } from '../../shared/home.ts';
 import { makePaint } from '../engine/paint.ts';
 import { tier } from '../engine/quality.ts';
+import { carved as carve } from '../engine/ready.ts';
+import { sliced } from '../engine/slices.ts';
 import type { Lamp, Stage } from '../engine/stage.ts';
 import { Kit } from '../engine/kit.ts';
 import { roofRuns } from './roofs.ts';
@@ -19,6 +21,12 @@ import { pieceShape } from './pieces.ts';
 type Shape = Piece | 'bell' | 'bay' | 'dry' | 'spill' | 'shore' | 'yard' | 'green' | 'sluice' | 'path' | 'stake' | 'hedge' | 'far' | 'smoke' | 'lawn' | 'leg' | 'carrier';
 export interface DisplayLot extends Lot { floor?: number }
 interface Stamp { kind: Shape; at: Vector3; yaw: number; scale: Vector3; color?: string; seed?: number; dry?: boolean }
+/** One batch, worked out beside the picture and put into it in one go. */
+interface Batch { key: string; seed: number; stamps: Stamp[]; places: Float32Array; tints: Float32Array }
+/** These come from a placed piece, so on a wide screen each has three looks. */
+const varied: Shape[] = [...Object.keys(PIECES) as Piece[], 'bell', 'bay', 'dry', 'spill', 'sluice'];
+const single: Shape[] = ['shore', 'yard', 'green', 'path', 'stake', 'hedge', 'far', 'leg', 'carrier'];
+const variety = tier === 'high' ? 3 : 1;
 const upright = new Vector3(0, 1, 0);
 const white = new Color(1, 1, 1);
 const stain = new Color();
@@ -33,12 +41,19 @@ export function homeCell(lot: Lot, p: Vector3): Cell {
   return [Math.round(2 * (x * c - z * s)), Math.round(2 * (p.y - groundHeight(lot.x, lot.z))), Math.round(2 * (z * c + x * s))];
 }
 
-/** One batch per shape, across the row. The far silhouette shares a single batch. */
+/** One batch per shape, across the row. The far silhouette shares a single batch. Batches are filled again, never thrown away. */
 export class HomeView {
   readonly group = new Group();
   readonly chalk = chalkLines();
   private readonly geometries = new Map<string, BufferGeometry>();
   private readonly wood = makePaint({ gobo: .28 });
+  /** The same paint for what is baked into one piece. Sharing one would have the driver change shaders back and forth. */
+  private readonly baked = makePaint({ gobo: .28 });
+  private readonly pool = new Map<string, InstancedMesh>();
+  private stocking: Promise<void> | null = null;
+  private busy = false;
+  private again = false;
+  private now = 0;
   private readonly names = new Group();
   private titles = '';
   stakeName = '';
@@ -71,11 +86,12 @@ export class HomeView {
 
   constructor(stage: Stage) {
     this.stage = stage;
-    this.wood.userData.flash.value = .16;
-    const compile = this.wood.onBeforeCompile;
-    this.wood.customProgramCacheKey = () => 'home-water';
-    this.wood.onBeforeCompile = (shader, gl) => {
-      compile.call(this.wood, shader, gl);
+    for (const wood of [this.wood, this.baked]) {
+    wood.userData.flash.value = .16;
+    const compile = wood.onBeforeCompile;
+    wood.customProgramCacheKey = () => 'home-water';
+    wood.onBeforeCompile = (shader, gl) => {
+      compile.call(wood, shader, gl);
       shader.uniforms.uSight = this.sight;
       shader.uniforms.uCutaway = this.cutaway;
       // Feather a small opening through anything blocking the active chalk mark.
@@ -96,6 +112,7 @@ export class HomeView {
         paintGlow += vec3(.35,.68,.8)*(.04+.31*foam);
         paintGloss = .94;`);
     };
+    }
     this.group.add(this.names);
     this.group.name = 'Homes';
     this.chalk.name = 'Home chalk';
@@ -131,22 +148,69 @@ export class HomeView {
     this.rainAt = lot && patch ? homeAt(lot, patch.at) : null;
     this.rainLines.visible = this.rainAt !== null;
   }
-  get batches(): number { return this.group.children.length - 1 + this.names.children.length; }
+  /** Carve every shape and hand it to the graphics driver while nobody is near, so that a street of homes only has to be put in place. */
+  stock(): Promise<void> {
+    return this.stocking ??= (async () => {
+      const wanted = [...varied.flatMap((kind) => Array.from({ length: variety }, (_, seed) => ({ kind, seed }))), ...single.map((kind) => ({ kind, seed: 0 }))];
+      await Promise.all(wanted.map(async ({ kind, seed }) => {
+        const shape = await carve({ name: `home/${kind}/${seed}`, args: [91 + seed * 97] });
+        if (shape && !this.geometries.has(kind + seed)) this.geometries.set(kind + seed, shape);
+      }));
+      // Drawn once out of sight, and kept, so that the driver keeps what it made of it.
+      const trial = new Group();
+      for (const { kind, seed } of wanted) if (this.geometries.has(kind + seed)) trial.add(this.batchOf(kind + seed, this.shape(kind, seed), 1));
+      trial.add(this.batchOf('smoke', this.shape('smoke', 0), 1), new Mesh(this.shape('leg', 0), this.baked));
+      (trial.children.at(-1) as Mesh).receiveShadow = true;
+      signs(trial, [{ lot: LOTS[0]!, name: '', floor: 0, stake: false }]);
+      this.sample = trial.children.at(-1) as Mesh;
+      await this.stage.prepare(trial);
+      for (const mesh of this.pool.values()) this.group.add(mesh);
+    })();
+  }
+  /** Keeps the paint of the name boards alive between two sets of names. */
+  private sample: Mesh | null = null;
+  /** The mesh for one shape, with room for at least this many. */
+  private batchOf(key: string, shape: BufferGeometry, most: number): InstancedMesh {
+    const old = this.pool.get(key);
+    if (old && old.instanceMatrix.count >= most) return old;
+    const smoke = key === 'smoke', mesh = new InstancedMesh(shape, smoke ? this.smokePaint : this.wood, Math.max(8, 2 ** Math.ceil(Math.log2(most))));
+    // Every batch has colours, most of them white: one shader for all.
+    if (!smoke) { mesh.setColorAt(0, white); (mesh.instanceColor!.array as Float32Array).fill(1); }
+    mesh.count = 0;
+    mesh.visible = false;
+    mesh.receiveShadow = !smoke && key !== 'carrier0';
+    mesh.castShadow = !smoke && tier !== 'low' && key !== 'carrier0';
+    mesh.frustumCulled = false;
+    if (old) { this.group.remove(old); old.dispose(); }
+    this.pool.set(key, mesh);
+    return mesh;
+  }
+  private fill(key: string, shape: BufferGeometry, count: number, places?: Float32Array, tints?: Float32Array): InstancedMesh {
+    const mesh = this.batchOf(key, shape, count);
+    if (mesh.parent !== this.group) this.group.add(mesh);
+    for (const [to, from] of [[mesh.instanceMatrix, places], [mesh.instanceColor, tints]] as const) if (to && from) { (to.array as Float32Array).set(from); to.clearUpdateRanges(); to.addUpdateRange(0, from.length); to.needsUpdate = true; }
+    mesh.count = count;
+    mesh.visible = count > 0;
+    return mesh;
+  }
+  get batches(): number { return this.group.children.filter((c) => c !== this.names && c.visible).length + this.names.children.length; }
   get batchTriangles(): number {
     return this.group.children.reduce((sum, child) => {
       if (child === this.names) return sum + ((this.names.children[0] as Mesh | undefined)?.geometry.index?.count ?? 0) / 3;
       if (child === this.extras) return sum + this.extras.geometry.index!.count / 3;
       const m = child as InstancedMesh;
+      if (!m.visible) return sum;
       return sum + (m.geometry.index?.count ?? m.geometry.getAttribute('position').count) * m.count / 3;
     }, 0);
   }
   tick(now: number): void {
+    this.now = now;
     tendGrass();
     this.chalk.material.opacity = .79 + .16*Math.sin(now*.004);
     const detail = this.lodges.map(p => this.near(p) ? '1' : '0').join('');
     const district = this.display === lots ? GREENS.map(([x,z])=>Math.hypot(this.stage.focus.x-x,this.stage.focus.z-z)<80?'1':'0').join('') : '';
     const key = district + detail + this.lodges.map(p => p.work ? ':' + workCount(p.work, now) : '').join('');
-    if (this.stamp !== key || !key && this.seedLot && !this.group.children.length) { this.stamp = key; this.rebuild(now); }
+    if (this.stamp !== key || !key && this.seedLot && !this.group.children.length) { this.stamp = key; this.redraw(); }
     const rain = this.rainAt;
     if (rain) {
       for (let i = 0; i < 6; i++) {
@@ -155,7 +219,7 @@ export class HomeView {
       }
       this.rainLines.geometry.getAttribute('position').needsUpdate = true;
     }
-    if (this.carriers) {
+    if (this.carriers?.visible) {
       let i = 0;
       for (const p of this.lodges) {
         const w = p.work, lot = this.display.get(p.lot);
@@ -215,10 +279,14 @@ export class HomeView {
       }
     }
   }
-  private rebuild(now: number): void {
-    for (const l of this.lights) { const i = this.stage.lamps.indexOf(l); if (i !== -1) this.stage.lamps.splice(i, 1); }
-    this.lights = [];
-    this.smoke = [];
+  /** What stands there stays until the new street is ready. Another change in the meantime is drawn right after. */
+  private redraw(): void {
+    if (this.busy) { this.again = true; return; }
+    this.busy = true; this.again = false;
+    void (this.stocking ?? Promise.resolve()).then(() => sliced(this.rebuild(this.now), true)).finally(() => { this.busy = false; if (this.again) this.redraw(); });
+  }
+  private *rebuild(now: number): Generator<void> {
+    const lights: Lamp[] = [], smoke: { at: Vector3; seed: number }[] = [];
     const ornaments = new Set<string>(), carvings = new Kit();
     const out: Stamp[] = [];
     let carriers = 0;
@@ -230,21 +298,16 @@ export class HomeView {
       if (!plot) out.push({kind:'stake',at:homeAt(l,[-3,0,7]),yaw:l.yaw,scale:new Vector3(1,1,1)});
       if (!plot?.hedge) list.push({lot:l,floor,name:plot?.name ?? (this.seedLot === l.id ? this.stakeName : ''),stake:!plot && this.seedLot===l.id});
     }
-    const titles = JSON.stringify(list);
-    if (this.titles !== titles) {
-      this.titles = titles;
-      for (const m of this.names.children as Mesh<BufferGeometry,MeshBasicMaterial>[]) {
-        m.material.map?.dispose(); m.material.dispose(); m.geometry.dispose();
-      }
-      this.names.clear();
-      signs(this.names,list);
-    }
+    yield;
+    const titles = JSON.stringify(list), names = this.titles === titles ? null : new Group();
+    if (names) { signs(names,list); yield; }
     if (this.display === lots) for (const [x,z] of GREENS) {
       if (Math.hypot(x-this.stage.focus.x,z-this.stage.focus.z)<80) out.push({kind:'green',at:new Vector3(x,groundHeight(x,z),z),yaw:0,scale:new Vector3(1,1,1)});
     }
     for (const plot of this.lodges) {
       const lot = this.display.get(plot.lot);
       if (!lot) continue;
+      yield;
       const parts = showPlot(plot, now);
       if (plot.hedge) {
         for (let i = -2; i <= 2; i++) out.push({ kind: 'hedge', at: homeAt(lot, [i * 5, 0, 9]), yaw: lot.yaw, scale: new Vector3(1, 1, 1) });
@@ -259,7 +322,8 @@ export class HomeView {
       const pairedWindows = new Set<string>();
       const dry = dryRun(parts,id=>this.gates.has(plot.owner + ':' + id));
       const hearth = parts.some(p => p.piece === 'hearth');
-      for (const p of parts) {
+      for (const [n, p] of parts.entries()) {
+        if (n % 12 === 11) yield;
         if (ROOFS.includes(p.piece) || pairedWindows.has(p.id)) continue;
         const stamp = this.piece(lot, p);
         if (p.piece === 'amber-window') {
@@ -274,8 +338,10 @@ export class HomeView {
           let carved = this.carved.get(key);
           if (!carved || carved.shape !== shape) {
             carved?.tree.dispose();
+            yield;
             carved = { shape, tree: buildThing(p.thing, { size: .5 }) };
             this.carved.set(key, carved);
+            yield;
           }
           carved.tree.group.position.copy(stamp.at).add(new Vector3(0, .08, 0));
           carved.tree.group.rotation.y = stamp.yaw;
@@ -311,9 +377,9 @@ export class HomeView {
         }
         if (p.piece === 'chimney') stamp.at.y += .19;
         out.push(stamp);
-        if (p.piece === 'chimney' && hearth && (!p.job?.startsWith('starter-') || parts.some(q => q.id === 'roof-patch'))) this.smoke.push({ at: stamp.at.clone().add(new Vector3(.12, 1, 0)), seed: stamp.seed ?? 0 });
+        if (p.piece === 'chimney' && hearth && (!p.job?.startsWith('starter-') || parts.some(q => q.id === 'roof-patch'))) smoke.push({ at: stamp.at.clone().add(new Vector3(.12, 1, 0)), seed: stamp.seed ?? 0 });
         if (lamps < 2 && (p.piece === 'round-door' || p.piece === 'amber-window')) {
-          this.lights.push({ x: stamp.at.x + Math.sin(stamp.yaw) * .92, y: stamp.at.y + .92, z: stamp.at.z + Math.cos(stamp.yaw) * .92, radius: 4.6, color: [1.3, .63, .24], phase: 0 });
+          lights.push({ x: stamp.at.x + Math.sin(stamp.yaw) * .92, y: stamp.at.y + .92, z: stamp.at.z + Math.cos(stamp.yaw) * .92, radius: 4.6, color: [1.3, .63, .24], phase: 0 });
           lamps++;
         }
         if (p.piece === 'round-door' && p.turn === 0) for (let z = p.at[2] + 2; z < 16; z += 2) {
@@ -321,16 +387,39 @@ export class HomeView {
           out.push({ kind: 'path', at: homeAt(lot, [x, 0, z]), yaw: lot.yaw, scale: new Vector3(1, 1, 1) });
         }
       }
+      yield;
       this.roof(lot, parts, out);
       if (plot.present) out.push(this.piece(lot, plot.present));
     }
     for (const [key, carved] of this.carved) if (!ornaments.has(key)) { carved.tree.dispose(); this.carved.delete(key); }
-    this.stage.lamps.push(...this.lights);
-    this.batch(this.group, out, carvings);
-    this.carriers = carriers ? new InstancedMesh(this.shape('carrier', 0), this.wood, carriers) : null;
-    if (this.carriers) { this.carriers.frustumCulled = false; this.group.add(this.carriers); }
-    this.smokeMesh = this.lodges.length ? new InstancedMesh(this.shape('smoke', 0), this.smokePaint, this.smoke.length * 3 + 6) : null;
-    if (this.smokeMesh) { this.smokeMesh.frustumCulled = false; this.group.add(this.smokeMesh); }
+    const { batches, extras } = yield* this.batch(out, carvings);
+    yield;
+    // From here on it is all put in place at once.
+    for (const l of this.lights) { const i = this.stage.lamps.indexOf(l); if (i !== -1) this.stage.lamps.splice(i, 1); }
+    this.stage.lamps.push(...lights);
+    this.lights = lights;
+    this.smoke = smoke;
+    if (names) {
+      this.titles = titles;
+      for (const m of this.names.children as Mesh<BufferGeometry,MeshBasicMaterial>[]) {
+        m.material.map?.dispose(); m.material.dispose(); m.geometry.dispose();
+      }
+      this.names.clear();
+      if (names.children.length) this.names.add(...names.children);
+
+    }
+    this.extras?.removeFromParent();
+    this.extras?.geometry.dispose();
+    this.extras = extras;
+    if (extras) this.group.add(extras);
+    this.wheels.length = 0;
+    for (const mesh of this.pool.values()) { mesh.visible = false; mesh.count = 0; }
+    for (const { key, seed, stamps, places, tints } of batches) {
+      const mesh = this.fill(key, this.shape(stamps[0]!.kind, seed), stamps.length, places, tints);
+      if (stamps[0]!.kind === 'wheel') for (const [i, stamp] of stamps.entries()) if (!stamp.dry) this.wheels.push({ mesh, i, stamp });
+    }
+    this.carriers = carriers ? this.fill('carrier0', this.shape('carrier', 0), carriers) : null;
+    this.smokeMesh = this.lodges.length ? this.fill('smoke', this.shape('smoke', 0), smoke.length * 3 + 6) : null;
   }
   private shape(kind: Shape, seed: number): BufferGeometry {
     const key = kind + seed;
@@ -341,12 +430,10 @@ export class HomeView {
     }
     return g;
   }
-  private batch(group: Group, stamps: Stamp[], k: Kit): void {
-    this.extras?.removeFromParent();
-    this.extras?.geometry.dispose();
-    this.extras = null;
-    this.wheels.length = 0;
-    for (const child of [...group.children]) { if (child === this.names) continue; group.remove(child); (child as InstancedMesh).dispose(); }
+  private *batch(stamps: Stamp[], k: Kit): Generator<void, { batches: Batch[]; extras: Mesh<BufferGeometry> | null }> {
+    // Only when the hands could not carve ahead. Then each shape waits its turn here.
+    for (const s of stamps) if (!this.geometries.has(s.kind + 0)) { yield; this.shape(s.kind, 0); }
+    yield;
     const batches = new Map<string, Stamp[]>();
     for (const s of stamps) {
       const seed = tier === 'high' ? (s.seed ?? 0) : 0, key = s.kind + seed;
@@ -372,6 +459,7 @@ export class HomeView {
       for (const [key,list] of still) {
         if (batches.size < limit) break;
         for (const s of list) {
+          yield;
           const base = this.shape(s.kind,0), shape = s.color ? base.clone() : base;
           if (s.color) {
             const attr = shape.attributes.color;
@@ -384,23 +472,26 @@ export class HomeView {
         batches.delete(key);
       }
     }
+    let extras: Mesh<BufferGeometry> | null = null;
     if (k.size) {
-      this.extras = new Mesh(k.build(),this.wood);
-      this.extras.receiveShadow = true;
-      group.add(this.extras);
+      extras = new Mesh(k.build(),this.baked);
+      extras.receiveShadow = true;
+      yield;
     }
+    const filled: Batch[] = [];
     for (const stamps of batches.values()) {
-      const first = stamps[0]!, m = new InstancedMesh(this.shape(first.kind, separate && tier === 'high' ? (first.seed ?? 0) : 0), this.wood, stamps.length);
-      m.receiveShadow = true;
-      m.castShadow = tier !== 'low';
-      m.frustumCulled = false;
-      const colored = stamps.some(s => s.color);
+      const first = stamps[0]!, seed = separate && tier === 'high' ? (first.seed ?? 0) : 0;
+      const places = new Float32Array(stamps.length * 16), tints = new Float32Array(stamps.length * 3);
+      if (!this.geometries.has(first.kind + seed)) { this.shape(first.kind, seed); yield; }
       for (const [i, s] of stamps.entries()) {
-        if (s.kind === 'wheel' && !s.dry) this.wheels.push({mesh:m,i,stamp:s});
-        m.setMatrixAt(i, this.mat.compose(s.at, this.rot.setFromAxisAngle(upright, s.yaw), s.scale));
-        if (colored) m.setColorAt(i, s.color ? stain.set(s.color).lerp(white, .54) : white);
+        if (i % 60 === 59) yield;
+        this.mat.compose(s.at, this.rot.setFromAxisAngle(upright, s.yaw), s.scale).toArray(places, i * 16);
+        (s.color ? stain.set(s.color).lerp(white, .54) : white).toArray(tints, i * 3);
       }
-      group.add(m);
+      filled.push({ key: first.kind + seed, seed, stamps, places, tints });
+      yield;
     }
+    return { batches: filled, extras };
   }
 }
+

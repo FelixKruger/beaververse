@@ -1,4 +1,5 @@
 // Who is who. Names stand over heads, slide politely along the edges, and keep out of the middle of the picture.
+import { pane } from './pane.ts';
 import type { Tag } from './contract.ts';
 import { cut } from './cut.ts';
 import { clamp, h } from './dom.ts';
@@ -16,6 +17,20 @@ export class Tags {
   /** Speech is read aloud from here, because the slips themselves never stop moving. */
   readonly heard = h('div', { class: 'aloud', 'aria-live': 'polite' });
   private readonly held = new Map<string, Held>();
+  private last: [Tag[], Bounds, Bounds[]] | null = null;
+  private readonly watch = new ResizeObserver((all) => {
+    const grown = new Set<Held>();
+    for (const { target } of all) {
+      const el = target as HTMLElement, w = el.offsetWidth, h = el.offsetHeight, e = [...this.held.values()].find((q) => q.el === el);
+      if (e && w && h && (w !== e.w || h !== e.h)) { e.w = w; e.h = h; grown.add(e); }
+    }
+    if (!grown.size || !this.last) return;
+    // Place them once more for the same picture, now that their size is known. The others only carry on.
+    for (const e of this.held.values()) if (grown.has(e)) e.seen = -9; else if (e.seen === this.round) e.seen--;
+    this.round--;
+    this.show(...this.last);
+
+  });
   private round = 0;
 
   private make(id: string, kind0: Tag['kind']): Held {
@@ -26,22 +41,25 @@ export class Tags {
     this.el.append(el);
     const t: Held = { el, who, name, kind, says, string, sig: '', w: 0, h: 0, dx: 0, dy: 0, seen: 0 };
     this.held.set(id, t);
+    this.watch.observe(el);
     return t;
   }
 
   /** `keep` is where the other furniture is. */
   show(list: Tag[], area: Bounds, keep: Bounds[]): void {
     this.round++;
-    const W = innerWidth, H = innerHeight, small = Math.min(W, H) < 500;
+    const W = pane.w, H = pane.h, small = Math.min(W, H) < 500;
     const middle: Bounds = { l: W * (small ? 0.3 : 0.34), r: W * (small ? 0.7 : 0.66), t: H * (small ? 0.36 : 0.32), b: H * 0.55 };
     const placed: Bounds[] = [...keep];
     const near = [...list].sort((a, b) => (b.says ? 1 : 0) - (a.says ? 1 : 0) || b.near - a.near).slice(0, small ? 7 : 14);
+    // Write what has changed first. The page measures it when it lays itself out, and then they are put in place, before anybody has seen them.
+    for (const t of near) if (this.wanted(t)) this.fill(this.held.get(t.id) ?? this.make(t.id, t.kind), t);
+    this.last = [list, area, keep];
+
     for (const t of near) {
       const off = t.x < 0 || t.x > W || t.y < 0 || t.y > H;
-      // Somebody out of sight matters only when they are talking, or when they are yours.
-      if ((off && !t.says && !t.mine) || t.near < 0.1) continue;
-      const e = this.held.get(t.id) ?? this.make(t.id, t.kind);
-      this.fill(e, t);
+      if (!this.wanted(t)) continue;
+      const e = this.held.get(t.id)!;
       const k = 0.84 + 0.16 * t.near, w = e.w * k, hh = e.h * k;
       const ax = clamp(t.x, area.l, area.r), ay = clamp(t.y, area.t, area.b);
       const x = clamp(ax - w / 2, area.l, area.r - w), y = clamp(ay - hh - 8, area.t, area.b - hh);
@@ -72,9 +90,13 @@ export class Tags {
     for (const [id, e] of this.held) {
       const on = e.seen === this.round;
       if (e.el.hidden === on) e.el.hidden = !on;
-      if (this.round - e.seen > 600) { e.el.remove(); this.held.delete(id); }
+      if (this.round - e.seen > 600) { this.watch.unobserve(e.el); e.el.remove(); this.held.delete(id); }
     }
   }
+
+  /** Somebody out of sight matters only when they are talking, or when they are yours. */
+  private wanted(t: Tag): boolean { return t.near >= 0.1 && (!!t.says || !!t.mine || (t.x >= 0 && t.x <= pane.w && t.y >= 0 && t.y <= pane.h)); }
+
 
   private fill(e: Held, t: Tag): void {
     const sig = `${t.name}|${t.kind}|${t.live}|${t.says ?? ''}|${t.mine}`;
@@ -93,7 +115,5 @@ export class Tags {
     if (t.says) e.says.append(t.says);
     e.says.hidden = !t.says;
     if (spoke && !t.announced && !(t.mine && t.kind === 'person')) this.heard.textContent = t.name ? `${t.name}: ${t.says}` : t.says!;
-    e.w = e.el.offsetWidth;
-    e.h = e.el.offsetHeight;
   }
 }

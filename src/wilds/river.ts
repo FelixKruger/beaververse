@@ -4,12 +4,15 @@ import { valleyMaps, VALLEY_GLSL } from '../engine/land.ts';
 import { GLSL_WORLD, U } from '../engine/uniforms.ts';
 import { quality } from '../engine/quality.ts';
 import { rippleTexture } from '../engine/water.ts';
+import { finish } from '../engine/slices.ts';
 
 /** Across, along and down: keep the stream's coordinates as it tips over each ledge. */
-export function river() {
+export const river = () => finish(riverSteps());
+export function* riverSteps(): Generator<void, Mesh<BufferGeometry, ShaderMaterial>> {
+
   const pos: number[] = [], data: number[] = [], indices: number[] = [];
   const join = (a: number, n: number) => indices.push(a,a+n,a+1,a+1,a+n,a+n+1);
-  RUNS.forEach((source,which) => {
+  for (const [which,source] of RUNS.entries()) {
     // Round each corner of the fast runs with a quadratic through the two midpoints.
     const line:LinePoint[]=[];
     source.forEach((p,i)=>{
@@ -29,7 +32,9 @@ export function river() {
       const across=(j/cols*2-1)*(endW+2.4), x=endX+across, z=brink(x);
       return { x,z,across,y:wildWater(x,z,WORLD.below) ?? endY };
     }) : [];
-    line.forEach(([x,z,y,w],i) => {
+    yield;
+    for (const [i,[x,z,y,w]] of line.entries()) {
+      if (i%8===7) yield;
       const a = line[Math.max(0,i-1)], b = line[Math.min(line.length-1,i+1)];
       const dx = b[0]-a[0], dz = b[1]-a[1], len = Math.hypot(dx,dz);
       const speed = Math.min(1,(a[2]-b[2])/len*2.4);
@@ -47,8 +52,8 @@ export function river() {
         data.push(across,run,speed,0);
         if (i && j) join(k-cols-2,cols+1);
       }
-    });
-    if (which !== 1) return;
+    }
+    if (which !== 1) continue;
     // A continuous turning lip. Split the curtain into longer and shorter veils below.
     for(let i=1;i<=30;i++) for(let j=0;j<=cols;j++) {
       const t=i/30, k=pos.length/3, {x,y,z,across}=lip[j];
@@ -56,7 +61,8 @@ export function river() {
       data.push(across,run+64*t*t+6*t,1,3);
       if(j) join(k-cols-2,cols+1);
     }
-  });
+    yield;
+  }
   for (const [x,z,y,r,type] of [[-205,232,SOG,128,1],[OLD_LAKE.x,OLD_LAKE.z,0,100,2]]) {
     const k = pos.length/3;
     for (const v of [-r,r]) for(const u of [-r,r]) {
@@ -68,6 +74,8 @@ export function river() {
   g.setAttribute('position',new BufferAttribute(new Float32Array(pos),3));
   g.setAttribute('course',new BufferAttribute(new Float32Array(data),4));
   g.setIndex(indices);
+  yield;
+
   const m = new ShaderMaterial({
     uniforms: { ...U, ...valleyMaps, ripple: { value: rippleTexture() } },
     defines: { LAMPS: quality.lamps }, side: DoubleSide,

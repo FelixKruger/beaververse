@@ -1,4 +1,6 @@
 import { BufferAttribute, Matrix4, Mesh, MeshDepthMaterial, RGBADepthPacking, Sphere, Vector3 } from 'three';
+import type { BufferGeometry } from 'three';
+
 import { Kit, type Look } from '../../engine/kit.ts';
 import { makePaint } from '../../engine/paint.ts';
 import { VALLEY_GLSL, valleyMaps } from '../../engine/land.ts';
@@ -56,30 +58,33 @@ export class Skin extends Kit {
     this.tris(p,ns,uv,idx,look);
   }
 
-  mesh(palette:Matrix4[]):Mesh {
+  shape():BufferGeometry {
     this.bind();
-    const geo=this.build(), mat=makePaint({local:true}), depth=new MeshDepthMaterial({depthPacking:RGBADepthPacking});
-    geo.setAttribute('aJoint',new BufferAttribute(new Uint8Array(this.joints),1));
-    geo.boundingSphere=new Sphere(new Vector3(0,14,2),37);
-    for(const m of [mat,depth]) {
-      const paint=m.onBeforeCompile.bind(m);
-      m.onBeforeCompile=(s,r)=>{
-        paint(s,r);
-        s.uniforms.uBone={value:palette};
-        Object.assign(s.uniforms,valleyMaps);
-        s.vertexShader=VALLEY_GLSL+'\nattribute float aJoint; uniform mat4 uBone['+bones+'];\n'+s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n'+bend);
-        if(m===mat) {
-          s.vertexShader=s.vertexShader.replace('vec3 paintN = objectNormal;', 'vec3 paintN = mix(objectNormal,mat3(m)*objectNormal,w);');
-          s.fragmentShader=s.fragmentShader.replace('dist * uFog.x * reach','dist * uFog.x * reach * mix(1.,.52,smoothstep(120.,420.,dist))');
-        }
-      };
-      m.customProgramCacheKey=()=>m===mat?'hill':'hill-depth';
-    }
-    const mesh=new Mesh(geo,mat);
-    mesh.customDepthMaterial=depth;
-    mesh.castShadow=mesh.receiveShadow=true;
-    return mesh;
+    return this.build().setAttribute('aJoint',new BufferAttribute(new Uint8Array(this.joints),1));
   }
+}
+
+export function dressed(geo:BufferGeometry,palette:Matrix4[]):Mesh {
+  const mat=makePaint({local:true}), depth=new MeshDepthMaterial({depthPacking:RGBADepthPacking});
+  geo.boundingSphere=new Sphere(new Vector3(0,14,2),37);
+  for(const m of [mat,depth]) {
+    const paint=m.onBeforeCompile.bind(m);
+    m.onBeforeCompile=(s,r)=>{
+      paint(s,r);
+      s.uniforms.uBone={value:palette};
+      Object.assign(s.uniforms,valleyMaps);
+      s.vertexShader=VALLEY_GLSL+'\nattribute float aJoint; uniform mat4 uBone['+bones+'];\n'+s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n'+bend);
+      if(m===mat) {
+        s.vertexShader=s.vertexShader.replace('vec3 paintN = objectNormal;', 'vec3 paintN = mix(objectNormal,mat3(m)*objectNormal,w);');
+        s.fragmentShader=s.fragmentShader.replace('dist * uFog.x * reach','dist * uFog.x * reach * mix(1.,.52,smoothstep(120.,420.,dist))');
+      }
+    };
+    m.customProgramCacheKey=()=>m===mat?'hill':'hill-depth';
+  }
+  const mesh=new Mesh(geo,mat);
+  mesh.customDepthMaterial=depth;
+  mesh.castShadow=mesh.receiveShadow=true;
+  return mesh;
 }
 
 const move=new Matrix4();

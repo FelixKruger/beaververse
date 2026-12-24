@@ -59,6 +59,8 @@ function* signs({k,group}:Yard){
   const canvas=document.createElement('canvas');
   canvas.width=2048;canvas.height=2048;
   const ctx=canvas.getContext('2d')!;
+  ctx.clearRect(0,0,1,1);
+  yield;
   let row=0;
   function* post(x:number,z:number,arrows:Direction[]){
     const [,y]=ground(x,z);

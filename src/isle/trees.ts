@@ -222,7 +222,7 @@ export class Grove {
       if (!ids.length) continue;
       const put = (mesh: Mesh, name: string) => { mesh.name = name; mesh.castShadow = true; mesh.receiveShadow = name !== 'leaves'; this.meshes.push({ mesh: mesh as InstancedMesh, ids }); this.group.add(mesh); };
       const blank = ids.map(() => new Matrix4());
-      if (s.wood) put(new InstancedMesh(s.wood, paint({ local: true }), ids.length), 'trunks');
+      if (s.wood) put(new InstancedMesh(s.wood, paint({ local: true }, true), ids.length), 'trunks');
       if (s.glass) put(new InstancedMesh(s.glass, crystalMaterial(), ids.length), 'crystals');
       if (s.crown) { const m = canopy(s.crown, 'broad', blank); m.material = parting(m.material as ShaderMaterial); put(m, 'leaves'); }
     }

@@ -5,6 +5,7 @@ import type { Game } from './game.ts';
 import type { Interest } from './interest.ts';
 import { LEAK_WORDS as W } from './leak-words.ts';
 import { smoothstep } from '../engine/noise.ts';
+import { inTurn } from '../engine/slices.ts';
 import { U } from '../engine/uniforms.ts';
 import { wear } from '../play/hats.ts';
 import type { Shot } from '../play/eye.ts';
@@ -48,10 +49,11 @@ export class LeakGame {
 
   /** Fetched once the town stands, so that nobody waits for it at the gate. */
   async build(): Promise<void> {
-    const { LeakScene } = await import('../town/leak.ts'), { g } = this, scene = new LeakScene();
+    const { LeakScene } = await import('../town/leak.ts'), { g } = this, scene = await inTurn(() => new LeakScene());
     scene.words = W.plank;
     scene.hatOf = (by) => (by === g.myId ? g.save.coat.hat : g.others.all.get(by)?.person.coat.hat ?? null);
     scene.warm(true); await g.stage.prepare(scene.group); scene.warm(false);
+    await g.stage.prepare((await inTurn(() => scene.brew())).group);
     g.town.group.add(scene.group);
     g.town.pond.unmirrored.push(...scene.unmirrored);
     this.scene = scene;

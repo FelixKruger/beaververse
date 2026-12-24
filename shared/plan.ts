@@ -1,7 +1,10 @@
 // Where everything in Nearly stands. Metres. x is east, y is up, z is south, so the tree is ahead of you at -z.
 // Pure numbers: the browser builds from this, the server checks spots against it.
+import { rng } from './noise.ts';
 import { POND } from './pond.ts';
-import { inWilds, wildHeight } from './wilds.ts';
+import { GREENS, SLINGS } from './far-places.ts';
+import { bankAt, inWilds, reserved, roadDistance, wildHeight, wildWater, zoneAt } from './wilds.ts';
+import type { ValleyTree } from './wilds.ts';
 
 export type P3 = [number, number, number];
 const TAU = Math.PI * 2;
@@ -176,3 +179,18 @@ export function inTown(x: number, z: number): boolean {
 }
 /** Town and the far valley: everywhere a beaver may go on foot. */
 export const inWorld = (x: number, z: number): boolean => inTown(x, z) || inWilds(x, z);
+/** The town's own wood thins out into the meadow. Seen from high above it must not end like a carpet. */
+export function* outskirts(seed = 8904): Generator<ValleyTree> {
+  const rand = rng(seed);
+  for (let z0 = -58; z0 < 112; z0 += 6) for (let x0 = -198; x0 < 198; x0 += 6) {
+    const x = x0 + rand() * 4.8, z = z0 + rand() * 4.8, luck = rand(), kind = rand(), grown = rand(), tint = rand(), yaw = rand() * Math.PI * 2;
+    if (Math.max(Math.abs(x), Math.abs(z)) < 97.5 || luck > 0.62 * (1 - ease(96, 192, Math.hypot(x, z - 6))) + 0.04) continue;
+    // North of the dam is the lake.
+    if (Math.abs(Math.atan2(x - DAM.x, DAM.z - z)) < 1.7 || creekDistance(x, z) < 5 || roadDistance(x, z) < 5.3 || bankAt(x, z) < 3) continue;
+    if (GREENS.some(([a, b]) => Math.hypot(x - a, z - b) < 46) || reserved(x, z, 4) || SLINGS.some((s) => [s.from, s.to].some(([a, b]) => Math.hypot(x - a, z - b) < 6))) continue;
+    const y = groundHeight(x, z), zone = zoneAt(x, z);
+    if (!zone || y > 60 || y < -2 || wildWater(x, z, y) !== null || Math.hypot(groundHeight(x + 1, z) - y, groundHeight(x, z + 1) - y) > 0.8) continue;
+    const species = kind < 0.58 ? 'pine' : 'oak', size = 0.68 + grown * 0.62;
+    yield { x, z, y, size, zone, species, tint, yaw, solid: { x, z, r: size * (species === 'oak' ? 0.52 : 0.34), y0: y - 1, y1: y + 6 * size } };
+  }
+}

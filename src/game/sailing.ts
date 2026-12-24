@@ -10,8 +10,10 @@ import type { IsleAction, MyIsle } from '../ui/contract.ts';
 import { buildIsle } from '../isle/build.ts';
 import { fetchIsle, isleFile } from '../isle/github.ts';
 import { currentTown, elsewhere, saveKey } from '../net/town.ts';
-import { dream, ISLE_STARTERS } from '../../shared/isle-words.ts';
+import { lookUp } from '../make/book.ts';
+import type { Dream } from '../../shared/isle-words.ts';
 import { newId } from '../../shared/small.ts';
+
 import { ISLE } from '../ui/words.ts';
 import type { OwnIsle, RemovedIsle } from '../../shared/protocol.ts';
 import { decent, plainIsle, readIsle, WAYS } from '../../shared/isle.ts';
@@ -171,10 +173,11 @@ export class Sailing implements Ground {
   }
 
   /** Words become a place, or change the one you are standing in. */
-  dream(text: string): void {
-    const { game } = this, from = !this.creating && this.mine && this.isle ? this.isle : undefined, d = dream(text, Math.floor(Math.random() * 1e9), from);
+  dream(text: string): void { lookUp((book) => this.dreamt(text, book?.dream)); }
+  private dreamt(text: string, dream?: (words: string, seed: number, from?: Isle) => Dream): void {
+    const { game } = this, from = !this.creating && this.mine && this.isle ? this.isle : undefined, d = dream?.(text, Math.floor(Math.random() * 1e9), from);
     game.ui.compose(null); game.making.active = false;
-    if (!d.got.length) { game.ui.line(lines.isle.lost, 7); return; }
+    if (!d?.got.length) { game.ui.line(lines.isle.lost, 7); return; }
     const isle: Isle = from ? d.isle : { ...d.isle, things: [...d.isle.things], door: 'link' };
     const id = from ? this.where : this.add(isle);
     this.creating = false;

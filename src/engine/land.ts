@@ -237,7 +237,9 @@ export const Plant = { lawn: 0, arching: 1, meadow: 2, clover: 3, daisy: 4, blue
 export type PlantName = keyof typeof Plant;
 
 let plants: DataTexture | null = null;
-function plantAtlas(): DataTexture {
+const plantAtlas = (): DataTexture => plants ?? finish(plantSteps());
+/** Draw the plants ahead of time, a few at a go. */
+export function* plantSteps(): Generator<void, DataTexture> {
   if (plants) return plants;
   const S = tier === 'low' ? 128 : 256, c = document.createElement('canvas'), rand = rng(41);
   c.width = c.height = S * 4;
@@ -265,18 +267,23 @@ function plantAtlas(): DataTexture {
       blade(x, len, x * fan + r(-0.1, 0.1), wid * r(0.7, 1.25), grey(lowGrey + v), grey(0.82 + v));
     }
   };
+  yield;
   cell('lawn', () => tuft(46, 0.42, 0.92, 0.40, 0.019, 0.35));
+  yield;
   cell('arching', () => tuft(24, 0.40, 0.88, 0.26, 0.030, 0.95));
+  yield;
   cell('meadow', () => {
     tuft(26, 0.35, 0.72, 0.36, 0.015, 0.4);
     for (let k = 0; k < 11; k++) { const x = r(-0.32, 0.32), t = x * 1.25 + r(-0.05, 0.05), y = r(0.66, 0.95); stem(x, t, y, 0.007, grey(0.70)); for (let j = 0; j < 7; j++) dot(t + (j % 2 ? 0.010 : -0.010) - (t - x) * 0.05 * j, y - j * 0.019, 0.010, 0.017, j % 2 ? -0.5 : 0.5, grey(0.93 - j * 0.02)); }
   });
+  yield;
   cell('clover', () => {
     for (let k = 0; k < 40; k++) { const x = r(-0.42, 0.42), y = r(0.10, 0.52) * (1 - Math.pow(Math.abs(x) / 0.5, 2) * 0.6), v = 0.44 + 0.42 * (k / 40); stem(x * 0.7, x, y, 0.008, grey(0.4)); for (let j = 0; j < 3; j++) { const a = j * 2.094 + r(0, 0.6); dot(x + Math.cos(a) * 0.036, y + Math.sin(a) * 0.028, 0.038, 0.029, a, grey(v + r(-0.04, 0.06))); } }
   });
   const GREENS = ['#4c7a38', '#5f8f3c', '#77a344', '#8fb850'];
   const green = () => GREENS[Math.floor(rand() * 4)]!;
   const undergrowth = (n: number, hi: number) => { for (let k = 0; k < n; k++) { const x = r(-0.34, 0.34); blade(x, r(hi * 0.4, hi), x * 0.5 + r(-0.1, 0.1), 0.020, '#3f6a34', green()); } };
+  yield;
   cell('daisy', () => {
     undergrowth(26, 0.42);
     for (let k = 0; k < 9; k++) {
@@ -286,10 +293,12 @@ function plantAtlas(): DataTexture {
       dot(q, y, s * 0.34, s * 0.30 * flat + 0.004, 0, '#f2b632'); dot(q - 0.004, y + 0.004, s * 0.17, s * 0.13, 0, '#ffdc6a');
     }
   });
+  yield;
   cell('bluebell', () => {
     undergrowth(24, 0.46);
     for (let k = 0; k < 8; k++) { const x = -0.34 + (k / 7) * 0.68, q = x + r(-0.05, 0.09), y = r(0.50, 0.90); stem(x, q, y, 0.009, '#55803c'); for (let j = 0; j < 7; j++) { const side = j % 2 ? 1 : -1; dot(q + side * 0.026 - (q - x) * j * 0.05, y - 0.02 - j * 0.038, 0.020, 0.027, side * 0.4, j % 3 ? '#6f86e0' : '#95a8f2'); dot(q + side * 0.030 - (q - x) * j * 0.05, y - 0.038 - j * 0.038, 0.017, 0.008, 0, '#b6c2fb'); } }
   });
+  yield;
   cell('foxglove', () => {
     for (let k = 0; k < 16; k++) { const x = r(-0.10, 0.10); blade(x, r(0.12, 0.27), x * 2.4 + r(-0.12, 0.12), 0.048, '#3c6636', green()); }
     const bell = (x: number, y: number, turn: number, s: number, hue: string) => {
@@ -305,6 +314,7 @@ function plantAtlas(): DataTexture {
       for (let j = 0; j < 6; j++) dot(x + (j % 2 ? 0.007 : -0.007) * s, top - 0.004 - j * 0.010, 0.008 * s, 0.011 * s, 0, j < 3 ? '#a9c066' : '#a48bc8');
     }
   });
+  yield;
   cell('frond', () => {
     g.strokeStyle = grey(0.40); g.lineWidth = 0.022; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, 0.97); g.stroke();
     for (let k = 0; k < 22; k++) {
@@ -317,21 +327,26 @@ function plantAtlas(): DataTexture {
       }
     }
   });
+  yield;
   cell('reed', () => {
     for (let k = 0; k < 24; k++) { const x = r(-0.30, 0.30); blade(x, r(0.45, 0.94), x * 0.55 + r(-0.07, 0.07), 0.014, '#41683a', k % 3 ? '#7f9f4a' : '#a9b45c'); }
     for (const [x, q, y] of [[-0.18, -0.24, 0.80], [0.04, 0.07, 0.93], [0.20, 0.27, 0.72]] as const) { stem(x, q, y + 0.05, 0.010, '#86974c'); dot(q - (q - x) * 0.08, y - 0.03, 0.020, 0.072, -(q - x) * 0.5, '#7a4a2c'); dot(q - (q - x) * 0.08 - 0.006, y - 0.02, 0.007, 0.055, -(q - x) * 0.5, '#a96c40'); }
   });
+  yield;
   cell('leaf', () => {
     g.fillStyle = grey(0.56); g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(-0.52, 0.30, -0.44, 0.74, 0, 0.98); g.bezierCurveTo(0.44, 0.74, 0.52, 0.30, 0, 0); g.fill();
     g.fillStyle = grey(0.70); g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(0.52, 0.30, 0.44, 0.74, 0, 0.98); g.fill();
     g.strokeStyle = grey(0.86); g.lineWidth = 0.018; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, 0.95); g.stroke(); g.lineWidth = 0.009;
     for (let k = 1; k < 7; k++) for (const s of [-1, 1]) { g.beginPath(); g.moveTo(0, k * 0.12); g.quadraticCurveTo(s * 0.18, k * 0.12 + 0.05, s * 0.32 * Math.sin((k / 7) * 2.6 + 0.4), k * 0.12 + 0.17); g.stroke(); }
   });
+  yield;
   cell('buttercup', () => {
     undergrowth(22, 0.40);
     for (let k = 0; k < 9; k++) { const x = r(-0.36, 0.36), q = x + r(-0.05, 0.05), y = r(0.36, 0.78), s = r(0.030, 0.044); stem(x, q, y, 0.008, '#628f3e'); for (let j = 0; j < 5; j++) { const a = j * 1.2566 + k; dot(q + Math.cos(a) * s * 0.6, y + Math.sin(a) * s * 0.45, s * 0.55, s * 0.42, a, j % 2 ? '#ffd23e' : '#f5b82e'); } dot(q, y, s * 0.28, s * 0.22, 0, '#d98a20'); }
   });
+  yield;
   cell('heather', () => { for (let k = 0; k < 60; k++) { const x = r(-0.42, 0.42), y = r(0.20, 0.62) * (1 - Math.pow(Math.abs(x) / 0.5, 2) * 0.55); stem(x * 0.6, x, y, 0.007, '#5a6f3c'); for (let j = 0; j < 6; j++) dot(x + r(-0.012, 0.012), y - j * 0.022, 0.013, 0.012, 0, ['#c67fae', '#e0a3c6', '#a9609a'][j % 3]!); } });
+  yield;
   cell('bough', () => {
     g.strokeStyle = grey(0.34); g.lineWidth = 0.026; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, 0.95); g.stroke();
     for (let k = 0; k < 12; k++) {
@@ -344,6 +359,7 @@ function plantAtlas(): DataTexture {
     }
     for (let j = 0; j < 9; j++) { g.strokeStyle = grey(0.82); g.lineWidth = 0.012; g.beginPath(); g.moveTo(0, 0.86 + j * 0.008); g.lineTo((j - 4) * 0.012, 0.93 + j * 0.006); g.stroke(); }
   });
+  yield;
   cell('strand', () => {
     for (const [x0, x1] of [[-0.26, -0.20], [0.02, -0.03], [0.27, 0.21]] as const) {
       g.strokeStyle = grey(0.46); g.lineWidth = 0.010; g.beginPath(); g.moveTo(x0, 0); g.lineTo(x1, 0.93); g.stroke();
@@ -351,6 +367,7 @@ function plantAtlas(): DataTexture {
     }
   });
   // Whole trees for the far hills, light on the right as if the sun were low.
+  yield;
   cell('fir', () => {
     stem(0, 0, 0.3, 0.03, grey(0.30));
     for (let k = 0; k < 13; k++) {
@@ -359,6 +376,7 @@ function plantAtlas(): DataTexture {
     }
     g.fillStyle = grey(0.62); g.beginPath(); g.moveTo(-0.022, 0.80); g.lineTo(0.022, 0.80); g.lineTo(0, 0.97); g.fill();
   });
+  yield;
   cell('crown', () => {
     stem(0, 0.01, 0.4, 0.035, grey(0.30)); stem(0, -0.12, 0.45, 0.018, grey(0.30)); stem(0, 0.14, 0.42, 0.018, grey(0.30));
     for (const [cx, cy, cr] of [[-0.20, 0.46, 0.17], [0.22, 0.45, 0.17], [0.0, 0.42, 0.18], [-0.24, 0.62, 0.15], [0.24, 0.63, 0.15], [0.0, 0.62, 0.21], [-0.10, 0.78, 0.15], [0.12, 0.80, 0.14]] as const) for (let j = 0; j < 150; j++) {

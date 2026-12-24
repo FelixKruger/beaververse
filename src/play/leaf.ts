@@ -59,7 +59,7 @@ export class Leaves {
   private time = 0;
   private dt = 0;
   constructor(most = 48) {
-    this.mesh = new InstancedMesh(leafGeometry(), paint({ local: true, gobo: 0.2 }), most);
+    this.mesh = new InstancedMesh(leafGeometry(), paint({ local: true, gobo: 0.2 }, true), most);
     this.mesh.instanceMatrix.setUsage(DynamicDrawUsage); this.mesh.frustumCulled = false; this.mesh.castShadow = true; this.mesh.count = 0; this.mesh.visible = false; this.mesh.name = 'leaves';
   }
   begin(dt: number, time: number): void { this.round++; this.n = 0; this.time = time; this.dt = dt; }

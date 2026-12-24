@@ -18,7 +18,7 @@ export class Flocks {
       const k = new Kit(93);
       if (birds) { k.rock(0,0,0,0.07,0.07,0.2,{color:'#c8bda8',kind:'fur'},7); k.tube([[-0.6,0.1,-0.05],[0,0,0],[0.6,0.1,-0.05]],0.04,{color:'#b2aca1'},5); }
       else { k.rock(0,0,0,0.06,0.1,0.23,{color:'#b39c66',kind:'wet'},7); k.log([0,0,-0.18],[0,0,-0.35],0.045,0.11,{color:'#927c4f'},5); }
-      const n = birds ? (low ? 8 : 16) : (low ? 16 : 32), mesh = new InstancedMesh(k.build(), paint(), n), list: Bird[] = [];
+      const n = birds ? (low ? 8 : 16) : (low ? 16 : 32), mesh = new InstancedMesh(k.build(), paint({}, true), n), list: Bird[] = [];
       for(let i=0;i<n;i++) { const creek = !birds && i%3===0, a=i*2.39996, r=birds?8:creek?0.35:2; const x=birds?0:creek?9.4:0, z=birds?-60:creek?17:0; list.push({x:x+Math.sin(a)*r,z:z+Math.cos(a)*r,vx:Math.cos(a)*0.6,vz:-Math.sin(a)*0.6,homeX:x,homeZ:z,y:birds?19+(i%4)*0.7:creek?CREEK_LEVEL-0.22:POND.water-0.3}); }
       mesh.frustumCulled = false; this.group.add(mesh); this.schools.push({mesh,list,birds});
     }

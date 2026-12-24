@@ -66,10 +66,15 @@ export function peopleSheet(data: PeopleData, on: UiEvents): Node[] {
   return nodes;
 }
 
+/** The sign by the bell asks for these many times a second, and a clock face is expensive to make. */
+let told = { next: 0, words: '' };
 export const bellWords = (now: number): string => {
   const bell = bellAt(now);
-  return bell.active ? PEOPLE.bellActive : PEOPLE.bellNext(new Intl.DateTimeFormat(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' }).format(bell.next));
+  if (bell.active) return PEOPLE.bellActive;
+  if (told.next !== bell.next) told = { next: bell.next, words: PEOPLE.bellNext(new Intl.DateTimeFormat(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' }).format(bell.next)) };
+  return told.words;
 };
+
 
 function bellNote(now: number): HTMLElement {
   const add = () => {

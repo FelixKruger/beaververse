@@ -12,7 +12,8 @@ import type { Hole, How, Place } from '../../shared/leak.ts';
 import type { LeakNews } from '../../shared/leak-room.ts';
 import { groundHeight } from '../../shared/plan.ts';
 import type { P3 } from '../../shared/plan.ts';
-import { sketch } from '../../shared/sketch.ts';
+import { HAT_SHAPES } from '../../shared/hat-shapes.ts';
+
 import { depthAt, Flood } from './leak-flood.ts';
 import { bung, halos, lampPaper, mouth, plank, plugWithRope } from './leak-props.ts';
 import { FALL, fallTime, LeakWater } from './leak-water.ts';
@@ -33,10 +34,10 @@ export class LeakScene {
   readonly water = new LeakWater(MOST);
   /** Holes on show, including those that are just running dry. */
   readonly shown = new Map<number, Shown>();
-  private readonly mouths = new InstancedMesh(mouth(), paint(), MOST);
-  private readonly bungs = new InstancedMesh(bung(), paint({ local: true }), BUNGS);
+  private readonly mouths = new InstancedMesh(mouth(), paint({}, true), MOST);
+  private readonly bungs = new InstancedMesh(bung(), paint({ local: true }, true), BUNGS);
   private readonly bits: Bit[] = [];
-  private readonly lamps = new InstancedMesh(lampPaper(), paint(), LAMPS.length);
+  private readonly lamps = new InstancedMesh(lampPaper(), paint({}, true), LAMPS.length);
   private readonly halos = halos(LAMPS.length + RIMS * 8);
   private readonly glow: number[] = LAMPS.map(() => 0);
   private lit = new Map<number, { lit: number; done: boolean }>();
@@ -64,6 +65,10 @@ export class LeakScene {
   /** Everything it may ever show, visible for once, so that no shader is built in the middle of the fun. */
   warm(on: boolean): void { for (const m of [this.mouths, this.bungs, this.lamps, this.halos, ...this.water.meshes]) m.visible = on; }
 
+  /** The water for the square is made ahead too, but stays out of the town until it is needed. */
+  private spare: Flood | null = null;
+  brew(): Flood { return (this.spare ??= new Flood()); }
+
   // ---- what the room says
 
   /** `now` is the town's clock. Water that was already running when somebody arrives has been running for a while. */
@@ -82,7 +87,7 @@ export class LeakScene {
     this.lit = new Map(m.on?.stretches.map((s) => [s.id, { lit: s.lit, done: s.done !== undefined }]) ?? []);
     this.setHats(m); this.setPlank(m);
     const wet = m.flood > now;
-    if (wet && !this.flood) { this.flood = new Flood(); this.group.add(this.flood.group); if (first) this.flood.rise = 1; }
+    if (wet && !this.flood) { this.flood = this.spare ?? new Flood(); this.group.add(this.flood.group); if (first) this.flood.rise = 1; }
     if (this.flood) this.flood.on = wet;
   }
   private fresh(id: number, born: number): Shown {
@@ -93,9 +98,8 @@ export class LeakScene {
     const want = new Map(m.on?.holes.filter((h) => h.k === 'hat').map((h) => [h.p, h.by ?? '']) ?? []);
     for (const [p, view] of this.hats) if (!want.has(p)) { view.group.removeFromParent(); view.dispose(); this.hats.delete(p); }
     for (const [p, by] of want) if (!this.hats.has(p) && this.hats.size < 4) {
-      const hat = HATS.find((h) => h.id === this.hatOf(by)) ?? HATS[1], made = sketch(hat.words, { kind: 'hat', size: 0.55, seed: 11 });
-      if (!made) continue;
-      const view = buildThing(made.thing), at = HOLES[p]!, d = waterWay(at);
+      const hat = HATS.find((h) => h.id === this.hatOf(by)) ?? HATS[1];
+      const view = buildThing(HAT_SHAPES[hat.id]!), at = HOLES[p]!, d = waterWay(at);
       view.group.position.set(at.at[0] + d[0] * 0.05, at.at[1] + d[1] * 0.05, at.at[2] + d[2] * 0.05); view.group.quaternion.copy(turnOf(at.yaw, at.pitch)).multiply(new Quaternion().setFromAxisAngle(X, Math.PI / 2)); view.group.scale.setScalar(1.3);
       this.group.add(view.group); this.hats.set(p, view);
     }

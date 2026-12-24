@@ -1,12 +1,14 @@
 import { Color, DoubleSide, Group, InstancedBufferAttribute, InstancedMesh, LinearMipmapLinearFilter, Matrix4, Mesh, OrthographicCamera, PlaneGeometry, Scene, ShaderMaterial, WebGLRenderTarget } from 'three';
 import { Vector3, type BufferGeometry, type WebGLRenderer } from 'three';
+import { outskirts } from '../../shared/plan.ts';
 import { forest, type Species, type ValleyTree } from '../../shared/wilds.ts';
 import { canopy, canopyGeometry, CARD_VERT, leafAtlas, type Puff } from '../engine/foliage.ts';
 import { Kit } from '../engine/kit.ts';
 import { makePaint } from '../engine/paint.ts';
 import { valleyMaps } from '../engine/land.ts';
 import { quality, tier } from '../engine/quality.ts';
-import { sliced } from '../engine/slices.ts';
+import { inTurn, sliced } from '../engine/slices.ts';
+
 import { U, GLSL_WORLD } from '../engine/uniforms.ts';
 import type { Walk } from '../engine/walk.ts';
 import { OAK, MAPLE, trunkGeometry } from '../town/wild.ts';
@@ -104,8 +106,7 @@ async function portraits(gl: WebGLRenderer, shapes: Specimen[]) {
   // Upload and draw one row between game frames. The rows occupy disjoint parts of the atlas.
   const trees = scene.children.slice();
   scene.clear();
-  for (let row = 0; row < shapes.length; row++) {
-    await new Promise<void>(ok => requestAnimationFrame(() => setTimeout(ok, 0)));
+  for (let row = 0; row < shapes.length; row++) await inTurn(() => {
     const alpha = gl.getClearAlpha(), previous = gl.getRenderTarget(), clear = gl.autoClear;
     target.texture.generateMipmaps = row === shapes.length - 1;
     scene.add(...trees.slice(row * 4, row * 4 + 4));
@@ -119,7 +120,7 @@ async function portraits(gl: WebGLRenderer, shapes: Specimen[]) {
       scene.clear();
     }
     performance.measure('build-tree-portraits', { start, end: performance.now() });
-  }
+  });
   wood.dispose(); foliage.dispose();
   return target.texture;
 }
@@ -223,13 +224,15 @@ function nearWood(group: Group, bark: BufferGeometry, leaves?: BufferGeometry) {
   return meshes;
 }
 
+function* allTrees() { yield* forest(); yield* outskirts(); }
+
 export async function woods(group: Group, gl: WebGLRenderer, walk: Walk) {
   const shapes=await sliced(specimens()), trees: ValleyTree[]=[];
   const transforms: Matrix4[]=[], pigments: Color[]=[], scale=new Vector3();
   const cells = new Map<number,number[]>();
   const key = (x: number, z: number) => Math.floor(x/64)*32+Math.floor(z/64);
   function* grow(){
-    for(const t of forest()) {
+    for(const t of allTrees()) {
       const k=key(t.x,t.z);
       if(!cells.has(k)) cells.set(k,[]);
       cells.get(k)!.push(trees.length);

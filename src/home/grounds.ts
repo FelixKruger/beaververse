@@ -1,6 +1,8 @@
 import { BufferAttribute, BufferGeometry, CanvasTexture, DataUtils, DoubleSide, Mesh, MeshBasicMaterial, SRGBColorSpace, type Group } from 'three';
 import { Kit, type Look } from '../engine/kit.ts';
 import { valleyMaps } from '../engine/land.ts';
+import { finish } from '../engine/slices.ts';
+
 import { GREENS, LOTS, type Lot } from '../../shared/far-places.ts';
 import { HOME_WORDS } from '../ui/home-words.ts';
 import { blossom } from './roofs.ts';
@@ -13,7 +15,8 @@ const sides = [-1, 1];
 // The fourth channel is the valley's blade height mask. Only mow once per loaded valley.
 // The height, walk surface and normals are untouched.
 let mown: typeof valleyMaps.uRelief.value;
-export function tendGrass() {
+export function tendGrass() { if (valleyMaps.uRelief.value !== mown) finish(mowing()); }
+export function* mowing(): Generator<void> {
   const map = valleyMaps.uRelief.value;
   if (!map || map === mown) return;
   mown = map;
@@ -26,6 +29,7 @@ export function tendGrass() {
     if (dye?.image.data && wear) dye.image.data[i] = Math.max(dye.image.data[i],wear);
   };
   for (const lot of LOTS) {
+    yield;
     const c = Math.cos(lot.yaw), s = Math.sin(lot.yaw);
     // The green is 29 metres from the plot centre. Bend the short trail
     // around its planting and join the common path at the water's edge.

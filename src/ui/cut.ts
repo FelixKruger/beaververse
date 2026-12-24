@@ -1,6 +1,7 @@
 // Nothing on the glass has a round corner. Paper, boards and cloth are bitten to shape here, in pairs of scoops,
 // because front teeth come in pairs.
 import { hashString, rng } from '../engine/noise.ts';
+import { finish } from '../engine/slices.ts';
 
 export type Stock = 'paper' | 'sheet' | 'card' | 'board' | 'bare' | 'night' | 'cloth' | 'hollow';
 export interface CutLook {
@@ -64,8 +65,8 @@ export function chewed(w: number, h: number, seed: number, bite: number, inset =
 
 const looks = new WeakMap<Element, { stock: Stock; look: CutLook; svg: SVGSVGElement; w: number; h: number }>();
 
-function draw(el: HTMLElement): void {
-  const s = looks.get(el), w = el.offsetWidth, h = el.offsetHeight;
+function draw(el: HTMLElement, w = el.offsetWidth, h = el.offsetHeight): void {
+  const s = looks.get(el);
   if (!s || !w || !h || (s.w === w && s.h === h)) return;
   s.w = w; s.h = h;
   const { stock, look } = s, seed = look.seed ?? 1, tall = Math.min(h, 60);
@@ -82,7 +83,12 @@ function draw(el: HTMLElement): void {
   s.svg.innerHTML = out;
 }
 
-const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver((all) => { for (const e of all) draw(e.target as HTMLElement); });
+const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver((all) => {
+  // Measure them all before the first one is redrawn.
+  const sizes = all.map(({ target }) => target as HTMLElement).map((el) => [el, el.offsetWidth, el.offsetHeight] as const);
+  for (const [el, w, h] of sizes) draw(el, w, h);
+});
+
 
 /** Give an element a body. It keeps its shape as its words grow. */
 export function cut<T extends HTMLElement>(el: T, stock: Stock, look: CutLook = {}): T {
@@ -141,12 +147,21 @@ function grain(size: number, base: string, dark: string, light: string): string 
   });
 }
 
+const SIZE = 220, rolls: Record<string, string> = {};
+const ROLLS: Record<string, () => string> = {
+  'nl-fibre': () => pulp(SIZE, '#ecdab4', '#a98753', '#fff3d6'), 'nl-card': () => pulp(SIZE, '#dcc494', '#96733f', '#f5e3b8'), 'nl-weave': () => pulp(SIZE, '#343c78', '#20264f', '#5964ac'),
+  'nl-grain': () => grain(SIZE, '#4a2d1d', '#2a170e', '#6e4730'), 'nl-plank': () => grain(SIZE, '#c4945e', '#94683d', '#dfb67e'),
+};
+/** Make the paper, cloth and wood ahead of time, one roll at a go. */
+export function* makeRolls(): Generator<void> { for (const [id, make] of Object.entries(ROLLS)) { rolls[id] ??= make(); yield; } }
+
 /** The patterns every cut piece is filled from. One hidden drawing for the whole page. */
 export function stockroom(): SVGSVGElement {
-  const svg = document.createElementNS(NS, 'svg'), size = 220;
+  finish(makeRolls());
+  const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('class', 'stockroom');
   svg.setAttribute('aria-hidden', 'true');
-  const roll = (id: string, href: string) => `<pattern id="${id}" width="${size}" height="${size}" patternUnits="userSpaceOnUse"><image href="${href}" width="${size}" height="${size}"/></pattern>`;
-  svg.innerHTML = `<defs>${roll('nl-fibre', pulp(size, '#ecdab4', '#a98753', '#fff3d6'))}${roll('nl-card', pulp(size, '#dcc494', '#96733f', '#f5e3b8'))}${roll('nl-weave', pulp(size, '#343c78', '#20264f', '#5964ac'))}${roll('nl-grain', grain(size, '#4a2d1d', '#2a170e', '#6e4730'))}${roll('nl-plank', grain(size, '#c4945e', '#94683d', '#dfb67e'))}</defs>`;
+  const roll = ([id, href]: [string, string]) => `<pattern id="${id}" width="${SIZE}" height="${SIZE}" patternUnits="userSpaceOnUse"><image href="${href}" width="${SIZE}" height="${SIZE}"/></pattern>`;
+  svg.innerHTML = `<defs>${Object.entries(rolls).map(roll).join('')}</defs>`;
   return svg;
 }

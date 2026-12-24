@@ -161,7 +161,8 @@ export const createUi: CreateUi = (root, on) => {
       if (look?.icon === 'bite') stick.drop();
       root.classList.toggle('chewing', look?.icon === 'bite');
       root.classList.toggle('carrying', look?.icon === 'drop');
-      if (was !== grip.el.hidden) measure();
+      if (was !== grip.el.hidden) requestAnimationFrame(measure);
+
     },
     prompt: (p) => notes.prompt(p, area, keep),
     ghost: (text) => notes.ghost(text),
@@ -183,7 +184,9 @@ export const createUi: CreateUi = (root, on) => {
       pegs.hidden = lamp.hidden = !show;
       root.classList.toggle('hud', show);
       if (!show) { tags.show([], area, keep); stick.drop(); }
-      measure();
+      // Everything has just moved. Ask where to once the page has laid it out by itself.
+      requestAnimationFrame(measure);
+
     },
   };
   measure();

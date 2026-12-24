@@ -306,17 +306,6 @@ export function* forest(seed = 8903): Generator<ValleyTree> {
     const r = size * (species === 'snag' ? .63 : species === 'oak' ? .52 : .34);
     yield { x,z,y,size,zone,species,tint: random(),yaw:random()*Math.PI*2, solid:{ x,z,r,y0:y-1,y1:y+6*size } };
   }
-  // The town's own wood thins out into the meadow. Seen from high above it must not end like a carpet.
-  const edge = rng(seed + 1);
-  for (let z0 = -58; z0 < 112; z0 += 6) for (let x0 = -198; x0 < 198; x0 += 6) {
-    const x = x0 + edge()*4.8, z = z0 + edge()*4.8, luck = edge(), kind = edge(), grown = edge(), tint = edge(), yaw = edge()*Math.PI*2, far = Math.hypot(x, z - 6);
-    if (Math.max(Math.abs(x), Math.abs(z)) < 97.5 || luck > .62*(1 - ease(96, 192, far)) + .04 || roadDistance(x,z) < 5.3 || bankAt(x,z) < 3) continue;
-    if (GREENS.some(([a,b]) => Math.hypot(x-a,z-b) < 46) || reserved(x,z,4) || SLINGS.some(s => [s.from,s.to].some(([a,b]) => Math.hypot(x-a,z-b) < 6))) continue;
-    const y = wildHeight(x,z), zone = zoneAt(x,z);
-    if (!zone || y > 60 || y < -2 || wildWater(x,z,y) !== null || Math.hypot(wildHeight(x+1,z)-y,wildHeight(x,z+1)-y) > .8) continue;
-    const species = kind < .58 ? 'pine' : 'oak', size = .68 + grown*.62;
-    yield { x,z,y,size,zone,species,tint,yaw, solid:{ x,z,r:size*(species === 'oak' ? .52 : .34),y0:y-1,y1:y+6*size } };
-  }
 }
 
 // ---- for feet ------------------------------------------------------------------------------------------------------

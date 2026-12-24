@@ -581,7 +581,7 @@ function bracket(y: Yard, k: Kit, world: World, x: number, h: number, z: number,
 }
 
 function* buildHomes(y: Yard): Generator<void> {
-  for (const o of HOMES) y.hang(o.s / ARC, o.h, 0, (k, world) => {
+  for (const o of HOMES) yield y.hang(o.s / ARC, o.h, 0, (k, world) => {
     const wood = tone(CHIPS[[1, 4, 0, 4][Math.abs(Math.round(o.s)) % 4]!]!, 1.05), seen = (x: number, h: number, z: number, shape: Shape, w: number, t: number, phase: number, extra: Parameters<typeof pane>[9] = {}) => { pane(k, x, h, z, shape, w, t, phase, tone(wood, 0.8), extra); y.glow(world(x, h + t / 2, z + 0.35), 0.7 + w * 1.5, phase, 0.6); };
     const pots = (x: number, h: number, z: number, w: number) => { plank(k, [x - w / 2, h - 0.12, z], [x + w / 2, h - 0.12, z], 0.24, 0.2, tone(TIMBER, 0.9)); for (let i = 0; i < 3; i++) y.flowers(world(x + (i / 2 - 0.5) * w * 0.8, h, z), 0.16, LOW ? 2 : 4); if (y.r() < 0.6) y.trail(world(x + w * 0.3, h - 0.1, z + 0.08), 0.26, 0.7); };
     if (o.kind === 'hole') {

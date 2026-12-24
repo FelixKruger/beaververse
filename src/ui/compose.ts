@@ -160,5 +160,5 @@ export function followKeyboard(root: HTMLElement): void {
   const set = () => { const kb = Math.max(0, innerHeight - v.height - v.offsetTop); root.style.setProperty('--kb', `${kb > 80 ? kb : 0}px`); root.classList.toggle('typing', kb > 80); };
   v.addEventListener('resize', set);
   v.addEventListener('scroll', set);
-  set();
+  requestAnimationFrame(set);
 }

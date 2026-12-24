@@ -6,9 +6,12 @@ import { Vector3, WebGLRenderTarget } from 'three';
 import { Stage } from '../engine/stage.ts';
 import { U } from '../engine/uniforms.ts';
 import { quality } from '../engine/quality.ts';
+import { pane } from '../ui/pane.ts';
+import { finish, inTurn, nowPlaying, sliced } from '../engine/slices.ts';
+
 import { Beaver } from '../play/beaver.ts';
 import { tickHats, wear } from '../play/hats.ts';
-import { Caddis } from '../play/caddis.ts';
+import { Caddis, shapeCaddis } from '../play/caddis.ts';
 import { Chew } from '../play/chew.ts';
 import { LogMesh } from '../play/log-mesh.ts';
 import { Eye } from '../play/eye.ts';
@@ -18,7 +21,9 @@ import { Input } from '../play/input.ts';
 import { Me } from '../play/me.ts';
 import { Nudges } from '../play/nudges.ts';
 import { finishable, INTRO, WHERE } from '../play/nudges.ts';
+import { fetchBook } from '../make/book.ts';
 import { buildThing } from '../make/build.ts';
+
 import type { Nudge, Scene as NudgeScene } from '../play/nudges.ts';
 import { Bringing } from './bringing.ts';
 import { LIGHT } from '../ui/agent-words.ts';
@@ -172,11 +177,11 @@ export class Game {
   private offer: Offer | null = null;
 
   private readonly root: HTMLElement;
-  constructor(canvas: HTMLCanvasElement, root: HTMLElement, flume?: Flume, carved?: Map<string, Promise<void>>) {
+  constructor(canvas: HTMLCanvasElement, root: HTMLElement, flume?: Flume, carved?: Map<string, Promise<void>>, stage = new Stage(canvas)) {
     this.root = root;
     let buildAt = performance.now();
     this.arrival.advance((window as unknown as {__early?:{progress:number}}).__early?.progress ?? 0);
-    this.stage = new Stage(canvas);
+    this.stage = stage;
     this.town = new Town(this.stage, flume, carved);
     performance.measure('opening-stage-flume', {start:buildAt,end:performance.now()}); buildAt=performance.now();
     this.eye = new Eye(this.stage.camera);
@@ -301,10 +306,19 @@ export class Game {
     const folkAt = performance.now();
     await this.folk.build();
     performance.measure('build-folk',{start:folkAt,end:performance.now()});
+    // Nothing joins the picture before the graphics driver knows it.
+    for (const thing of [this.folk.group, this.gift.mesh, ...this.pile.map((l) => l.mesh)]) await this.stage.prepare(thing);
     this.town.group.add(this.folk.group);
-    this.settleIn();
+    await sliced(this.settling());
+
     await prepareOpeningSound();
+    await sliced(this.ears.prepare());
+
     const rideLog = this.beaver.prepareRide();
+    // What the first moment in town would otherwise make on the spot: your light, and everything you could walk up to.
+    const light = await inTurn(() => shapeCaddis());
+    await inTurn(() => this.interests());
+    await this.stage.prepare(light);
     await this.stage.prepare(this.stage.scene);
     // Exercise both water targets, shadow depths and post passes before accepting a ride.
     const warm = new WebGLRenderTarget(1, 1);
@@ -325,8 +339,11 @@ export class Game {
     warm.dispose();
     this.eye.cut();
     this.arrival.finish();
+    nowPlaying();
     if (this.arrival.requested === 'quiet') this.slipIn();
     else if (this.arrival.requested === 'ride') this.go();
+    void fetchBook().catch(() => undefined);
+    void this.homes.view.stock();
     void this.leak.build();
     void this.town.outward().then(() => Promise.all([import('../quest/play.ts'), import('../nest/play.ts')])).then(([{ QuestPlay }, { NestPlay }]) => { this.quests = new QuestPlay(this); if (this.town.nest) this.nest = new NestPlay(this, this.town.nest); });
   }
@@ -349,17 +366,22 @@ export class Game {
     m.position.set(x, y, at); m.rotation.set(Math.sin(this.time * 0.9) * 0.25, 0.5 + Math.sin(this.time * 0.4) * 0.3, Math.sin(this.time * 1.3) * 0.06);
   }
 
-  private settleIn(): void {
+  private settleIn(): void { finish(this.settling()); }
+  private *settling(): Generator<void> {
     if (!this.pile[0]!.mesh.parent) this.pile.forEach((l, i) => { l.mesh.position.set(PILE.x + (i === 2 ? 0 : (i - 0.5) * 0.06), [0.21, 0.21, 0.575][i]!, PILE.z + [-0.225, 0.225, 0][i]!); l.mesh.rotation.set(i, 0.25 + i * 0.05, 0, 'YXZ'); this.town.group.add(l.mesh); });
     if (!this.gift.mesh.parent) this.town.group.add(this.gift.mesh);
     this.plonk.attach(this.town.plonk);
     this.town.pond.hueOf = (by) => this.rim.find((l) => l.by === by)?.mark ?? null;
     this.town.pond.setRim(this.rim);
     this.town.tree.setBands(this.bands);
+    yield;
     this.town.far.set(this.isles);
+    yield;
     this.town.village.wishTags(this.wishes.length);
+    yield;
     this.sign.attach(this.town.village.group);
     this.sign.write(this.logs, this.contributions.data.together ?? null);
+    yield;
     this.town.floats.set(this.contributions.data.together?.finished ?? 0);
     this.making.setThings(this.things);
     this.making.hatAtLast();
@@ -1408,11 +1430,19 @@ export class Game {
   }
 
   /** Offer whatever is beside you, once you have slowed down enough to mean it. */
+  /** Everything one could walk up to, looked up again every tenth of a second or few steps, not for every picture. */
+  private inReach(): Interest[] {
+    const { reach, me } = this, state = `${this.phase}${!!this.carried}`;
+    if (this.time > reach.until || state !== reach.state || me.at.distanceToSquared(reach.at) > 0.04) { reach.list = this.interests(); reach.until = this.time + 0.1; reach.state = state; reach.at.copy(me.at); }
+    return reach.list;
+  }
+  private readonly reach = { list: [] as Interest[], at: new Vector3(), until: -1, state: '' };
   private ask(): void {
+
     if (this.phase === 'gate' || this.phase === 'ride' || this.chew || this.making.active || this.panel || this.ui.busy || !this.town.built) { if (this.current) this.show(null); return; }
     if (this.asking) { if (this.current !== this.asking) this.show(this.asking); else this.ui.prompt(this.promptOf(this.asking)); return; }
     if (this.current && this.pinned > this.time) { this.ui.prompt(this.promptOf(this.current)); return; }
-    const list = this.interests().filter((i) => (this.dismissed.get(i.id) ?? 0) < this.time);
+    const list = this.inReach().filter((i) => (this.dismissed.get(i.id) ?? 0) < this.time);
     const next = this.me.inAir || this.me.holding !== null || (this.me.speed > 3.2 && !this.current) ? null : nearest(list, this.me.at, this.current?.id ?? null);
     // Playing the pond comes first: no tags over the water while a wave is out.
     const busyPond = this.pondSide() && this.town.pond && this.time - this.landedAt < 25 && this.flights < 2;
@@ -1426,7 +1456,7 @@ export class Game {
 
   screen(at: Vector3, up: number): { x: number; y: number } | null {
     HAND.copy(at).setY(at.y + up).project(this.stage.camera);
-    return HAND.z > 1 || HAND.z < -1 ? null : { x: (HAND.x * 0.5 + 0.5) * innerWidth, y: (-HAND.y * 0.5 + 0.5) * innerHeight };
+    return HAND.z > 1 || HAND.z < -1 ? null : { x: (HAND.x * 0.5 + 0.5) * pane.w, y: (-HAND.y * 0.5 + 0.5) * pane.h };
   }
   private drawTags(): void {
     const tags: Tag[] = [], cam = this.stage.camera.position;
@@ -1445,7 +1475,7 @@ export class Game {
     const speech = this.flopJudges.speech;
     if (speech && this.phase === 'town' && speech.at.distanceTo(cam) < 23) {
       const p = this.screen(speech.at, 0);
-      if (p && p.x > 0 && p.x < innerWidth && p.y > 0 && p.y < innerHeight) add('judge', speech.at, 0, speech.name, 'town', speech.text);
+      if (p && p.x > 0 && p.x < pane.w && p.y > 0 && p.y < pane.h) add('judge', speech.at, 0, speech.name, 'town', speech.text);
     }
     const wood = this.phase === 'town' ? this.leak.speech : null;
     if (wood) add('leak-plonk', wood.at, 0, 'Old Plonk', 'town', wood.text);

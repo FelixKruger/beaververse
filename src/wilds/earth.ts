@@ -3,8 +3,10 @@ import type { Group, Vector3 } from 'three';
 import { carveAhead, takeCarving } from '../engine/ready.ts';
 import { GROUND_LIGHT, VALLEY_GLSL, valleyMaps } from '../engine/land.ts';
 import { quality } from '../engine/quality.ts';
+import { mowing } from '../home/grounds.ts';
+
 import { GLSL_WORLD, U } from '../engine/uniforms.ts';
-import { sliced } from '../engine/slices.ts';
+import { inTurn, sliced } from '../engine/slices.ts';
 import { OLD_SHORE } from '../../shared/far-places.ts';
 import { carveTile, TILE, SIDE } from './relief.ts';
 
@@ -86,16 +88,20 @@ export async function earth(group: Group, focus: Vector3, places:string[] = []) 
   for (const {name,args:[x,z]} of jobs) {
     await work.get(name);
     const tile = takeCarving(name) ?? await sliced(carveTile(x,z));
-    const n = (TILE+1)*4, r = tile.getAttribute('relief').array, c = tile.getAttribute('dye').array;
-    for (let i = 0; i <= TILE; i++) {
-      const o = ((z+64+i)*SIDE+x+384)*4;
-      relief.set(r.subarray(i*n,i*n+n),o);
-      dye.set(c.subarray(i*n,i*n+n),o);
-    }
+    await inTurn(() => {
+      const n = (TILE+1)*4, r = tile.getAttribute('relief').array, c = tile.getAttribute('dye').array;
+      for (let i = 0; i <= TILE; i++) {
+        const o = ((z+64+i)*SIDE+x+384)*4;
+        relief.set(r.subarray(i*n,i*n+n),o);
+        dye.set(c.subarray(i*n,i*n+n),o);
+      }
+    });
   }
   const a = new DataTexture(relief,SIDE,SIDE,RGBAFormat,HalfFloatType), b = new DataTexture(dye,SIDE,SIDE);
   for (const t of [a,b]) { t.magFilter = t.minFilter = LinearFilter; t.needsUpdate = true; }
   valleyMaps.uRelief.value = a; valleyMaps.uDye.value = b;
+  // Mow round the homes before the first upload, so the maps only travel once.
+  await sliced(mowing());
   const mat = soil(), matrix = new Matrix4();
   const levels = [64,32,16].map(cells => {
     const grid = new PlaneGeometry(64,64,cells,cells).rotateX(-Math.PI/2);

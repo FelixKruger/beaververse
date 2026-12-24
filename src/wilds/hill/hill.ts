@@ -1,28 +1,36 @@
-import { BackSide, Group, Mesh } from 'three';
+import { Group } from 'three';
+import type { BufferGeometry, Mesh } from 'three';
+
 import { hillAt, type Hill } from '../../../shared/hill.ts';
 import { tier } from '../../engine/quality.ts';
+import { carved } from '../../engine/ready.ts';
+import { sliced } from '../../engine/slices.ts';
 import type { Stage } from '../../engine/stage.ts';
 import type { Me } from '../../play/me.ts';
 import type { Other } from '../../play/others.ts';
 import type { Sound } from '../../play/sound.ts';
 import { face, leg, shell } from './animal.ts';
 import { carrySleeper, HillWalk, Whiskers } from './ride.ts';
-import { palette, pose, Skin } from './skin.ts';
+import { dressed, palette, pose, Skin } from './skin.ts';
+
 import { flowers, wood } from './wood.ts';
 import { shade } from './shade.ts';
 
-function* build(far:boolean,bones:ReturnType<typeof palette>) {
+/** One of its two skins. Pure numbers, so a pair of hands can carve it away from the page. */
+export function* hillShape(far:boolean,low:boolean):Generator<void,BufferGeometry> {
   const k=new Skin(far);
   shell(k); yield;
   for(let i=0;i<4;i++){ leg(k,i); yield; }
   face(k); yield;
-  yield* wood(k,tier==='low');
-  return k.mesh(bones);
+  yield* wood(k,low);
+  return k.shape();
 }
 
-export function* growHill() {
-  const bones=palette(), near=yield* build(false,bones), far=yield* build(true,bones);
-  return new WalkingHill(near,far,bones,yield* flowers());
+export async function growHill() {
+  const low=tier==='low', [near,far]=await Promise.all([false,true].map(async far=>
+    await carved({name:'hill/'+(far?'far':'near'),args:[low?1:0]}) ?? sliced(hillShape(far,low))));
+  const bones=palette();
+  return sliced((function*(){ return new WalkingHill(dressed(near,bones),dressed(far,bones),bones,yield* flowers()); })());
 }
 
 export class WalkingHill {
@@ -41,30 +49,8 @@ export class WalkingHill {
     this.group.add(this.body,beds.mesh,this.shadow.mesh,this.shadow.dust);
     this.group.name='Walking hill';
   }
-  // compileAsync only sees colour materials. Include the bent depth
-  // pass, then upload one mesh per frame. Submit two triangles beyond
-  // the far plane so the driver also finishes linking the first draw.
   async prepare(stage:Stage):Promise<void> {
-    const depth=this.near.customDepthMaterial!;
-    depth.side=BackSide;
-    const pass=new Mesh(this.near.geometry,depth);
-    this.group.add(pass);
     await stage.prepare(this.group);
-    this.group.remove(pass);
-    const parts=[this.near,this.far,this.beds.mesh,this.shadow.mesh,this.shadow.dust];
-    for(const part of parts) part.visible=false;
-    this.group.position.x=10000;
-    stage.scene.add(this.group);
-    for(const part of parts) {
-      const cull=part.frustumCulled;
-      part.visible=true; part.frustumCulled=false;
-      part.geometry.setDrawRange(0,6);
-      await new Promise(requestAnimationFrame);
-      part.geometry.setDrawRange(0,Infinity);
-      part.frustumCulled=cull; part.visible=false;
-    }
-    this.group.removeFromParent();
-    this.group.position.x=0;
     this.group.visible=false;
   }
   step(now:number,dt:number,walk:HillWalk,me:Me,others:ReadonlyMap<string,Other>,sound:Sound) {

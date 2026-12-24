@@ -1,3 +1,4 @@
+import { pane } from '../ui/pane.ts';
 import type { Game } from './game.ts';
 import { CanvasTexture, Sprite, SpriteMaterial, Vector3 } from 'three';
 import type { IsleCard, ToYou } from '../../shared/protocol.ts';
@@ -184,7 +185,7 @@ export class Meeting {
   drawMarkers(time: number): void {
     if (time < this.markerAt) return;
     this.markerAt = time + 0.10;
-    const g = this.game, w = innerWidth, h = innerHeight;
+    const g = this.game, w = pane.w, h = pane.h;
     const marked = [...g.others.all.values()].filter(o => g.friends || this.waved.has(o.person.id))
       .map(o => ({ o, d: o.at.distanceTo(g.me.at) })).sort((a, b) => a.d - b.d);
     const list: { label: string; x: number; y: number }[] = [];

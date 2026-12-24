@@ -35,7 +35,7 @@ function* animals(y:Yard,kind:Kind,x:number,z:number,count:number) {
     for(const s of sides) egg(q,s*.42,.2,.84,.097,.144,.15,dark);
   } else sculpt(q,kind);
   yield;
-  const m=new InstancedMesh(q.build(),paint(),count), origins:ReturnType<typeof ground>[]=[];
+  const m=new InstancedMesh(q.build(),paint({},true),count), origins:ReturnType<typeof ground>[]=[];
   for(let i=0;i<count;i++){
     const d=flying?q.r(6,38):q.r(2,12);
     origins.push(ground(x+d*Math.cos(i*2.4),z+d*Math.sin(i*2.4)));

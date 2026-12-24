@@ -16,7 +16,7 @@ export function* banks() {
     if (i===0) for(let j=0;j<6;j++) pads.rock(x+.074*Math.cos(j),.118,z+.074*Math.sin(j),.06,.105,.048,
       {color:'#ebc5fa',kind:'glow',glow:.9},3);
   }
-  const lilies = new InstancedMesh(pads.build(),paint(),360);
+  const lilies = new InstancedMesh(pads.build(),paint({},true),360);
   lilies.count=0;
   const tufts: Tuft[]=[];
   for (let i=0;i<3100;i++) {
@@ -36,7 +36,7 @@ export function* banks() {
   group.add(lilies,makeTufts(tufts));
   const stone=new Kit(41);
   stone.rock(0,0,0,1,1,1,{color:'#786253',kind:'stone',moss:.35},5);
-  const rocks = new InstancedMesh(stone.build(),paint(),1600);
+  const rocks = new InstancedMesh(stone.build(),paint({},true),1600);
   rocks.count=0;
   for (const line of RUNS) for (const [x,z,y,w] of line) {
     if (rand()<.14) yield;

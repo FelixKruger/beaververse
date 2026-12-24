@@ -4,7 +4,9 @@ import type { BufferGeometry, Vector3 } from 'three';
 import { Group } from 'three';
 import type { Deck, Part, Solid } from '../contract.ts';
 import type { Lamp, Stage } from '../engine/stage.ts';
+import { sliced } from '../engine/slices.ts';
 import type { Walk } from '../engine/walk.ts';
+
 
 export interface Patch {
   id: string;
@@ -52,16 +54,13 @@ export class Patches {
     this.busy = h.growing = true;
     try {
       const it = h.patch.build();
-      let r;
-      do {
-        // Keep headroom for the last small piece, including the first one.
-        const start = performance.now();
-        do r = it.next(); while (!r.done && performance.now()-start < 1.2);
+      const part = await sliced<Part>({ next: () => {
+        const start = performance.now(), r = it.next();
         this.onBite?.(h.patch.id,performance.now()-start);
-        if (!r.done) await new Promise<void>(ok => requestAnimationFrame(() => setTimeout(ok,0)));
-      } while (!r.done);
-      await this.stage.prepare(r.value.group);
-      h.part = r.value;
+        return r;
+      } });
+      await this.stage.prepare(part.group);
+      h.part = part;
       this.walk.add(h.part.decks, h.part.solids);
       // Next tick decides whether the player still sees this patch and poses its moving parts.
     } finally { this.busy = false; }

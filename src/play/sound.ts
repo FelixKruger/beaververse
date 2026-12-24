@@ -1,21 +1,25 @@
-import { BufferAttribute, BufferGeometry } from 'three';
 // Every sound in Nearly, made from sums and dice. There are no recordings.
 //
 // The first half draws sounds onto tapes: plain functions that know nothing about the browser, so a test can listen to
 // them. The second half, `Sound`, plays the tapes, keeps the water and the night running, and mixes.
+import { BufferAttribute, BufferGeometry } from 'three';
 import type { Ears } from '../contract.ts';
 import { VALLEY_BEDS, VALLEY_BOOK } from './valley-sound.ts';
 import type { ValleyBed } from './valley-sound.ts';
 import { clamp, lerp, rng, smoothstep } from '../engine/noise.ts';
 import { tier } from '../engine/quality.ts';
+import { carved } from '../engine/ready.ts';
+import { finish, sliced } from '../engine/slices.ts';
+
 import { SCALE } from '../../shared/log.ts';
 import { CREEK, DAM, damPoint, FALLS, PLACES, TREE } from '../../shared/plan.ts';
 import type { P3 } from '../../shared/plan.ts';
 
 const TAU = Math.PI * 2;
 /** Phones draw coarser tapes and shorter loops, which a phone speaker cannot tell apart from the real thing. */
-const TAPE_RATE = tier === 'low' ? 32000 : 48000;
-const LONG = tier === 'low' ? 0.6 : 1;
+let coarse = tier === 'low';
+const tapeRate = () => (coarse ? 32000 : 48000);
+const long = () => (coarse ? 0.6 : 1);
 /** Beds are soft-edged noise. Half the rate is half the memory and nobody can hear the difference. */
 const BED_RATE = 24000;
 export const hz = (midi: number): number => 440 * 2 ** ((midi - 69) / 12);
@@ -61,7 +65,7 @@ export class Tape {
   readonly sides: Float32Array<ArrayBuffer>[];
   readonly roll: () => number;
 
-  constructor(seconds: number, seed: number, { sides = 1, loop = false, rate = TAPE_RATE } = {}) {
+  constructor(seconds: number, seed: number, { sides = 1, loop = false, rate = tapeRate() } = {}) {
     this.rate = rate;
     this.loop = loop;
     this.sides = Array.from({ length: sides }, () => new Float32Array(Math.ceil(seconds * rate)));
@@ -268,9 +272,7 @@ export class Tape {
 
 /** Drawing is slow work for a phone, so a tape is drawn in small steps and the game gets a turn between them. */
 type Drawing = Generator<void, Tape>;
-function finish(drawing: Drawing): Tape {
-  for (;;) { const step = drawing.next(); if (step.done) return step.value; }
-}
+
 
 /** A chewed log. Thinning the middle pulls its second and third voices to two and three octaves up, which is why chords stay sweet. */
 function strikeLog(t: Tape, at: number, midi: number, loud: number, pan = 0): void {
@@ -587,7 +589,7 @@ export function* spaceTape(rate = 48000): Drawing {
 }
 
 // Beds. Each is a loop long enough that its return goes unnoticed.
-const bed = (seconds: number, seed: number) => new Tape(seconds * LONG, seed, { sides: 2, loop: true, rate: BED_RATE });
+const bed = (seconds: number, seed: number) => new Tape(seconds * long(), seed, { sides: 2, loop: true, rate: BED_RATE });
 
 function* riverTape(): Drawing {
   const t = bed(11, 31), any = () => t.roll() * t.seconds;
@@ -794,6 +796,39 @@ const push = (strength: number) => (strength <= 1 ? Math.max(0, strength) : 1 + 
 const vary = (cents: number) => 2 ** (((Math.random() * 2 - 1) * cents) / 1200);
 
 const shelf = new Map<string, AudioBuffer>();
+/** On a page that is being played, a tape that is not there yet is sent for. Tests and the listening room draw it on the spot. */
+let patient = false;
+const sentFor = new Map<string, Promise<AudioBuffer>>();
+/** Have a tape drawn off the page's own thread, and laid on the shelf between two pictures. */
+function send(name: string, take: number, soon = false): Promise<AudioBuffer> {
+  const key = `${name} ${take}`, there = shelf.get(key), coming = sentFor.get(key);
+  if (there) return Promise.resolve(there);
+  // Asked for in a hurry after all: a second order goes to the front, and whichever is done first is used.
+  if (coming && !soon) return coming;
+  const tape = carved({ name: `tape/${name}/${take}`, args: [coarse ? 1 : 0] }, soon)
+    .then((shape) => (shape ? sidesOf(shape, 'tape') : sliced(BOOK[name].draw(take), soon)))
+    .then((drawn) => sliced(recording(drawn), soon))
+    .then((buffer) => { const first = shelf.get(key) ?? buffer; shelf.set(key, first); return first; });
+  sentFor.set(key, tape);
+  return tape;
+}
+/** For the hands that carve: draw one tape as the page would have, and pack it like a shape. */
+export function sculptTape(name: string, take: number, low: boolean, rate = 0): BufferGeometry {
+  const was = coarse, shape = new BufferGeometry();
+  coarse = low;
+  try { packTape(shape, 'tape', rate ? finish(spaceTape(rate)) : make(name, take)); } finally { coarse = was; }
+  return shape;
+}
+function packTape(shape: BufferGeometry, name: string, tape: Tape): void {
+  tape.sides.forEach((side, i) => shape.setAttribute(`${name}-${i}`, new BufferAttribute(side, 1)));
+  shape.setAttribute(`${name}-rate`, new BufferAttribute(new Float32Array([tape.rate]), 1));
+}
+type Drawn = Pick<Tape, 'sides' | 'rate' | 'length'>;
+function sidesOf(shape: BufferGeometry, name: string): Drawn {
+  const sides: Float32Array<ArrayBuffer>[] = [];
+  for (let i = 0; shape.hasAttribute(`${name}-${i}`); i++) sides.push(shape.getAttribute(`${name}-${i}`).array as Float32Array<ArrayBuffer>);
+  return { sides, length: sides[0]!.length, rate: shape.getAttribute(`${name}-rate`).getX(0) };
+}
 function tapeFor(name: string, take = 0): AudioBuffer {
   const key = `${name} ${take}`, ready = shelf.get(key);
   if (ready) return ready;
@@ -801,28 +836,22 @@ function tapeFor(name: string, take = 0): AudioBuffer {
   shelf.set(key, buffer);
   return buffer;
 }
-function record({ sides, rate, length }: Pick<Tape, 'sides' | 'rate' | 'length'>): AudioBuffer {
+function* recording({ sides, rate, length }: Drawn): Generator<void, AudioBuffer> {
   const buffer = new AudioBuffer({ length, numberOfChannels: sides.length, sampleRate: rate });
-  sides.forEach((side, i) => buffer.copyToChannel(side, i));
+  for (const [i, side] of sides.entries()) { yield; buffer.copyToChannel(side, i); }
   return buffer;
 }
+const record = (drawn: Drawn): AudioBuffer => finish(recording(drawn));
 const OPENING_TAPES = ['space', 'roar', 'river', 'ride', 'tunnel', 'falls', 'night', 'wind', 'under'];
 /** Pure sample drawing can run in the same worker as the town's other slow shapes. */
 export function sculptOpeningSound(): BufferGeometry {
   const shape = new BufferGeometry();
-  for (const name of OPENING_TAPES) {
-    const tape = make(name);
-    tape.sides.forEach((side,i) => shape.setAttribute(`${name}-${i}`, new BufferAttribute(side,1)));
-    shape.setAttribute(`${name}-rate`, new BufferAttribute(new Float32Array([tape.rate]),1));
-  }
+  for (const name of OPENING_TAPES) packTape(shape, name, make(name));
   return shape;
 }
-export function useOpeningSound(shape: BufferGeometry): void {
-  for(const name of OPENING_TAPES) {
-    const sides: Float32Array<ArrayBuffer>[] = [];
-    for(let i=0;shape.hasAttribute(`${name}-${i}`);i++) sides.push(shape.getAttribute(`${name}-${i}`).array as Float32Array<ArrayBuffer>);
-    shelf.set(`${name} 0`, record({sides,length:sides[0]!.length,rate:shape.getAttribute(`${name}-rate`).getX(0)}));
-  }
+export async function useOpeningSound(shape: BufferGeometry): Promise<void> {
+  patient = true;
+  for (const name of OPENING_TAPES) shelf.set(`${name} 0`, await sliced(recording(sidesOf(shape, name))));
   openingDone();
 }
 let openingDone: () => void;
@@ -834,39 +863,26 @@ export function prepareOpeningSound(): Promise<void> {
   return openingReady;
 }
 let stocked = false;
-/** Draw every tape in the background, a few thousandths of a second per frame, so nothing has to wait when the lake lets go. */
+/** Draw every tape in the background, so nothing has to wait when the lake lets go. */
 function stock(): void {
   if (stocked || typeof AudioBuffer === 'undefined') return;
   stocked = true;
   draw(Object.entries(BOOK).filter(([name]) => !(name in VALLEY_BOOK)));
 }
 let outdoors = false;
-/** Somebody has walked out of town: draw what it sounds like there, the same way, between frames. */
+/** Somebody has walked out of town: draw what it sounds like there, the same way. */
 function stockValley(): void {
   if (outdoors || typeof AudioBuffer === 'undefined') return;
   outdoors = true;
   draw(Object.entries(VALLEY_BOOK));
 }
 function draw(book: [string, Recipe][]): void {
-  const todo = book.flatMap(([name, { takes }]) => Array.from({ length: takes }, (_, take) => ({ name, take, key: `${name} ${take}` })));
+  const todo = book.flatMap(([name, { takes }]) => Array.from({ length: takes }, (_, take) => ({ name, take })));
+  // The game has its opening tapes already. Without them they come first.
   todo.sort((a,b) => Number(!OPENING_TAPES.includes(a.name)) - Number(!OPENING_TAPES.includes(b.name)));
-  let drawing: Drawing | null = null;
-  const next = () => {
-    const until = performance.now() + 6;
-    while (todo.length && performance.now() < until) {
-      const { name, take, key } = todo[0];
-      drawing ??= BOOK[name].draw(take);
-      // Somebody may have needed this one in a hurry and drawn it already.
-      const step = shelf.has(key) ? null : drawing.next();
-      if (step && !step.done) continue;
-      if (step?.done) shelf.set(key, record(step.value));
-      drawing = null;
-      todo.shift();
-      if(OPENING_TAPES.every(name => shelf.has(`${name} 0`))) openingDone();
-    }
-    if (todo.length) setTimeout(next, 10);
-  };
-  setTimeout(next, 0);
+  setTimeout(() => {
+    for (const { name, take } of todo) void send(name, take).then(() => { if (OPENING_TAPES.every((name) => shelf.has(`${name} 0`))) openingDone(); });
+  }, 0);
 }
 
 export class Sound implements Ears {
@@ -923,9 +939,19 @@ export class Sound implements Ears {
 
   get awake(): boolean { return this.desk !== null && (this.desk.ctx.state === 'running' || this.resting); }
 
+  private laid: Desk | null = null;
+  /** Set the desk up before the first press, so that the press itself is only a press. It stays silent: a browser lets nothing sound before that. */
+  *prepare(): Generator<void> {
+    if (this.desk || typeof AudioContext === 'undefined') return;
+    const ctx = this.makeContext();
+    yield;
+    if (!this.desk) this.laid = this.build(ctx);
+  }
+
   wake(): void {
     if (!this.desk) {
-      this.desk = this.build(this.makeContext());
+      this.desk = this.laid ?? this.build(this.makeContext());
+
       this.wokeAt = performance.now();
       this.lastSlap = this.nextTune = this.desk.ctx.currentTime;
       this.nextOwl = this.lastSlap + 6;
@@ -1220,7 +1246,10 @@ export class Sound implements Ears {
     veil.connect(wait);
     const mix = node(0.8, veil), room = ctx.createConvolver(), roomLevel = node(ROOM, mix);
     // Every other tape may run at its own speed, but a browser refuses a room that does not match the sound card.
-    room.buffer = ctx.sampleRate === 48000 ? tapeFor('space') : record(finish(spaceTape(ctx.sampleRate)));
+    if (ctx.sampleRate === 48000 && (!patient || shelf.has('space 0'))) room.buffer = tapeFor('space');
+    else if (!patient) room.buffer = record(finish(spaceTape(ctx.sampleRate)));
+    else void carved({ name: 'tape/space/0', args: [0, ctx.sampleRate] }, true)
+      .then((shape) => (shape ? sidesOf(shape, 'tape') : sliced(spaceTape(ctx.sampleRate), true))).then((drawn) => sliced(recording(drawn), true)).then((buffer) => { room.buffer = buffer; });
     room.connect(roomLevel);
     const tune = node(1, mix);
     tune.connect(node(0.9, room));
@@ -1302,6 +1331,16 @@ export class Sound implements Ears {
     const { ctx } = this.desk, { when = 0, rate = 1 } = how, start = ctx.currentTime + Math.max(0, when - this.late), { takes } = BOOK[name];
     let take = Math.floor(Math.random() * takes);
     if (take === this.lastTake.get(name)) take = (take + 1) % takes;
+    if (patient && !shelf.has(`${name} ${take}`)) {
+      const there = Array.from({ length: takes }, (_, i) => i).find((i) => shelf.has(`${name} ${i}`));
+      if (there === undefined) {
+        // It must never hold a picture up. If it comes while it still belongs to what happened, it is heard.
+        const asked = ctx.currentTime;
+        void send(name, take, true).then(() => { const late = ctx.currentTime - asked; if (late < when + 0.2) this.play(name, level, { ...how, when: Math.max(0, when - late) }); });
+        return;
+      }
+      take = there;
+    }
     this.lastTake.set(name, take);
     const buffer = tapeFor(name, take), voice = this.strip(start, buffer.duration / rate, level, how);
     if (!voice) return;

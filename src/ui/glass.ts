@@ -1,4 +1,5 @@
 // Water on the lens, and the dark or the mist you travel through.
+import { pane } from './pane.ts';
 import { rng } from '../engine/noise.ts';
 import { h } from './dom.ts';
 
@@ -53,7 +54,7 @@ export class Glass {
     for (const d of this.drops) {
       const on = Math.min(1, Math.max(0, (d.from + 0.25 - w) * 6)) * Math.min(1, w * 7), ran = Math.max(0, d.from - w) * d.run;
       d.el.style.opacity = on.toFixed(2);
-      d.el.style.transform = `translateY(${(((d.y + ran) / 100) * innerHeight).toFixed(1)}px)`;
+      d.el.style.transform = `translateY(${(((d.y + ran) / 100) * pane.h).toFixed(1)}px)`;
     }
   }
 

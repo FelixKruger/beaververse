@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry, Camera, Color, DepthTexture, FloatType, HalfFloatType, LinearFilter, Mesh, NoToneMapping, OrthographicCamera, PerspectiveCamera, Scene, ShaderMaterial, UnsignedIntType, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget } from 'three';
-import type { IUniform } from 'three';
+import type { IUniform, Material } from 'three';
 import { quality } from './quality.ts';
 import { U } from './uniforms.ts';
 
@@ -18,7 +18,9 @@ class Pass {
     mesh.frustumCulled = false;
     this.scene.add(mesh);
   }
+  compile(gl: WebGLRenderer): Set<Material> { return gl.compile(this.scene, Pass.cam); }
   run(gl: WebGLRenderer, target: WebGLRenderTarget | null): void {
+
     gl.setRenderTarget(target);
     gl.render(this.scene, Pass.cam);
   }
@@ -138,6 +140,16 @@ export class Picture {
   }
 
   get target(): WebGLRenderTarget { return this.main; }
+  /** Ask for the shaders of every pass this device will use, on the kind of target each one draws to. */
+  compile(): Set<Material> {
+    const { gl } = this, asked = new Set<Material>(), was = gl.getRenderTarget();
+    for (const [pass, to] of [[this.down, this.mips[0]!], [this.up, this.ups[0]!], ...(quality.rays ? [[this.mask, this.rayA], [this.rays, this.rayB]] : []), ...(quality.ao ? [[this.ao, this.aoA], [this.aoBlur, this.aoB]] : []), [this.final, null]] as [Pass, WebGLRenderTarget | null][]) {
+      gl.setRenderTarget(to);
+      for (const m of pass.compile(gl)) asked.add(m);
+    }
+    gl.setRenderTarget(was);
+    return asked;
+  }
 
   resize(w: number, h: number): void {
     for (const t of [this.main, this.rayA, this.rayB, this.aoA, this.aoB, ...this.mips, ...this.ups]) t?.dispose();

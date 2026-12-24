@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DataUtils, Vector3 } from 'three';
 import { FAR_PLACES, GREENS, LOTS } from '../shared/far-places.ts';
-import { groundHeight } from '../shared/plan.ts';
+import { groundHeight, outskirts } from '../shared/plan.ts';
 import { auroraAt, brink, forest, lakeLevel, OLD_LAKE, reserved, roadDistance, RUNS, TRAILS, wildWater, WORLD, zoneAt, ZONES } from '../shared/wilds.ts';
 import { sculptValley, TILE } from '../src/wilds/relief.ts';
 import { river } from '../src/wilds/river.ts';
@@ -110,6 +110,17 @@ test('the same forest on every machine, with room for people and homes', () => {
   assert.notDeepEqual(walk.slide(x,z,y),[x,z]);
   walk.remove([],[solid]);
   assert.deepEqual(walk.slide(x,z,y),[x,z]);
+});
+
+test('the wood at the edge of town stands on the ground too', () => {
+  const all=[...outskirts()];
+  assert.ok(all.length>60);
+  for(const t of all) {
+    assert.equal(groundHeight(t.x,t.z),t.y);
+    assert.ok(roadDistance(t.x,t.z)-t.solid.r>=4);
+    assert.ok(Math.max(Math.abs(t.x),Math.abs(t.z))>=97.5);
+    assert.ok(FAR_PLACES.every(p=>Math.hypot(t.x-p.x,t.z-p.z)>p.r+t.solid.r));
+  }
 });
 
 test('at least a third of each part is open even counting the spread of crowns', () => {

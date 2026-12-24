@@ -5,6 +5,8 @@ import { Kit, WOOD } from '../engine/kit.ts';
 import { clamp, rng, smoothstep } from '../engine/noise.ts';
 import { makePaint, paint } from '../engine/paint.ts';
 import { tier } from '../engine/quality.ts';
+import { finish } from '../engine/slices.ts';
+
 import type { Solid } from '../contract.ts';
 import { groundHeight } from '../../shared/plan.ts';
 import { NEST, THROWS, WIND_UP } from '../../shared/slings.ts';
@@ -23,7 +25,7 @@ function tipOf(bend: number): [back: number, high: number] {
 }
 
 /** Everything in one shape. `aSling.x`: 0 bends with the trunk, 1 hangs from its tip, 2 stands still. */
-function slingShape(): BufferGeometry {
+function* slingShape(): Generator<void, BufferGeometry> {
   const parts: [Kit, number][] = [], bark = new Kit(91), hung = new Kit(92), still = new Kit(93), r = rng(17), low = tier === 'low';
   // A young birch: pale, with dark marks, thinner to the tip, and a tuft left on.
   bark.tube(Array.from({ length: low ? 9 : 15 }, (_, i, a = i / (low ? 8 : 14)) => [Math.sin(a * 9) * 0.02 * a, a * LONG, Math.cos(a * 7) * 0.02 * a]), (t) => 0.135 - 0.088 * t, { color: '#cdbf9f', kind: 'bark' }, low ? 7 : 11);
@@ -37,6 +39,7 @@ function slingShape(): BufferGeometry {
     const tuft = [[0, 6.15, 0, 0.42], [0.62, 4.1, 0.24, 0.3], [-0.46, 4.95, -0.4, 0.3], [0.32, 5.4, -0.36, 0.26]][i % 4]!, a = r() * 6.28, b = Math.acos(r() * 2 - 1), d = tuft[3]! * (0.35 + 0.65 * r());
     blade(bark, tuft[0]! + Math.sin(a) * Math.sin(b) * d, tuft[1]! + Math.cos(b) * d, tuft[2]! + Math.cos(a) * Math.sin(b) * d, 0.17 + r() * 0.12, a, r() * 1.2 - 0.6, ['#7f9a3a', '#a8b04a', '#c9b24a', '#6c8a3c'][i % 4]!);
   }
+  yield;
   bark.turned([[0.075, -0.06], [0.092, 0], [0.075, 0.06]], { color: '#b99a62', kind: 'cloth' }, 9, 0, LONG - 0.12, 0);
   // Three ropes from the tip to a nest, which is a fat ring of twigs with a cushion of moss.
   for (let i = 0; i < 3; i++) { const a = i * 2.094 + 0.5, x = Math.sin(a) * 0.5, z = Math.cos(a) * 0.5; hung.tube([[0, 0.02, 0], [x * 0.35, -ROPE * 0.5, z * 0.35], [x, -ROPE + 0.12, z]], 0.024, { color: '#c4a46c', kind: 'cloth' }, 5); hung.turned([[0.05, -0.05], [0.066, 0], [0.05, 0.05]], { color: '#a98950', kind: 'cloth' }, 7, x, -ROPE + 0.1, z); }
@@ -45,13 +48,14 @@ function slingShape(): BufferGeometry {
     hung.tube([[Math.sin(a) * R, y, Math.cos(a) * R], [Math.sin((a + a2) / 2) * (R + 0.09), y + 0.03, Math.cos((a + a2) / 2) * (R + 0.09)], [Math.sin(a2) * (R + 0.02), y + 0.05 * r(), Math.cos(a2) * (R + 0.02)]], 0.034 - 0.01 * r(), { color: [WOOD.oak, WOOD.dark, WOOD.honey, WOOD.grey][i % 4]!, kind: 'bark' }, 5);
   }
   hung.turned([[0, -ROPE - 0.13], [0.3, -ROPE - 0.13], [0.52, -ROPE - 0.02], [0.5, -ROPE + 0.05], [0.34, -ROPE - 0.0], [0.12, -ROPE - 0.035], [0, -ROPE - 0.04]].reverse() as [number, number][], { color: '#6f8f35', kind: 'leaf', moss: 1 }, low ? 12 : 20);
+  yield;
   // What holds it all down: roots, a stone rolled against them, and the peg the rope was once tied to.
   for (let i = 0; i < 5; i++) { const a = i * 1.257 + 0.3, l = 0.65 + 0.25 * r(); still.tube([[Math.sin(a) * 0.05, 0.28, Math.cos(a) * 0.05], [Math.sin(a) * l * 0.5, 0.1, Math.cos(a) * l * 0.5], [Math.sin(a + 0.2) * l, -0.14, Math.cos(a + 0.2) * l]], (t) => 0.12 - 0.07 * t, { color: '#b7a584', kind: 'bark', moss: 0.5 }, 6); }
   still.rock(0.42, 0.12, 0.5, 0.38, 0.3, 0.33, { color: '#8d8a83', kind: 'stone', moss: 0.7 }, low ? 6 : 9);
   still.rock(-0.44, 0.08, 0.36, 0.26, 0.2, 0.24, { color: '#7f7d7a', kind: 'stone', moss: 0.5 }, low ? 5 : 8);
   parts.push([bark, 0], [hung, 1], [still, 2]);
   const all = new Kit(1), marks: number[] = [];
-  for (const [k, part] of parts) { all.add(k.build()); while (marks.length < all.size) marks.push(part); }
+  for (const [k, part] of parts) { yield; all.add(k.build()); while (marks.length < all.size) marks.push(part); }
   const g = all.build();
   g.setAttribute('aPart', new BufferAttribute(new Float32Array(marks), 1));
   return g;
@@ -86,7 +90,7 @@ function bendy(): MeshLambertMaterial {
 
 const MAPLE = ['#b8401f', '#d3702a', '#e0a23c', '#8f3a24', '#c98a34'];
 /** A heap as high as a beaver, made of leaves somebody has raked together for exactly this. */
-function heapShape(): BufferGeometry {
+function* heapShape(): Generator<void, BufferGeometry> {
   const k = new Kit(61), r = rng(8), low = tier === 'low', high = (d: number, a: number) => 0.92 * (1 - smoothstep(0.15, 1.75, d)) * (1 + 0.16 * Math.sin(a * 3 + 1)) - 0.05;
   const P: number[] = [], N: number[] = [], T: number[] = [], C: number[] = [], I: number[] = [], rings = low ? 5 : 8, n = low ? 14 : 26;
   for (let i = 0; i <= rings; i++) for (let j = 0; j < n; j++) {
@@ -97,6 +101,7 @@ function heapShape(): BufferGeometry {
   }
   k.tris(P, N, T, I, { color: '#ffffff', kind: 'leaf' }, C);
   for (let i = 0; i < (low ? 60 : 210); i++) {
+    if (i % 20 === 0) yield;
     const a = r() * 6.2832, d = Math.sqrt(r()) * 2.05, s = 0.12 + r() * 0.12, y = Math.max(0.015, high(d, a)) + 0.02, lift = r() * 0.8 - 0.25;
     // Five points and a stem: at this size that is a maple.
     k.at(Math.sin(a) * d, y, Math.cos(a) * d, r() * 6.28, () => {
@@ -121,15 +126,16 @@ export class Slings {
   /** How high each heap stands. It is flat for a while after somebody has been in it. */
   private readonly high = THROWS.filter((t) => !t.pond).map(() => 1);
 
-  constructor() {
-    const shape = slingShape(), n = THROWS.length, m = new Matrix4(), q = new Quaternion(), landings = THROWS.filter((t) => !t.pond);
+  static *grow(): Generator<void, Slings> { const tree = yield* slingShape(), heap = yield* heapShape(); yield; return new Slings(tree, heap); }
+  constructor(shape = finish(slingShape()), heap = finish(heapShape())) {
+    const n = THROWS.length, m = new Matrix4(), q = new Quaternion(), landings = THROWS.filter((t) => !t.pond);
     this.state = new InstancedBufferAttribute(new Float32Array(n * 4), 4); this.state.setUsage(DynamicDrawUsage);
     shape.setAttribute('aSling', this.state);
     this.trees = new InstancedMesh(shape, bendy(), n); this.trees.name = 'slings';
     // The root stands ahead of the nest, so the tree is bent back over whoever sits in it.
     const [back] = tipOf(LOADED), roots = THROWS.map((t) => [t.from[0] + Math.sin(t.yaw) * back, t.from[2] + Math.cos(t.yaw) * back] as const);
     THROWS.forEach((t, i) => { const [x, z] = roots[i]!; this.trees.setMatrixAt(i, m.compose(new Vector3(x, this.level(i, x, z), z), q.setFromAxisAngle(UP, t.yaw), new Vector3(1, 1, 1))); });
-    this.heaps = new InstancedMesh(heapShape(), paint({}), landings.length); this.heaps.name = 'leaf-heaps';
+    this.heaps = new InstancedMesh(heap, paint({}, true), landings.length); this.heaps.name = 'leaf-heaps';
     landings.forEach((t, i) => this.heaps.setMatrixAt(i, m.compose(new Vector3(t.to[0], t.to[1] - 0.04, t.to[2]), q.setFromAxisAngle(UP, i * 1.9), new Vector3(1, 1, 1))));
     for (const mesh of [this.trees, this.heaps]) { mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true; this.group.add(mesh); }
     this.solids = roots.map(([x, z]) => { const y = groundHeight(x, z); return { x, z, r: 0.16, y0: y - 0.5, y1: y + 2.2 }; });

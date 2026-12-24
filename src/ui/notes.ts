@@ -1,4 +1,5 @@
 // The small talk of the town: a paper tag on a string, a line that fades, and grey words you may take.
+import { pane } from './pane.ts';
 import type { Prompt, UiEvents } from './contract.ts';
 import { cut } from './cut.ts';
 import { clamp, h } from './dom.ts';
@@ -46,8 +47,17 @@ export class Notes {
     const sig = JSON.stringify([p.key, p.text, p.small, p.choices, !p.at]);
     if (sig !== this.sig) { this.drop(true); this.build(p); this.sig = sig; }
     this.now = p;
-    if (p.at) this.place(p.at, area, keep);
+    // It is laid out with the rest of the page and then put in its place, before anybody has seen it.
+    if (p.at) { this.where = [p.at, area, keep]; if (this.size.w) this.place(...this.where); }
   }
+
+  private size = { w: 0, h: 0 };
+  private where: [{ x: number; y: number }, Bounds, Bounds[]] | null = null;
+  private readonly watch = new ResizeObserver(([e]) => {
+    if (!e || e.target !== this.tag) return;
+    this.size = { w: this.tag.offsetWidth, h: this.tag.offsetHeight };
+    if (this.now?.at && this.where && this.size.w) this.place(...this.where);
+  });
 
   private build(p: Prompt): void {
     const inside = h('div', { class: 'in' }, h('p', { class: 'text' }, p.text), p.small ? h('p', { class: 'small' }, p.small) : null), tag = h('div', { class: 'note', role: 'group', 'aria-label': p.text }, inside);
@@ -61,11 +71,13 @@ export class Notes {
     if (p.at) { tag.classList.add('tied'); tag.prepend(h('i', { class: 'eye' })); this.pinned.append(tag); } else this.low.prepend(tag);
     this.tag = tag;
     this.side = -1;
+    this.size = { w: 0, h: 0 };
+    this.watch.disconnect(); this.watch.observe(tag);
   }
 
   /** Beside the thing, not on it, and never where the thumbs or the middle of the picture are if that can be helped. */
   private place(at: { x: number; y: number }, area: Bounds, keep: Bounds[]): void {
-    const tag = this.tag!, w = tag.offsetWidth, hh = tag.offsetHeight, W = innerWidth, H = innerHeight, gap = Math.min(64, W * 0.09);
+    const tag = this.tag!, { w, h: hh } = this.size, W = pane.w, H = pane.h, gap = Math.min(64, W * 0.09);
     const spots = [[at.x + gap, at.y - hh * 0.55], [at.x - gap - w, at.y - hh * 0.55], [at.x - w / 2, at.y - hh - gap], [at.x - w / 2, at.y + gap]] as const;
     const overlap = (x: number, y: number, b: Bounds) => Math.max(0, Math.min(x + w, b.r) - Math.max(x, b.l)) * Math.max(0, Math.min(y + hh, b.b) - Math.max(y, b.t));
     const middle: Bounds = { l: W * 0.36, r: W * 0.64, t: H * 0.3, b: H * 0.6 };

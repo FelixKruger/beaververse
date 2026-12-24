@@ -194,8 +194,9 @@ export interface PaintOptions {
 const cache = new Map<string, MeshLambertMaterial>();
 
 /** The one material almost everything uses. Colour comes from vertices, character from `aSurf`. */
-export function paint(options: PaintOptions = {}): MeshLambertMaterial {
-  const key = JSON.stringify(options);
+/** `crowd` for an InstancedMesh: it needs another shader, and one paint for both would have to look that up again at every change. */
+export function paint(options: PaintOptions = {}, crowd = false): MeshLambertMaterial {
+  const key = JSON.stringify(options) + (crowd ? ' crowd' : '');
   const hit = cache.get(key);
   if (hit) return hit;
   const m = makePaint(options);

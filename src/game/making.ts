@@ -13,7 +13,8 @@ import type { Fix } from '../../shared/mend.ts';
 import { ideasLeft, themeCalled } from '../../shared/together.ts';
 import { U } from '../engine/uniforms.ts';
 import { buildThing } from '../make/build.ts';
-import { sketch, STARTERS, tweak, vary } from '../../shared/sketch.ts';
+import { lookUp } from '../make/book.ts';
+import { STARTERS } from '../../shared/sketch-starters.ts';
 import type { Sketch } from '../../shared/sketch.ts';
 import { explainThing } from '../../shared/explain.ts';
 import { readThing } from '../../shared/thing.ts';
@@ -239,7 +240,11 @@ export class Making {
     if (kind === 'alter') { void this.altered(text); return; }
     if (kind === 'wish') { game.link.send({ t: 'wish', spot: this.place.spot, text, share }); game.ui.line(share ? lines.wish.shared : lines.wish.hung, 8); this.close(); return; }
     if (kind !== 'thing' && kind !== 'hat') return;
-    const seed = Math.floor(Math.random() * 1e9), found = sketch(text, { kind, size: this.place.size, seed });
+    lookUp((book) => this.sketched(kind, text, book?.sketch));
+  }
+  private sketched(kind: 'thing' | 'hat', text: string, sketch?: typeof import('../../shared/sketch.ts').sketch): void {
+    const { game } = this;
+    const seed = Math.floor(Math.random() * 1e9), found = sketch?.(text, { kind, size: this.place.size, seed }) ?? null;
     if (!found || found.missed.length) game.pulse.misses(found ? found.missed.join(' ') : text);
     if (!found) {
       if (this.draft) this.takeDown(this.draft.view);
@@ -298,9 +303,13 @@ export class Making {
       return;
     }
     const seed = d.seed + 1;
-    const next = choice === 'another' && d.sketch ? vary(d.sketch, seed) : { thing: tweak(d.thing, choice === 'bigger' ? 'bigger' : choice === 'wonkier' ? 'wonkier' : 'add glow'), got: d.sketch?.got ?? [], missed: d.sketch?.missed ?? [] };
+    lookUp((book) => {
+    if (!book || this.draft !== d) return;
+    const next = choice === 'another' && d.sketch ? book.vary(d.sketch, seed) : { thing: book.tweak(d.thing, choice === 'bigger' ? 'bigger' : choice === 'wonkier' ? 'wonkier' : 'add glow'), got: d.sketch?.got ?? [], missed: d.sketch?.missed ?? [] };
     if (next) this.look(next.thing, d.kind, d.words, next, seed, d.offer || d.pasted ? { offer: d.offer, pasted: d.pasted, mine: true } : {});
+    });
   }
+
 
   // ---- what an AI suggests ------------------------------------------------------------------------------------------
 

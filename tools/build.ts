@@ -7,8 +7,8 @@ import { questFiles } from '../server/quest-files.ts';
 
 const root = resolve(import.meta.dirname, '..');
 
-/** `only` builds a single page, so one broken bench never blocks another. */
-export async function bundle({ dev = false, out = join(root, 'dist'), only = '' } = {}): Promise<void> {
+/** `only` builds a single page, so one broken bench never blocks another. `plain` keeps the names, so a measurement can say whose time it was. */
+export async function bundle({ dev = false, plain = false, out = join(root, 'dist'), only = '' }: { dev?: boolean; plain?: boolean; out?: string; only?: string } = {}): Promise<void> {
   if (!dev) rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
   const entries: Record<string, string> = {};
@@ -18,7 +18,7 @@ export async function bundle({ dev = false, out = join(root, 'dist'), only = '' 
   else if (dev && !only) for (const f of readdirSync(join(root, 'bench'))) if (f.endsWith('.ts')) entries[`bench/${f.slice(0, -3)}`] = join(root, 'bench', f);
   await build({
     entryPoints: entries, outdir: out, bundle: true, format: 'esm', target: 'es2022', splitting: true, chunkNames: 'chunks/[name]-[hash]',
-    minify: !dev, sourcemap: dev ? 'inline' : false, logLevel: 'warning', define: { __DEV__: String(dev) },
+    minify: !dev && !plain, sourcemap: dev ? 'inline' : false, logLevel: 'warning', define: { __DEV__: String(dev) },
   });
   if (existsSync(join(root, 'public'))) cpSync(join(root, 'public'), out, { recursive: true });
   writeFileSync(join(out, 'bring.html'), bringPage());

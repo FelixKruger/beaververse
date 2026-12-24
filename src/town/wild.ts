@@ -7,7 +7,7 @@ import type { Part, Solid } from '../contract.ts';
 import { canopy, canopyGeometry } from '../engine/foliage.ts';
 import type { CanopyLook, Puff } from '../engine/foliage.ts';
 import { curve, hex, Kit } from '../engine/kit.ts';
-import { bakeLandSteps, frondGeometry, makeFronds, makeGrass, makeLandSteps, makeTufts } from '../engine/land.ts';
+import { bakeLandSteps, frondGeometry, makeFronds, makeGrass, makeLandSteps, makeTufts, plantSteps } from '../engine/land.ts';
 import { Plant } from '../engine/land.ts';
 import type { Land, PlantName, Tuft } from '../engine/land.ts';
 import { clamp, fbm, lerp, noise3, rng, smoothstep } from '../engine/noise.ts';
@@ -487,10 +487,11 @@ function farHeight(x: number, z: number): number {
   return lerp(lerp(flank, south, smoothstep(1.85, 2.45, a)), shore, 1 - smoothstep(1.32, 1.62, a));
 }
 
-function farLand(): Mesh {
+function* farLand(): Generator<void, Mesh> {
   const around = lite ? 120 : 260, rings = [94, 97, 102, 110, 120, 131, 144, 158, 174, 192, 212, 235, 262, 294, 332, 378, 430], P: number[] = [], N: number[] = [], C: number[] = [], I: number[] = [], row = around + 1;
   const green = ['#4f7f45', '#6f9440', '#3d6d50', '#a8964a', '#8d7a48'].map(hex), meadow = hex('#93a94e');
-  rings.forEach((s, k) => {
+  for (const [k, s] of rings.entries()) {
+    yield;
     for (let j = 0; j <= around; j++) {
       // The first rings are square, to meet the edge of the map, and grow round.
       const q = (j / around) * 6.2832, c = Math.cos(q), d = Math.sin(q), square = s / Math.max(Math.abs(c), Math.abs(d)), l = lerp(square, s * 1.18, smoothstep(1, 6, k)), x = c * l, z = d * l;
@@ -500,7 +501,7 @@ function farLand(): Mesh {
       P.push(x, y, z); N.push(nx / n, (e * 2) / n, nz / n); C.push(...meadow.map((v, i) => lerp(v, tone[i]!, wood) * lerp(1, 0.8, wood)), wood);
       if (k && j) { const o = k * row + j; I.push(o - row - 1, o - row, o - 1, o - row, o, o - 1); }
     }
-  });
+  }
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(P), 3)); g.setAttribute('normal', new BufferAttribute(new Float32Array(N), 3)); g.setAttribute('aTone', new BufferAttribute(new Float32Array(C), 4)); g.setIndex(I);
   const mesh = new Mesh(g, new ShaderMaterial({
@@ -603,9 +604,10 @@ export function* buildWildSteps(): Generator<void, Wild> {
   group.name = 'wild';
   const land = yield* makeLandSteps({ half: HALF, height: groundHeight, cover }, 512, CREEK_LEVEL, ready('town-land', sculptTownLand));
   yield;
+  yield* plantSteps();
   const grass = makeGrass();
   yield;
-  const creek = new Water({ level: CREEK_LEVEL, half: HALF, flow, mirror: false, span: 136 });
+  const creek = new Water({ level: CREEK_LEVEL, half: HALF, flow, mirror: false, span: 136 }, yield* Water.currents({ half: HALF, flow }));
   const thicket = new Thicket(solids);
   yield;
   growUndergrowth(thicket);
@@ -635,9 +637,8 @@ export function* buildWildSteps(): Generator<void, Wild> {
   let farTrees = makeTufts(trees.far);
   group.add(farTrees);
 
-  const wood = paint();
   for (const [kind, at] of [['oak', [...HEROES, ...trees.oak]], ['maple', trees.maple], ['pine', trees.pine]] as const) {
-    const mesh = new InstancedMesh(trunkGeometry(kind), wood, at.length);
+    const mesh = new InstancedMesh(trunkGeometry(kind), paint({}, true), at.length);
     at.forEach((t, i) => mesh.setMatrixAt(i, stood(t, 0.12)));
     mesh.computeBoundingSphere();
     mesh.castShadow = mesh.receiveShadow = true;
@@ -647,13 +648,17 @@ export function* buildWildSteps(): Generator<void, Wild> {
   stand(bushes, thicket.bushes, { size: lite ? 0.7 : 0.42, density: 1.5, seed: 11 });
 
   yield;
-  const solid = new Mesh(thicket.kit.build(), wood);
+  const solid = new Mesh(thicket.kit.build(), paint());
   solid.castShadow = solid.receiveShadow = true;
   const steps = lite ? 2 : 4;
   const ferns = makeFronds(frondGeometry([{ plant: 'frond', count: lite ? 6 : 9, length: 0.92, width: 0.30, rise: 0.8, steps }, { plant: 'frond', count: lite ? 2 : 4, length: 0.66, width: 0.24, rise: 1.05, steps }], 5), thicket.ferns.map((f) => f.at), thicket.ferns.map((f) => f.tint));
   const docks = makeFronds(frondGeometry([{ plant: 'leaf', count: lite ? 6 : 8, length: 0.62, width: 0.34, rise: 0.55, steps }, { plant: 'leaf', count: 3, length: 0.5, width: 0.26, rise: 0.95, steps }], 6), thicket.docks.map((f) => f.at), thicket.docks.map((f) => f.tint));
   yield;
-  const tufts = makeTufts(thicket.tufts), life = smallLife(), flock = birds(), hills = farLand();
+  const tufts = makeTufts(thicket.tufts);
+  yield;
+  const life = smallLife(), flock = birds();
+  const hills = yield* farLand();
+  yield;
   group.add(land.mesh, grass, creek.mesh, solid, ...weeping, ferns, docks, tufts, hills, life, flock);
   const unmirrored: Object3D[] = [grass, tufts, life, ferns, docks, flock];
   const openSouth = () => {

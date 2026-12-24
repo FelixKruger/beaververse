@@ -5,6 +5,7 @@ import { hex, Kit } from '../engine/kit.ts';
 import { clamp, lerp, noise3, rng, smoothstep } from '../engine/noise.ts';
 import { Kind, paint } from '../engine/paint.ts';
 import { tier } from '../engine/quality.ts';
+import { finish } from '../engine/slices.ts';
 import { blend, egg, limb, meshSdf, slab, smax, smin } from '../engine/sdf.ts';
 import type { Sdf, V3 } from '../engine/sdf.ts';
 
@@ -168,7 +169,8 @@ export interface PlonkState {
   bob: number;
 }
 
-export function makePlonk(): { group: Group; crown: Object3D; lift(amount: number): void; update(dt: number, state: PlonkState): void } {
+export const makePlonk = () => finish(plonkSteps());
+export function* plonkSteps(): Generator<void, { group: Group; crown: Object3D; lift(amount: number): void; update(dt: number, state: PlonkState): void }> {
   const fine = tier === 'high', group = new Group(), body = new Object3D(), crown = new Object3D(), mat = paint({ local: true });
   const solid = (g: BufferGeometry, to: Object3D): Mesh => { const m = new Mesh(g, mat); m.castShadow = m.receiveShadow = true; to.add(m); return m; };
   group.name = 'Old Plonk';
@@ -179,10 +181,15 @@ export function makePlonk(): { group: Group; crown: Object3D; lift(amount: numbe
   body.add(inner);
   const kit = new Kit(41);
   kit.add(ready('plonk', () => sculptPlonk(fine)));
+  yield;
   face(kit);
+  yield;
   hardware(kit, fine);
+  yield;
   solid(kit.build(), inner);
-  const arms = ([1, -1] as const).map((s) => { const m = solid(armShape(s, fine), inner); m.position.set(0.292 * s, SHOULDER, 0); return { m, a: 0.1 * s, v: 0 }; });
+  yield;
+  const arms: { m: Mesh; a: number; v: number }[] = [];
+  for (const s of [1, -1] as const) { const m = solid(armShape(s, fine), inner); m.position.set(0.292 * s, SHOULDER, 0); arms.push({ m, a: 0.1 * s, v: 0 }); yield; }
   const tail = solid(tailShape(), inner);
   tail.position.set(0, 0.2, -0.255);
   crown.position.set(0, 1.105, 0);

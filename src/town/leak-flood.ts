@@ -55,7 +55,7 @@ export class Flood {
     }));
     this.sheet.frustumCulled = false; this.sheet.renderOrder = 4; this.sheet.name = 'the wet square';
     const many = LOW ? 8 : 14, roll = rng(653);
-    this.ducks = new InstancedMesh(duck(), paint({ local: true }), many); this.ducks.frustumCulled = false; this.ducks.castShadow = !LOW; this.ducks.name = 'ducks';
+    this.ducks = new InstancedMesh(duck(), paint({ local: true }, true), many); this.ducks.frustumCulled = false; this.ducks.castShadow = !LOW; this.ducks.name = 'ducks';
     while (this.birds.length < many) { const a = roll() * 6.28, r = 8.5 + (roll() ** 1.5) * 12, x = Math.sin(a) * r, z = Math.cos(a) * r; if (depthAt(x, z) > 0.03) this.birds.push({ x, z, yaw: roll() * 6, go: 0.3, turn: 0, bob: roll() * 6 }); }
     this.boat = new Mesh(boat(), paint({ local: true, doubleSided: true })); this.boat.castShadow = !LOW;
     this.group.add(this.sheet, this.ducks, this.boat);

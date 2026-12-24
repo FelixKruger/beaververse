@@ -3,13 +3,15 @@ import { GLSL_WORLD, U } from './uniforms.ts';
 import { landUniforms } from './land.ts';
 import { quality } from './quality.ts';
 import { fbm } from './noise.ts';
+import { ready } from './ready.ts';
+import { finish } from './slices.ts';
 import { POND } from '../../shared/pond.ts';
 import { DAM, EMBER, TREE } from '../../shared/plan.ts';
 
 let ripple: DataTexture | null = null;
 /** Tiling ripples: RG slope, B height, A foam lace. */
-export function rippleTexture(size = 256): DataTexture {
-  if (ripple) return ripple;
+/** The slow half, which a worker can do. */
+export function sculptRipple(size = 256): BufferGeometry {
   const h = new Float32Array(size * size), d = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const u = x / size, v = y / size, r = (n: number, s: number) => 1 - Math.abs(fbm(u * n, v * n, s, 3, n) * 2 - 1);
@@ -23,6 +25,11 @@ export function rippleTexture(size = 256): DataTexture {
     d[o + 2] = at(x, y) * 255;
     d[o + 3] = Math.pow(1 - Math.abs(fbm(u * 9, v * 9, 31, 3, 9) * 2 - 1), 3) * 255;
   }
+  return new BufferGeometry().setAttribute('ripple', new BufferAttribute(d, 4));
+}
+export function rippleTexture(size = 256): DataTexture {
+  if (ripple) return ripple;
+  const d = ready('ripple', () => sculptRipple(size)).getAttribute('ripple').array as Uint8Array<ArrayBuffer>;
   ripple = new DataTexture(d, size, size, RGBAFormat);
   ripple.wrapS = ripple.wrapT = RepeatWrapping; ripple.magFilter = LinearFilter; ripple.minFilter = LinearMipmapLinearFilter;
   ripple.generateMipmaps = true; ripple.anisotropy = 8; ripple.needsUpdate = true;
@@ -99,14 +106,21 @@ export class Water {
   readonly unmirrored: Object3D[] = [];
   private readonly mirror: boolean;
 
-  constructor(o: WaterOptions) {
-    this.glass = new Mirror(o.level);
-    this.mirror = (o.mirror ?? true) && quality.mirror;
+  /** How the water runs, looked up across the whole land. Slow enough to be worth doing in steps. */
+  static *currents(o: Pick<WaterOptions, 'half' | 'flow'>): Generator<void, Uint8Array<ArrayBuffer>> {
     const n = 192, flow = new Uint8Array(n * n * 4);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      if (!i && j % 6 === 5) yield;
       const [vx, vz, churn] = o.flow(-o.half + ((i + 0.5) / n) * 2 * o.half, -o.half + ((j + 0.5) / n) * 2 * o.half);
       flow.set([127.5 + Math.max(-1, Math.min(1, vx / 4)) * 127, 127.5 + Math.max(-1, Math.min(1, vz / 4)) * 127, Math.min(1, churn) * 255, 255], (j * n + i) * 4);
     }
+    return flow;
+  }
+
+  constructor(o: WaterOptions, flow = finish(Water.currents(o))) {
+    this.glass = new Mirror(o.level);
+    this.mirror = (o.mirror ?? true) && quality.mirror;
+    const n = 192;
     const flowTex = new DataTexture(flow, n, n, RGBAFormat);
     flowTex.magFilter = flowTex.minFilter = LinearFilter; flowTex.needsUpdate = true;
     this.mat = new ShaderMaterial({
