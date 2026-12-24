@@ -60,7 +60,7 @@ function* specimens() {
 
 /** Four portraits per species. Red and green store the normal in camera space, blue the
  * leaf value (zero for wood). Light and mist are evaluated out in the valley, every frame. */
-function portraits(gl: WebGLRenderer, shapes: Specimen[]) {
+async function portraits(gl: WebGLRenderer, shapes: Specimen[]) {
   const height=8*shapes.length;
   const scene=new Scene(), camera=new OrthographicCamera(-32,32,height,-height,.1,100);
   camera.position.z=50;
@@ -94,10 +94,31 @@ function portraits(gl: WebGLRenderer, shapes: Specimen[]) {
     }
   });
   const side=lite?512:1024, target=new WebGLRenderTarget(side,side*shapes.length/4,{generateMipmaps:true,minFilter:LinearMipmapLinearFilter});
-  const alpha=gl.getClearAlpha(), previous=gl.getRenderTarget();
-  gl.setClearAlpha(0); gl.setRenderTarget(target);
-  gl.render(scene,camera);
-  gl.setRenderTarget(previous); gl.setClearAlpha(alpha);
+  const previousTarget = gl.getRenderTarget();
+  gl.setRenderTarget(target);
+  const compiled = gl.compileAsync(scene, camera);
+  gl.setRenderTarget(previousTarget);
+  await compiled;
+
+  // Upload and draw one row between game frames. The rows occupy disjoint parts of the atlas.
+  const trees = scene.children.slice();
+  scene.clear();
+  for (let row = 0; row < shapes.length; row++) {
+    await new Promise<void>(ok => requestAnimationFrame(() => setTimeout(ok, 0)));
+    const alpha = gl.getClearAlpha(), previous = gl.getRenderTarget(), clear = gl.autoClear;
+    target.texture.generateMipmaps = row === shapes.length - 1;
+    scene.add(...trees.slice(row * 4, row * 4 + 4));
+    const start = performance.now();
+    try {
+      gl.setClearAlpha(0); gl.setRenderTarget(target);
+      gl.autoClear = row === 0;
+      gl.render(scene, camera);
+    } finally {
+      gl.setRenderTarget(previous); gl.setClearAlpha(alpha); gl.autoClear = clear;
+      scene.clear();
+    }
+    performance.measure('build-tree-portraits', { start, end: performance.now() });
+  }
   wood.dispose(); foliage.dispose();
   return target.texture;
 }
@@ -113,7 +134,7 @@ function pigment(t: ValleyTree) {
 const fade = `float grain = fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
   float fade=smoothstep(38.,57.,distance(uPlayer.xz,root));`;
 
-function farWood(trees: ValleyTree[], atlas: ReturnType<typeof portraits>) {
+function* farWood(trees: ValleyTree[], atlas: Awaited<ReturnType<typeof portraits>>) {
   const g=new PlaneGeometry(1,1), labels=new Float32Array(trees.length*2);
   const mat = new ShaderMaterial({
     uniforms:{...U,atlas:{value:atlas}},defines:{LAMPS:quality.lamps},alphaToCoverage:true,
@@ -149,11 +170,12 @@ function farWood(trees: ValleyTree[], atlas: ReturnType<typeof portraits>) {
       }`,
   });
   const mesh=new InstancedMesh(g,mat,trees.length), matrix=new Matrix4();
-  trees.forEach((t,i)=>{
+  for (const [i,t] of trees.entries()) {
     labels.set([species.indexOf(t.species),t.yaw],i*2);
     mesh.setMatrixAt(i,matrix.makeScale(t.size,t.size,t.size).setPosition(t.x,t.y-.18,t.z));
     mesh.setColorAt(i,pigment(t));
-  });
+    yield;
+  }
   g.setAttribute('label',new InstancedBufferAttribute(labels,2));
   mesh.frustumCulled=false;
   return mesh;
@@ -206,7 +228,7 @@ export async function woods(group: Group, gl: WebGLRenderer, walk: Walk) {
   }
   const near: InstancedMesh[][]=[];
   await sliced(grow());
-  group.add(farWood(trees,portraits(gl,shapes)));
+  group.add(await sliced(farWood(trees, await portraits(gl, shapes))));
   let x=Infinity,z=Infinity;
   let solids: ValleyTree['solid'][]=[];
   return (at: Vector3) => {

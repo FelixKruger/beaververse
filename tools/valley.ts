@@ -1,4 +1,5 @@
 // node tools/play.ts valley --high   (or --phone --low [--walk]). --only=drop,redleaf --tag=before
+// --town-light --hour=dusk measures ten town views and checks batched meshes against the originals.
 // --input exercises the controls. --walk sweeps each region for 30 s, then takes an untimed strip.
 // --places visits the story locations. --lit lights the beacon. --open lifts the hatch. --mend=1 repairs the dam.
 // --fill=1 fills the lake. --aurora picks the last aurora date. --forward hides EXT_clip_control.
@@ -19,6 +20,18 @@ const views = {
   whitetooth: [-217, 505, 4, -26, 4, 109],
   windysteps: [206, 500, 3, 229, 13, 552],
   drop: [-17, 644, 4.4, 9, -23, 647],
+};
+const townViews = {
+  square: [-2, 8, 2.2, 1, 3, -12],
+  workshop: [-9, 11, 2, -14, 3, 1],
+  pond: [5, 2, 1.7, -3, 0, -14],
+  meadow: [20, 25, 2.2, -6, 3, 6],
+  'dam-north': [13, -33, 0, 0, 13, -80],
+  crest: views.crest,
+  'bridge-end': [12, 18, 2.2, 2, 4, -1],
+  'south-road': [-10, 53, 2.2, 2, 6, 2],
+  gate: views.gate,
+  crossroads: views.crossroads,
 };
 const places = {
   gatehouse: [27,-27,0,-217,118,505],
@@ -138,13 +151,14 @@ export async function valley(page: Page, folder: string, phone: boolean, flags: 
     w.places.mend(g.town.walk,mend);
   },{lit:flags.includes('--lit'),door:flags.includes('--open'),mend:Number(arg('mend')||0)});
   const results = [];
-  for (const [name, pos] of Object.entries(flags.includes('--places') ? places : views)) {
+  const townLight = flags.includes('--town-light');
+  for (const [name, pos] of Object.entries(townLight ? townViews : flags.includes('--places') ? places : views)) {
     if (arg('only') && !arg('only')!.split(',').includes(name)) continue;
     const walk = flags.includes('--walk') && name !== 'gate' && name !== 'crest';
     for (const [key, hour] of Object.entries(light)) {
       if ((phone && !arg('hour') && key !== 'gold' && key !== 'night') || (arg('hour') && key !== arg('hour'))) continue;
       const seconds = walk && key === 'gold' ? 30 : 0;
-      const stats = await page.evaluate(async ({ name, pos, hour, seconds, fill }: Station) => {
+      const stats = await page.evaluate(async ({ name, pos, hour, seconds, fill, townLight }: Station & { townLight: boolean }) => {
         const g = (window as unknown as { beaver: Game }).beaver, s = g.stage, c = s.camera;
         const [x, z, up, tx, ty, tz] = pos;
         const wilds = g.town.wilds!;
@@ -155,7 +169,7 @@ export async function valley(page: Page, folder: string, phone: boolean, flags: 
         let last = 0, calls = 0, triangles = 0;
         const draw = (t: number, metres: number, record = true) => {
           const px = x + (name === 'drop' ? -Math.abs(metres) : metres), pz = z + 0.22 * metres;
-          const y = name === 'crest' ? 19 : name === 'gatehouse' ? 16.2 : g.town.walk.hill(px, pz) + up;
+          const y = name === 'crest' || name === 'dam-north' ? 19 : name === 'gatehouse' ? 16.2 : g.town.walk.hill(px, pz) + up;
           lens.set(px,y,pz);
           // Stand just behind the lens so the shoulder light can't cover the view.
           g.me.place(px-(tx-x)*back, y-1.6, pz-(tz-z)*back, 0);
@@ -186,8 +200,56 @@ export async function valley(page: Page, folder: string, phone: boolean, flags: 
         const canvas=document.createElement('canvas');
         canvas.width=innerWidth; canvas.height=innerHeight;
         canvas.getContext('2d')!.drawImage(s.gl.domElement,0,0,canvas.width,canvas.height);
-        const jpg=canvas.toDataURL('image/jpeg', .94);
+        const jpg=townLight ? canvas.toDataURL('image/png') : canvas.toDataURL('image/jpeg', .94);
         const total=s.gl.info.render.calls;
+        const breakdown: Record<string, number> = {};
+        let paired = '', pixelDiff = null;
+        if (townLight) {
+          const batches = ['mushroom caps', 'townsfolk'].map(n => s.scene.getObjectByName(n)).filter(o => !!o?.parent);
+          if (batches.length && name !== 'crossroads') {
+            const ctx = canvas.getContext('2d')!, restore: (() => void)[] = [];
+            const picture = () => {
+              // Render twice from the same pose so the mirror uses the same shadow map as the main view.
+              for (let i = 0; i < 2; i++) { g.town.mirror(c.position); s.picture.render(s.scene, c); }
+              ctx.drawImage(s.gl.domElement,0,0,canvas.width,canvas.height);
+              return ctx.getImageData(0,0,canvas.width,canvas.height).data;
+            };
+            const batched = picture();
+            for (const batch of batches) {
+              batch!.visible = false;
+              restore.push(() => { batch!.visible = true; });
+              batch!.parent!.traverse(o => {
+                if (o.layers.mask !== 0) return;
+                o.layers.enable(0);
+                restore.push(() => o.layers.disableAll());
+              });
+            }
+            const original = picture();
+            paired = canvas.toDataURL('image/png');
+            for (const fn of restore) fn();
+            let overOne = 0, overEight = 0, total = 0, max = 0;
+            for (let i = 0; i < original.length; i += 4) {
+              const delta = Math.max(Math.abs(original[i]! - batched[i]!), Math.abs(original[i+1]! - batched[i+1]!), Math.abs(original[i+2]! - batched[i+2]!));
+              if (delta > 1) overOne++;
+              if (delta > 8) overEight++;
+              total += delta;
+              max = Math.max(max, delta);
+            }
+            pixelDiff = { overOne, overEight, max, mean: total / (original.length / 4), pixels: original.length / 4 };
+          }
+          const render = s.gl.renderBufferDirect, shadow = s.gl.shadowMap.render;
+          let pass = '';
+          s.gl.shadowMap.render = (...args) => { pass = ' shadow'; shadow.apply(s.gl.shadowMap, args); pass = ''; };
+          s.gl.renderBufferDirect = function (...args) {
+            const chain: string[] = [];
+            for (let o: typeof args[4] | null = args[4]; o; o = o.parent) chain.unshift(o.name || `${o.type}[${o.parent?.children.indexOf(o) ?? 0}]`);
+            const label = (chain.join('/') || args[4].type) + pass;
+            breakdown[label] = (breakdown[label] ?? 0) + 1;
+            render.apply(this, args);
+          };
+          draw(await frame(), 0, false);
+          s.gl.renderBufferDirect = render; s.gl.shadowMap.render = shadow;
+        }
         let damCalls=0;
         if (name==='hole' || name==='wall' || name==='crestwalk') {
           const pieces = ['dam-gap','repairs','old-bath','wet-clay'].map(n=>wilds.patches.group.getObjectByName(n)).filter(p=>!!p);
@@ -233,14 +295,16 @@ export async function valley(page: Page, folder: string, phone: boolean, flags: 
         s.before.splice(0, s.before.length, ...old);
         s.setHour = setHour;
         const pct = (a: number[], k: number) => +a.sort((a,b) => a-b)[Math.floor((a.length-1)*k)].toFixed(2);
-        return { jpg, strip, calls, damCalls, patchCalls, valleyCalls, triangles, frames: times.length, submitMs: pct(times, .5), p95: pct(times, .95), worstMs: pct(times, 1), frameMs: pct(gaps, .5), gapMs: pct(gaps, 1) };
-      }, { name, pos, hour, seconds, fill: Number(arg('fill') || 0) });
-      const { jpg, strip, ...counts } = stats;
+        return { jpg, strip, breakdown, paired, pixelDiff, calls, damCalls, patchCalls, valleyCalls, triangles, frames: times.length, submitMs: pct(times, .5), p95: pct(times, .95), worstMs: pct(times, 1), frameMs: pct(gaps, .5), gapMs: pct(gaps, 1) };
+      }, { name, pos, hour, seconds, fill: Number(arg('fill') || 0), townLight });
+      const { jpg, strip, breakdown, paired, ...counts } = stats;
       if (strip) writeFileSync(join(out, name+'-walk.jpg'), Buffer.from(strip.split(',')[1], 'base64'));
-      const file = name + '-' + key + '.jpg';
+      const file = name + '-' + key + (townLight ? '.png' : '.jpg');
       writeFileSync(join(out, file), Buffer.from(jpg.split(',')[1], 'base64'));
+      if (paired) writeFileSync(join(out, name+'-'+key+'-unbatched.png'), Buffer.from(paired.split(',')[1], 'base64'));
+      if (counts.pixelDiff && counts.pixelDiff.overEight > counts.pixelDiff.pixels * 0.0001) throw Error('Batch changed the picture at '+file);
       if (counts.patchCalls>(phone?30:120)) throw Error('Patch budget exceeded at '+file);
-      results.push({ file, seconds, ...counts });
+      results.push({ file, seconds, ...counts, ...(townLight ? { breakdown } : {}) });
       console.log(file, JSON.stringify(counts));
       writeFileSync(join(out, 'frames.json'), JSON.stringify({ run, results }, null, 2));
     }
@@ -251,6 +315,6 @@ export async function valley(page: Page, folder: string, phone: boolean, flags: 
   writeFileSync(join(out,'growth.json'),JSON.stringify(bites));
   console.log('Growth slices',bites.length,'above 4 ms',bites.filter(b=>b[1]>=4).length,'slowest',bites.slice(0,8));
   console.log('First entries', entered.join(', '));
-  if (new Set(entered).size !== entered.length || (!arg('only') && !flags.includes('--places') && entered.length !== 7)) throw Error('Unexpected first entry count');
+  if (new Set(entered).size !== entered.length || (!townLight && !arg('only') && !flags.includes('--places') && entered.length !== 7)) throw Error('Unexpected first entry count');
   console.log(out);
 }

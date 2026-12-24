@@ -1,10 +1,11 @@
 // Draw the room's inhabitants. Behaviour is shared; interpolation, eyes and feet belong to the browser.
-import { Group, Vector3 } from 'three';
+import { Group, Mesh, Vector3 } from 'three';
 import { makeFolk } from './body.ts';
 import type { FolkBody } from './body.ts';
 import { Flocks } from './flock.ts';
 import { sliced } from '../engine/slices.ts';
 import { tier } from '../engine/quality.ts';
+import { rigidPaint } from '../engine/rigid.ts';
 import type { Interest } from '../game/interest.ts';
 import type { Game } from '../game/game.ts';
 import { folkSees } from '../../shared/folk-sight.ts';
@@ -20,8 +21,20 @@ export class FolkDraw {
   private time = 0;
   private swimming = false;
   async build(): Promise<void> {
-    const self = this;
-    await sliced((function* () { for(let i=0;i<6;i++){const b=makeFolk(i); self.bodies.push(b);self.group.add(b.group);yield;} self.flock=new Flocks(tier==='low');self.group.add(self.flock.group);yield;})());
+    const self = this, parts: Mesh[] = [];
+    await sliced((function* () {
+      for (let i = 0; i < 6; i++) {
+        const body = makeFolk(i);
+        self.bodies.push(body);
+        self.group.add(body.group);
+        body.group.traverse(o => { if (o instanceof Mesh) parts.push(o); });
+        yield;
+      }
+      rigidPaint(self.group, parts, 'townsfolk');
+      yield;
+      self.flock = new Flocks(tier === 'low');
+      self.group.add(self.flock.group);
+    })());
   }
   receive(views: FolkView[]): void {
     const first = !this.views.length; this.views=views;

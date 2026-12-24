@@ -1,4 +1,3 @@
-import { sculptValley } from '../wilds/relief.ts';
 import { sculptOpeningSound } from '../play/sound.ts';
 import { sculptDetail } from './uniforms.ts';
 import { sculptBeaver } from '../play/beaver.ts';
@@ -26,7 +25,7 @@ addEventListener('message', async (e: MessageEvent<Job>) => {
   const { name, args } = e.data;
   try {
     const geometry = name.startsWith('place/') ? (await import('../wilds/patches/index.ts')).carvePlace(name.slice(6))
-      : name.startsWith('valley-') ? sculptValley(args[0], args[1]) : CARVE[name]!(...args);
+      : name.startsWith('valley-') ? (await import('../wilds/relief.ts')).sculptValley(args[0], args[1]) : CARVE[name]!(...args);
     const [shape,move]=pack(geometry);
     postMessage({name,shape},{transfer:move});
   } catch (err) { console.warn('carving failed', name, err); postMessage({ name, shape: null }); }
