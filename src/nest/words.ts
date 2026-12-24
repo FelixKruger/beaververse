@@ -6,6 +6,5 @@ export const NEST_WORDS = {
   nest: 'This is your valley. All of it.', nestSmall: 'What you do here happens down there.',
   reach: 'Reach in', jumpIn: 'Jump in', blow: 'Blow', standUp: 'Stand up',
   leaning: (touch: boolean) => (touch ? 'Stroke it with your finger. Hold the tail to blow.' : 'Stroke it with the mouse. Hold F to blow.'),
-  leaningOn: 'Done?',
-  behind: 'Do not turn round too fast. There is somebody behind you.',
+  thatIsYou: 'That is you up there. It does what you do.', throwMe: 'Throw me', down: 'Set me down', up: 'Lift me up',
 };

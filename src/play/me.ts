@@ -516,6 +516,9 @@ export class Me {
     this.vel.set(0, -down, 0); this.grounded = false; this.flail = true; this.high = true; this.top = y; this.above = y; this.mode = 'flail';
   }
 
+  /** Landed in something that gave: over on its belly for a moment, and not dizzy. */
+  soft(): void { this.dizzy = 0; this.flopping = 0.34; }
+
   carryOnHill(from: Hill, to: Hill, dt: number): void {
     if (this.state === 'slung' && this.vel.y < 0) {
       const y = hillFloor(to,this.at);

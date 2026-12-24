@@ -2,6 +2,9 @@
 import { atNest, BREATH, breathLift, HOLLOW, inReach, LANDING, PERCH } from './nest.ts';
 import type { Breath } from './nest.ts';
 import { clamp } from './noise.ts';
+import { PALM } from './palm.ts';
+import type { PalmAt } from './palm.ts';
+import { groundHeight } from './plan.ts';
 import type { P3 } from './plan.ts';
 import type { Mode, ToYou } from './protocol.ts';
 
@@ -9,9 +12,15 @@ type Who = { id: string; at: Readonly<P3>; mode: Mode; place?: string | null };
 type Said = Record<string, unknown>;
 const num = (v: unknown, lo: number, hi: number): number | null => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, lo, hi) : null);
 
+/** One visit to your own paw, at the longest, in milliseconds. */
+const VISIT = 20 * 60_000;
+
 export class NestRoom {
   private readonly breaths: (Breath & { since: number })[] = [];
   private readonly in = new Set<string>();
+  /** Who has jumped in, and when. Only they are held by their own paw. */
+  private readonly jumped = new Map<string, number>();
+  private readonly palms = new Map<string, PalmAt>();
   private readonly everyone: (m: ToYou, but?: string) => void;
   constructor(everyone: (m: ToYou, but?: string) => void) { this.everyone = everyone; }
 
@@ -28,6 +37,23 @@ export class NestRoom {
   }
   /** Gone from the nest, for whatever reason. */
   leave(id: string): void { if (this.in.delete(id)) this.everyone({ t: 'reach', id }); }
+  forget(id: string): void { this.leave(id); this.letGo(id); this.jumped.delete(id); }
+
+  /** The paw under somebody who has jumped in. It stays near them, and it is gone when they say so. */
+  palm(who: Who, m: Said, now: number): string | null {
+    if (m.x === undefined || who.place) { this.letGo(who.id); return null; }
+    if (now - (this.jumped.get(who.id) ?? -Infinity) > VISIT) { this.letGo(who.id); return null; }
+    const x = num(m.x, -300, 300), z = num(m.z, 40, 620), y = num(m.y, -30, 260), yaw = num(m.yaw, -7, 7);
+    if (x === null || y === null || z === null || yaw === null) return null;
+    if (Math.hypot(x - who.at[0], z - who.at[2]) > 90 || y > groundHeight(x, z) + 130) return null;
+    const p = { x, y, z, yaw };
+    this.palms.set(who.id, p);
+    this.everyone({ t: 'palm', id: who.id, ...p }, who.id);
+    return null;
+  }
+  private letGo(id: string): void { if (this.palms.delete(id)) this.everyone({ t: 'palm', id }, id); }
+  /** Is this place in a paw, or in the air it throws people through? */
+  holds(to: Readonly<P3>): boolean { for (const p of this.palms.values()) if (Math.hypot(to[0] - p.x, to[2] - p.z) < PALM.r + 12 && to[1] > p.y - 16 && to[1] < p.y + 150) return true; return false; }
 
   gust(who: Who, m: Said, now: number): string | null {
     if (who.place || !atNest(...who.at)) return null;
@@ -45,8 +71,8 @@ export class NestRoom {
     return this.breaths.some((b) => [-0.5, 0, 0.5].some((late) => breathLift({ ...b, t: (now - b.since) / 1000 + late }, x, z) > 0.2));
   }
   /** Ways that lead up here and down again without a step in between: the end of the thread, and a jump into the valley. */
-  shortcut(from: Readonly<P3>, was: Mode, to: Readonly<P3>, mode: Mode): boolean {
-    if (atNest(...from) && to[1] > 110) return true;
+  shortcut(id: string, now: number, from: Readonly<P3>, was: Mode, to: Readonly<P3>, mode: Mode): boolean {
+    if (atNest(...from) && to[1] > 110) { this.jumped.set(id, now); return true; }
     return (was === 'hook' || mode === 'hook') && Math.hypot(to[0] - LANDING[0], to[2] - LANDING[2]) < HOLLOW + 1.4 && Math.abs(to[1] - LANDING[1]) < 2.5;
   }
 }

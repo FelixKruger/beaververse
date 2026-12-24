@@ -693,7 +693,7 @@ type Kind = Exclude<ToRoom['t'], 'pulse' | 'pulse-off' | 'wish-paw' | 'chat-repo
 /** How often each kind of message may come from one person: this many at once, then this many a second. */
 const PACE_OF: Record<Kind, [most: number, perSecond: number]> = {
   'meet-hide': [24, 2], 'meet-report': [4, 0.01], 'meet-card': [4, 1], 'meet-slap': [5, 2], 'meet-wave': [4, 0.8], 'meet-go': [2, 0.2], folk: [4, 0.3], hello: [4, 0.2], move: [50, 30], path: [40, 20], slap: [4, 1.6], log: [6, 0.5], thing: [4, 0.1], 'plonk-hat': [3, 0.07], undo: [6, 0.5], wish: [3, 0.02], phrase: [4, 0.5], say: [6, 0.8], paw: [4, 0.5], coat: [5, 0.3], report: [4, 0.01],
-  'agent-remember': [2, 0.02], home: [40, 12], quest: [40, 14], leak: [10, 4], reach: [30, 13], gust: [4, 0.9],
+  'agent-remember': [2, 0.02], home: [40, 12], quest: [40, 14], leak: [10, 4], reach: [30, 13], gust: [4, 0.9], palm: [30, 13],
   'agent-invite': [4, 0.1], 'agent-mine': [4, 0.5], 'agent-home': [6, 1], 'agent-tell': [6, 0.5], 'agent-allow': [6, 0.5], 'offer-answer': [10, 1], 'isle-save': [6, 0.012], 'isle-earth': [24, 12], 'isle-act': [12, 0.05], 'isle-link': [3, 0.02], place: [8, 0.5], ping: [6, 1],
 };
 /** What writes something down for good. */
@@ -896,7 +896,7 @@ export class Room {
     this.unplan(p.me.id);
     if (this.ledger.present.get(p.me.id)?.client === client) this.ledger.present.delete(p.me.id);
     this.ledger.expect(p.keeper, p.allow, this.now() + 10 * 60_000);
-    this.nest.leave(p.me.id);
+    this.nest.forget(p.me.id);
     this.everyone({ t: 'leave', id: p.me.id });
     this.lastLeft = Math.floor(this.now() / 3_600_000) * 3_600_000;
     this.presence();
@@ -972,6 +972,7 @@ export class Room {
       case 'leak': return this.leak.act(p.me, m, now);
       case 'reach': return this.nest.reach(p.me, m);
       case 'gust': return this.nest.gust(p.me, m, now);
+      case 'palm': return this.nest.palm(p.me, m, now);
       case 'slap': return this.slap(p, m);
       case 'log': return this.log(p, m, now);
       case 'thing': return this.thing(p, m, 'thing', now);
@@ -1157,12 +1158,12 @@ export class Room {
     return why;
   }
   private step(p: Here, place: unknown[], turned: unknown, how: unknown, rise: unknown, tilt: unknown, now: number, then: number): string | null {
-    const at = [within(place[0], -360, 360), within(place[1], -120, 170), within(place[2], -140, 700)];
+    const at = [within(place[0], -360, 360), within(place[1], -120, 330), within(place[2], -140, 700)];
     const yaw = within(turned, -1e4, 1e4), vy = within(rise, -1e4, 1e4), mode = MODES.find((q) => q === how);
     if (at.includes(null) || yaw === null || vy === null || !mode) return 'I lost track of where you are. Take a step and I will find you.';
     const from = p.me.at, to = at as P3, by = (q: readonly number[], r: number) => Math.hypot(q[0]! - to[0], q[1]! - to[1], q[2]! - to[2]) < r;
     // Shortcuts are real: the stair past the ride, a boat coming home, a friend pulling you along by the paw.
-    if (Math.hypot(to[0] - from[0], to[2] - from[2]) > 6 && (SHORTCUTS.some((s) => by(s, 2.5)) || this.nest.shortcut(from, p.me.mode, to, mode) || [...this.people.values()].some((o) => o !== p && by(o.me.at, 3)))) p.reach = Infinity;
+    if (Math.hypot(to[0] - from[0], to[2] - from[2]) > 6 && (SHORTCUTS.some((s) => by(s, 2.5)) || this.nest.shortcut(p.me.id, then, from, p.me.mode, to, mode) || [...this.people.values()].some((o) => o !== p && by(o.me.at, 3)))) p.reach = Infinity;
     p.reach = Math.min(p.reach === Infinity ? Infinity : 1, p.reach + (then - p.movedAt) / 1000);
     p.movedAt = then;
     const pace = mode === 'glide' && to[1] > from[1] && this.nest.lifts(to[0], to[2], then) ? { flat: 36, up: 13, down: 64 } : paceOf(mode, to);
@@ -1196,6 +1197,7 @@ export class Room {
     if (shot) p.thrown = shot;
     if (mode !== 'fling') p.thrown = null;
     if (mode !== 'drift') p.drift = null;
+    if (this.nest.holds(to) && this.nest.holds(p.me.at)) return true;
     if (mode === 'fling') {
       if (!p.thrown) { const q = p.me.mode === 'nest' ? slingNear(p.me.at[0], p.me.at[2], 5) : friend?.thrown?.q; if (q) p.thrown = { q, at: p.me.mode === 'nest' ? then : friend!.thrown!.at }; }
       const { q, at } = p.thrown ?? { q: null, at: 0 };

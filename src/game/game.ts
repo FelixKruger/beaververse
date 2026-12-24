@@ -64,6 +64,7 @@ import { Sailing } from './sailing.ts';
 import type { QuestPlay } from '../quest/play.ts';
 import type { NestPlay } from '../nest/play.ts';
 import type { Reach } from '../../shared/nest.ts';
+import type { PalmAt } from '../../shared/palm.ts';
 import { SignBoard } from './sign-board.ts';
 import { explainLog } from '../../shared/explain.ts';
 import { noteOf, plainLog, SCALE } from '../../shared/log.ts';
@@ -209,7 +210,7 @@ export class Game {
       ...this.feet.events,
       bounce: (i) => { this.pulse.step('climbed-mushrooms'); this.town.flop?.bounce(i); this.ears.log(SCALE[i]!, this.p3(this.me.at), 0.7); },
       splash: (at, fall) => this.splashed(at, fall),
-      land: (at, speed, on) => { this.landedAt = this.time; if (speed > 5) { this.ears.slap(this.p3(at), Math.min(1, speed / 14), on === 'wood' ? 'wood' : 'ground'); this.eye.jolt = Math.min(1, speed / 16); if (speed > 10) this.ears.voice(this.p3(at), 'yelp'); } },
+      land: (at, speed, on) => { this.landedAt = this.time; if (this.nest?.held.on) return; if (speed > 5) { this.ears.slap(this.p3(at), Math.min(1, speed / 14), on === 'wood' ? 'wood' : 'ground'); this.eye.jolt = Math.min(1, speed / 16); if (speed > 10) this.ears.voice(this.p3(at), 'yelp'); } },
       slap: (hold) => this.slapped(hold),
       hop: () => { this.pulse.step('first-jump'); this.done('jump-key'); this.ears.voice(this.p3(this.me.at), 'effort'); },
       launch: () => { this.ears.voice(this.p3(this.me.at), 'yelp'); this.flights++; this.taste.saw('jump'); },
@@ -1367,7 +1368,7 @@ export class Game {
     if (d > 1.7 && me.state === 'free') { me.yaw = Math.atan2(o.at.x - me.at.x, o.at.z - me.at.z); me.at.x += Math.sin(me.yaw) * Math.min(d - 1.5, 5 * 0.016 * 1.1); me.at.z += Math.cos(me.yaw) * Math.min(d - 1.5, 5 * 0.016 * 1.1); }
   }
 
-  private get poseNow(): Mode { const { mode } = this.me, told = this.quests?.mode(mode) ?? mode; return this.nest?.mode(told) ?? told; }
+  get poseNow(): Mode { const { mode } = this.me, told = this.quests?.mode(mode) ?? mode; return this.nest?.mode(told) ?? told; }
   /** It is suddenly somewhere else: say so at once. */
   moved(): void { this.sentKey = ''; this.sentAt = 0; }
   private reachedAt = 0;
@@ -1380,11 +1381,21 @@ export class Game {
     const n = (v: number) => Math.round(v * 100) / 100;
     this.link.send({ t: 'reach', x: Math.round(r.x), z: Math.round(r.z), press: n(r.press), puff: n(r.puff), lean: n(r.lean) });
   }
+  private palmAt = 0;
+  private offering = false;
+  /** Where the paw is that holds me, for everybody else. */
+  sendPalm(p: PalmAt | null): void {
+    if (!p) { if (this.offering) this.link.send({ t: 'palm' }); this.offering = false; return; }
+    if (this.time - this.palmAt < 0.09) return;
+    this.palmAt = this.time; this.offering = true;
+    const n = (v: number) => Math.round(v * 10) / 10;
+    this.link.send({ t: 'palm', x: n(p.x), y: n(p.y), z: n(p.z), yaw: Math.round(p.yaw * 100) / 100 });
+  }
   sendGust(x: number, z: number, a: number, power: number): void { this.link.send({ t: 'gust', x: Math.round(x), z: Math.round(z), a: Math.round(a * 1000) / 1000, power: Math.round(power * 100) / 100 }); }
 
   private sendMove(): void {
     if (this.meeting.traveling || this.time - this.sentAt < 0.08) return;
-    const { me } = this, r = (v: number) => Math.round(v * 100) / 100, m = { at: [r(Math.max(-355, Math.min(355, me.at.x))), r(Math.min(169, me.at.y)), r(Math.max(-135, me.at.z))] as [number, number, number], yaw: r(me.yaw), mode: this.poseNow, vy: r(me.vel.y), pitch: r(me.pitch + (me.diving && me.mode === 'flop' ? Math.PI / 2 : 0)) };
+    const { me } = this, r = (v: number) => Math.round(v * 100) / 100, m = { at: [r(Math.max(-355, Math.min(355, me.at.x))), r(Math.min(329, me.at.y)), r(Math.max(-135, me.at.z))] as [number, number, number], yaw: r(me.yaw), mode: this.poseNow, vy: r(me.vel.y), pitch: r(me.pitch + (me.diving && me.mode === 'flop' ? Math.PI / 2 : 0)) };
     const key = JSON.stringify(m);
     if (key === this.sentKey && this.time - this.sentAt < 2) return;
     this.sentAt = this.time; this.sentKey = key;

@@ -63,6 +63,8 @@ export type ToRoom =
   /** A paw in the valley, from the nest. Without a place, it is out again. */
   | { t: 'reach'; x?: number; z?: number; press?: number; puff?: number; lean?: number }
   | { t: 'gust'; x: number; z: number; a: number; power: number }
+  /** The paw of my own giant, while it holds me. Without a place it has gone. */
+  | { t: 'palm'; x?: number; y?: number; z?: number; yaw?: number }
   | { t: 'move'; at: [number, number, number]; yaw: number; mode: Mode; vy: number; pitch?: number }
   /** Several steps in one message, oldest first. `ms` is how long ago each one was. A message costs the town the same however many steps are in it. */
   | { t: 'path'; p: Step[] }
@@ -120,6 +122,7 @@ export type ToYou =
   /** Somebody at the nest has a paw in the valley. Without a place, it has been taken out. */
   | { t: 'reach'; id: string; x?: number; z?: number; press?: number; puff?: number; lean?: number }
   /** Somebody up there has blown. */
+  | { t: 'palm'; id: string; x?: number; y?: number; z?: number; yaw?: number }
   | { t: 'gust'; by: string; x: number; z: number; a: number; power: number }
   | { t: 'moves'; m: [id: string, x: number, y: number, z: number, yaw: number, mode: number, vy: number, pitch?: number, ago?: number][] }
   /** How often to send steps, in milliseconds: often beside others, seldom when nobody is near. */

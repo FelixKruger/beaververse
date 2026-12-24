@@ -640,6 +640,8 @@ export class QuestPlay {
     const z = this.arriving;
     if (this.aim || this.g.panelOpen) this.banner.hide();
     if (!z || this.g.current || this.g.chewing || this.ending.on || this.aim || this.watching || this.g.panelOpen || this.me.state !== 'free' && this.me.state !== 'slung') { if (z && z.until < this.time) this.arriving = null; return; }
+    // Up in the air it is only a word in the way. It comes when feet touch the ground.
+    if (this.g.nest?.aloft) return;
     this.arriving = null; this.banner.show(z.name, z.line); this.g.ears.log(50, P(this.me.at), 0.5); this.g.ears.log(57, P(this.me.at), 0.45, 0.3);
   }
 

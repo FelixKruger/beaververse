@@ -19,6 +19,7 @@ async function carve(name: string, args: number[]): Promise<BufferGeometry> {
   if (what === 'place') return (await import('../wilds/patches/index.ts')).carvePlace(which);
   if (what === 'home') return (await import('../home/pieces.ts')).pieceShape(which as Parameters<typeof import('../home/pieces.ts').pieceShape>[0], args[0]!);
   if (what === 'hill') return finish((await import('../wilds/hill/hill.ts')).hillShape(which === 'far', args[0] === 1));
+  if (what === 'palm') return (await import('../nest/palm-shape.ts')).sculptPalm(args[0] === 1);
   if (name.startsWith('valley-')) return (await import('../wilds/relief.ts')).sculptValley(args[0]!, args[1]!);
   return CARVE[name]!(...args);
 }

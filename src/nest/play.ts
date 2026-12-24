@@ -13,6 +13,7 @@ import { U } from '../engine/uniforms.ts';
 import { asGiant, asSmall, atNest, BREATH, breathLift, fallPoint, fromNest, HOLLOW, LANDING, LIP, NAN_AT, NEST, nestAngle, nestPoint, pawHeight, PAW_WIDE, PERCH, PERCH_Y, REEL, REEL_TIME, reelAt, SCALE, standFor, THREAD } from '../../shared/nest.ts';
 import { groundHeight } from '../../shared/plan.ts';
 import type { P3 } from '../../shared/plan.ts';
+import { Held } from './held.ts';
 import type { Nest } from './nest.ts';
 import { NEST_WORDS as W } from './words.ts';
 import { Strokes } from './strokes.ts';
@@ -26,12 +27,14 @@ const asXZ = (x: number, z: number): [number, number] => { const p = asSmall([x,
 const HANG = 1.03;
 /** Metres from the lip that a paw comes, leaning all the way over. */
 const REACH = 1.95;
+/** Seconds from your own shoulder to where you are as small as everybody. */
+const LEAP = 1.2;
 const SPOT = new Vector2(), TIP_UP = new Vector3(0.015, 0.4, 0.03), NAN_ANGLE = nestAngle(NAN_AT[0], NAN_AT[2]);
 
 interface Up { do: 'up'; t: number; from: number; was: Vector3 }
 interface Pop { do: 'pop'; t: number; a: Vector3; b: Vector3 }
-interface Lean { do: 'lean'; t: number; x: number; z: number; press: number; puff: number; hold: boolean; a: number; lean: number; idle: number; tx: number; tz: number; aimed: boolean }
-interface In { do: 'in'; t: number; from: Vector3; x: number; z: number; yaw: number }
+interface Lean { do: 'lean'; t: number; x: number; z: number; press: number; puff: number; hold: boolean; a: number; lean: number; idle: number; tx: number; tz: number; aimed: boolean; /** Straight on over the edge as soon as the paw is out. */ leap: boolean }
+interface In { do: 'in'; t: number; from: Vector3; to: P3; cam: Vector3 | null; seen: Vector3 | null; plain: boolean; yaw: number }
 
 export class NestPlay {
   private readonly g: Game;
@@ -41,6 +44,7 @@ export class NestPlay {
   private readonly bait = new Group();
   private readonly string = new Thread(0.0095, 1.9);
   readonly strokes = new Strokes();
+  readonly held: Held;
   private bob = 0;
   private near = 99;
   private readonly end = new Vector3();
@@ -50,9 +54,6 @@ export class NestPlay {
   private readonly pointer = { x: 0, y: 0, down: false, touch: false };
   private gust: { x: number; z: number; a: number; t: number; power: number } | null = null;
   private says: { text: string; until: number } | null = null;
-  /** Seconds into the look over your own shoulder. */
-  private behind = 0;
-  private stood = 0;
   private zoom = 0;
   private size = 1;
   private rubAt = 0;
@@ -61,7 +62,7 @@ export class NestPlay {
   private readonly ray = new Raycaster();
 
   constructor(game: Game, nest: Nest) {
-    this.g = game; this.nest = nest;
+    this.g = game; this.nest = nest; this.held = new Held(game);
     const kit = new Kit(3), red = { color: '#d4261c', kind: 'cloth', vary: 0.04 } as const;
     biscuit(kit, [0, 0, 0], 0.27, Math.PI / 2, 0.3);
     // A bow, because it is a present, and a bell, because she does not see very well.
@@ -74,8 +75,8 @@ export class NestPlay {
     this.bait.add(mesh); this.bait.name = 'bait';
     game.town.group.add(this.bait, this.string.mesh);
     void game.stage.prepare(this.bait); void game.stage.prepare(this.string.mesh);
-    nest.guests = () => { const out = game.others.atNest(); if (this.here || this.act?.do === 'pop') out.push(game.beaver.group); return out; };
-    nest.private = () => [game.beaver.group, game.light.group, this.string.mesh, this.bait, game.town.wild.grass, ...game.others.atNest()];
+    nest.guests = () => { const out = game.others.atNest(); if (this.here || this.act?.do === 'pop') out.push(game.beaver.group); return [...out, ...this.held.giants()]; };
+    nest.private = () => [game.beaver.group, ...this.held.giants(), game.light.group, this.string.mesh, this.bait, game.town.wild.grass, ...game.others.atNest()];
     game.town.breath = (x, z) => this.liftAt(x, z);
     const canvas = game.stage.gl.domElement;
     const at = (e: PointerEvent) => { this.pointer.x = e.clientX; this.pointer.y = e.clientY; this.pointer.touch = e.pointerType === 'touch'; if (this.act?.do === 'lean') this.act.aimed = true; };
@@ -86,6 +87,8 @@ export class NestPlay {
 
   /** Up in the treetop, on my own feet or leaning in. */
   get here(): boolean { const { at } = this.g.me; return this.act?.do !== 'up' && this.g.phase === 'town' && atNest(at.x, at.y, at.z); }
+  /** Between the bite and the grass nothing else may talk. */
+  get aloft(): boolean { return !!this.act || this.held.active || this.here; }
   get leaning(): Lean | null { return this.act?.do === 'lean' ? this.act : null; }
 
   // ---- what is pressed
@@ -93,6 +96,7 @@ export class NestPlay {
   /** The tail button. True if it meant something up here. */
   press(): boolean {
     const a = this.act;
+    if (!a && this.held.press()) return true;
     if (a?.do === 'lean') { a.hold = true; return true; }
     if (a) return true;
     if (this.canBite) { this.bite(); return true; }
@@ -108,31 +112,35 @@ export class NestPlay {
   }
   jump(): boolean {
     const a = this.act;
+    if (!a && this.held.jump()) return true;
     if (a?.do === 'up') { if (a.t > REEL.tug + 0.8 && a.t < REEL.tug + REEL.up) this.letGo(); return true; }
     if (a?.do === 'lean') { this.jumpIn(a.x, a.z); return true; }
     if (a) return true;
-    if (this.canReach) { const { at } = this.g.me, p = asGiant([lerp(NEST[0], at.x, 0.35), 0, lerp(NEST[2], at.z, 0.35)]); this.jumpIn(p[0], p[2]); return true; }
+    // First the paw goes in, then the rest.
+    if (this.canReach) { this.reachIn(); if (this.leaning) this.leaning.leap = true; return true; }
     return false;
   }
   button(): GripLook | null {
     const a = this.act;
     if (a?.do === 'lean') return { label: W.blow, icon: 'tail', now: true, charge: a.hold ? a.puff : undefined };
     if (a) return { label: '', icon: 'none' };
+    const held = this.held.label;
+    if (held) return { label: held === 'down' ? W.down : W.up, icon: 'drop', now: true };
     if (this.canBite) return { label: W.bite, icon: 'tail', now: true };
     return this.canReach ? { label: W.reach, icon: 'tail', now: true } : null;
   }
-  get jumpLabel(): string | null { const a = this.act; return a?.do === 'lean' || (!a && this.canReach) ? W.jumpIn : a?.do === 'up' && a.t > REEL.tug + 0.8 && a.t < REEL.tug + REEL.up ? W.letGo : null; }
+  get jumpLabel(): string | null { const a = this.act; return !a && this.held.throws ? W.throwMe : a?.do === 'lean' ? W.jumpIn : a?.do === 'up' && a.t > REEL.tug + 0.8 && a.t < REEL.tug + REEL.up ? W.letGo : null; }
 
   private get canBite(): boolean { const { me, phase } = this.g; return phase === 'town' && !this.act && me.state === 'free' && !me.carrying && !me.leaf && !me.diving && this.near < THREAD.bite; }
-  private get canReach(): boolean { const { me } = this.g; return this.here && !this.act && !this.behind && me.state === 'free' && !me.inAir; }
+  private get canReach(): boolean { const { me } = this.g; return this.here && !this.act && me.state === 'free' && !me.inAir; }
 
   /** What is offered here, or null if this is not my business. */
   interests(): Interest[] | null {
-    if (this.leaning) return [{ id: 'nest-up', kind: 'seat', at: V(nestPoint(this.leaning.a - 0.62, LIP.r - 0.2, 0)), r: 60, text: this.leaning.t < 7 ? W.leaning(this.pointer.touch || matchMedia('(pointer: coarse)').matches) : W.leaningOn, choices: [{ id: 'up', label: W.standUp }], pick: () => this.standUp() }];
-    if (this.act || this.behind) return [];
+    if (this.leaning) return [{ id: 'nest-up', kind: 'seat', at: V(nestPoint(this.leaning.a - 0.62, LIP.r - 0.2, 0)), r: 60, text: W.leaning(this.pointer.touch || matchMedia('(pointer: coarse)').matches), choices: [{ id: 'up', label: W.standUp }], pick: () => this.standUp() }];
+    if (this.act || this.held.active) return [];
     if (this.canBite) return [{ id: 'bait', kind: 'seat', at: this.bait.position.clone(), r: 3, weight: 2, text: W.bait, choices: [{ id: 'bite', label: W.bite }], pick: () => this.bite() }];
     if (!this.here) return null;
-    return this.canReach ? [{ id: 'nest', kind: 'seat', at: new Vector3(NEST[0], PERCH_Y, NEST[2]), r: 9, text: W.nest, small: W.nestSmall, choices: [{ id: 'reach', label: W.reach }, { id: 'in', label: W.jumpIn, quiet: true }], pick: (c) => { if (c === 'reach') this.reachIn(); else this.jump(); } }] : [];
+    return this.canReach ? [{ id: 'nest', kind: 'seat', at: new Vector3(NEST[0], PERCH_Y, NEST[2]), r: 9, text: W.nest, small: W.nestSmall, choices: [{ id: 'reach', label: W.reach }], pick: () => this.reachIn() }] : [];
   }
 
   // ---- up
@@ -148,6 +156,8 @@ export class NestPlay {
     ears.bell(this.g.p3(this.bait.position), 0.35); ears.thunk(this.g.p3(this.bait.position), 0.4); ears.voice(this.g.p3(me.at), 'huh');
     this.g.note('bite'); this.g.done('bait');
     this.nest.nan.feel('winding');
+    // While she winds, somebody big gets ready.
+    void this.held.make();
   }
   private letGo(): void {
     const { me } = this.g, { x, y, z } = me.at, { nan } = this.nest;
@@ -178,7 +188,8 @@ export class NestPlay {
     if (!this.here) return;
     this.g.dismiss(); this.g.ui.line('');
     const a = nestAngle(me.at.x, me.at.z), p = asGiant(nestPoint(a, HOLLOW * 0.62)), x = clamp(p[0], -320, 320), z = clamp(p[2], -40, 640);
-    this.act = { do: 'lean', t: 0, x, z, press: 0, puff: 0, hold: false, a, lean: 0, idle: 0, tx: x, tz: z, aimed: false };
+    this.act = { do: 'lean', t: 0, x, z, press: 0, puff: 0, hold: false, a, lean: 0, idle: 0, tx: x, tz: z, aimed: false, leap: false };
+    void this.held.make();
     me.hold('lean');
     this.g.note('reach'); this.g.done('reached');
   }
@@ -205,10 +216,12 @@ export class NestPlay {
   // ---- down
 
   jumpIn(x: number, z: number): void {
-    const { me, ears } = this.g, from = me.at.clone(), yaw = nestAngle(from.x, from.z) + Math.PI;
-    this.g.dismiss(); this.g.sendReach(null);
-    this.act = { do: 'in', t: 0, from, x, z, yaw };
-    me.hold('air'); me.yaw = yaw;
+    const { me, ears } = this.g, lean = this.leaning, side = lean?.a ?? nestAngle(me.at.x, me.at.z), spot = this.held.offer(x, z, side, lean?.lean ?? 0.6);
+    this.g.dismiss(); this.g.ui.line(''); this.g.sendReach(null);
+    // Off your own shoulder, already smaller than a moment ago.
+    const from = V(nestPoint(side - 0.3, LIP.r - 0.02, 0.5)), yaw = side + Math.PI;
+    this.act = { do: 'in', t: 0, from, to: spot ?? fallPoint(x, z), cam: null, seen: null, plain: !spot, yaw };
+    me.place(from.x, from.y, from.z, yaw); me.hold('air'); me.yaw = yaw; this.size = 0.4;
     ears.voice(this.g.p3(from), 'effort'); this.g.note('jump-in'); this.g.done('jumped-in');
   }
 
@@ -216,6 +229,7 @@ export class NestPlay {
 
   before(dt: number, axis: { x: number; y: number }): void {
     const { me, town, phase } = this.g, a = this.act;
+    this.held.before(dt, axis);
     // A biscuit on a thread, just out of the water, wherever the wave is.
     this.bob += dt;
     const jig = Math.max(0, Math.sin(this.bob * 0.9)) ** 9, water = town.pond?.surface(THREAD.x, THREAD.z) ?? 0.7;
@@ -225,7 +239,7 @@ export class NestPlay {
     // Swimming right into it is a yes.
     if (this.canBite && this.near < 1 && me.speed > 0.8) this.bite();
     me.brisk = this.here ? 0.36 : 1;
-    if (!a) { this.stood = this.here ? this.stood + dt : 0; return; }
+    if (!a) return;
     a.t += dt;
     if (a.do === 'up') this.stepUp(a, dt);
     else if (a.do === 'pop') this.stepPop(a);
@@ -262,7 +276,7 @@ export class NestPlay {
     this.act = null; this.size = 1; nan.tipTo = nan.look = null; nan.feel('fishing');
     me.place(LANDING[0], PERCH_Y, LANDING[2], home);
     eye.yaw = home; eye.pitch = 0.62; ears.step(this.g.p3(me.at), 'wood', 1);
-    this.g.done('met-nan'); this.stood = 0;
+    this.g.done('met-nan');
   }
 
   /** Screen to valley: where the finger or the mouse touches the small land. */
@@ -315,23 +329,23 @@ export class NestPlay {
       if (Math.hypot(a.x - x0, a.z - z0) > 1 && this.rubAt < 0) { this.rubAt = 0.17; this.g.ears.leafShut(this.g.p3(this.paw)); }
     }
     this.g.sendReach({ x: a.x, z: a.z, press: a.press, puff: a.puff, lean: a.lean });
+    if (a.leap && a.t > 0.75 && this.held.mine) this.jumpIn(a.x, a.z);
   }
 
   private stepIn(a: In): void {
-    const { me, stage, eye, ears } = this.g, goal = V(asSmall([a.x, Math.max(0, groundHeight(a.x, a.z)) + 60, a.z])), u = clamp(a.t / 0.95);
-    me.at.lerpVectors(a.from, goal, smoothstep(0, 1, u)); me.at.y += 0.62 * Math.sin(Math.PI * Math.pow(u, 0.8)); me.vel.set(0, u < 0.45 ? 3 : -9, 0);
-    this.size = Math.max(1 / SCALE, 1 - smoothstep(0.12, 0.96, u) * (1 - 1 / SCALE)); me.mode = u < 0.4 ? 'air' : 'flail';
-    stage.picture.grade.cloud = smoothstep(0.66, 0.97, u);
-    if (a.t < 1.02) return;
-    const [x, y, z] = fallPoint(a.x, a.z);
+    const { me, eye, ears } = this.g, u = clamp(a.t / LEAP), goal = V(asSmall(a.to));
+    me.at.lerpVectors(a.from, goal, smoothstep(0, 1, u)); me.at.y += 0.3 * Math.sin(Math.PI * Math.pow(u, 0.62)) * (1 - u); me.vel.set(0, u < 0.35 ? 3 : -12, 0);
+    this.size = 0.4 * Math.pow(1 / (0.4 * SCALE), smoothstep(0, 1, u)); me.mode = u < 0.35 ? 'air' : 'flail';
+    if (a.t < LEAP) return;
     this.act = null; this.size = 1; this.fallen = 0;
-    me.dropIn(x, y, z, a.yaw); this.g.moved();
-    eye.yaw = a.yaw; eye.pitch = 0.9; eye.cut(); ears.voice([x, y, z], 'yelp');
+    me.dropIn(...a.to, a.yaw); this.g.moved();
+    if (a.plain) { eye.yaw = a.yaw; eye.pitch = 0.9; } else this.held.jumped();
+    eye.cut(); ears.voice(a.to, 'yelp');
   }
 
   tick(dt: number, time: number): void {
     const { me, stage, beaver, p3 } = this.g, { nan, line } = this.nest, a = this.act, riding = a?.do === 'up';
-    if (this.fallen !== null) { this.fallen += dt; stage.picture.grade.cloud = 1 - smoothstep(0.05, 0.9, this.fallen); if (!me.inAir && !me.leaf && this.fallen > 1) { this.fallen = null; stage.picture.grade.cloud = 0; } }
+    if (this.fallen !== null) { this.fallen += dt; if (!me.inAir && !me.leaf && this.fallen > 1) this.fallen = null; }
     this.bait.visible = !riding;
     beaver.group.scale.setScalar(this.size); beaver.mine = a?.do === 'lean' && a.t > 0.35;
     if (riding || a?.do === 'pop') this.hang();
@@ -339,13 +353,13 @@ export class NestPlay {
     this.string.a.copy(riding ? this.mouthAt : this.bait.position); if (!riding) this.string.a.y += 0.27;
     this.string.b.set(...asGiant(p3(nan.tip))); this.string.tight.value = riding ? 0.05 + 0.4 * Math.exp(-a.t * 1.2) : 0; this.string.swing.value = riding ? 0.12 : 1.1;
     if (a?.do === 'pop') line.b.copy(this.mouthAt); else if (riding) line.b.copy(this.end); else line.b.set(...asSmall([THREAD.x, this.bait.position.y, THREAD.z]));
+    this.held.tick(dt);
     this.paws(dt);
     this.strokes.tick(dt);
     if (this.gust) { const w = this.gust; w.t += dt; U.uGust.value.set(w.x, w.z, w.a, w.t * BREATH.speed); if (w.t > 5) { this.gust = null; U.uGust.value.w = -1; } }
     if (this.says && this.says.until < time) this.says = null;
-    this.moments(dt);
     // While somebody else has the thread there is nothing to press but letting go.
-    const quiet = riding || a?.do === 'pop' || a?.do === 'in' || this.behind > 0;
+    const quiet = riding || a?.do === 'pop' || a?.do === 'in' || this.held.quiet;
     if (quiet !== this.quiet) { this.quiet = quiet; this.g.ui.still(quiet); }
   }
   private quiet = false;
@@ -361,31 +375,19 @@ export class NestPlay {
   /** Everybody's paw that is in the valley right now, for everything that grows there. */
   private paws(dt: number): void {
     const list = this.g.others.reaching(), a = this.leaning, k = 1 - Math.exp(-10 * dt); if (a) list.unshift(a);
+    const lying = this.held.pressing();
+    if (lying) { list.unshift(lying); if (lying.press > 0.9) this.strokes.draw(lying.x, lying.z - 1, lying.x, lying.z, PAW_WIDE * 0.7, 0.5); }
+   
     U.uPaw.value.forEach((w, i) => { const p = list[i]; if (!p) { w.w *= 1 - k; return; } w.set(p.x, p.z, PAW_WIDE, w.w + (p.press - w.w) * k); });
   }
 
-  /** What nobody should miss up here: who else is standing on the horizon. */
-  private moments(dt: number): void {
-    const { me, save, ears } = this.g, { nan } = this.nest, a = this.act;
-    if (!this.here || a?.do === 'pop' || a?.do === 'in' || save.done.includes('saw-myself')) { if (this.behind) nan.feel('fishing'); this.behind = 0; return; }
-    if (!this.behind && (a?.do === 'lean' ? a.t > 7 && !this.pointer.down && !a.hold : this.stood > 11)) {
-      this.standUp(); this.behind = 0.001; this.g.dismiss(); this.g.ui.line('');
-      this.say(W.behind, 4.2); nan.feel('waving'); nan.look = null;
-    }
-    if (!this.behind) return;
-    // Face the picture. What stands behind you does the same.
-    const was = this.behind, home = nestAngle(me.at.x, me.at.z) + Math.PI; this.behind += dt; me.sitting = false;
-    me.yaw += wrap(home - me.yaw) * (1 - Math.exp(-5 * dt));
-    if (this.behind > 1.6 && was <= 1.6) ears.chord(0.5);
-    if (this.behind > 6.4) { this.behind = 0; nan.feel('fishing'); this.g.done('saw-myself'); }
-  }
   private say(text: string, seconds: number): void { this.says = { text, until: this.g.clock + seconds }; }
   tags(add: (id: string, at: Vector3, up: number, name: string, kind: Tag['kind'], says?: string) => void): void {
     const at = this.nest.nan.beaver.group.position;
     if (this.says) add('nan', at, 0.92, W.nan, 'town', this.says.text);
     else if (this.here && !this.act && this.g.me.at.distanceTo(at) < 1.6) add('nan', at, 0.9, W.nan, 'town');
   }
-  mode(m: Mode): Mode { return this.behind > 1.4 ? 'wave' : m; }
+  mode(m: Mode): Mode { return this.held.waving ? 'wave' : m; }
   /** Extra words for the body: where the paw is and how much air is in the cheeks. */
   get pose(): { paw: Vector3 | null; breath: number; charge?: number } { const a = this.leaning; return a ? { paw: this.paw, breath: a.puff, charge: a.lean } : { paw: null, breath: 0 }; }
 
@@ -417,14 +419,13 @@ export class NestPlay {
       return { at, to: V(NEST).lerp(this.paw, 0.24).setY(NEST[1] - 0.02), hold: 3, wide: 4 + (a.puff > 0 ? -5 * a.puff : 7 * -a.puff) };
     }
     if (a?.do === 'in') {
-      const goal = V(asSmall([a.x, 40, a.z])), k = smoothstep(0.15, 1, a.t), s = Math.sin(a.yaw), c = Math.cos(a.yaw), from = me.at.clone().add(new Vector3(-s * 0.9, 0.85, -c * 0.9));
-      return { at: from.lerp(goal.clone().add(new Vector3(-s * 0.1, 0.16, -c * 0.1)), k), to: goal, hold: 9, wide: 18 * k };
+      // From where you were leaning, down after yourself, and in the end exactly where the valley's own picture begins.
+      const cam = a.cam ??= stage.camera.position.clone(), seen = a.seen ??= stage.camera.position.clone().add(stage.camera.getWorldDirection(new Vector3()).multiplyScalar(0.9)), k = smoothstep(0.12, 1, a.t / LEAP), [gx, , gz] = asGiant(nestPoint(a.yaw - Math.PI, LIP.r)), l = Math.hypot(a.to[0] - gx, a.to[2] - gz) || 1;
+      const end = V(asSmall([a.to[0] + ((a.to[0] - gx) / l) * 35, a.to[1] + 88, a.to[2] + ((a.to[2] - gz) / l) * 35])), low = V(asSmall([a.to[0], a.to[1] - 60, a.to[2]]));
+      return { at: cam.clone().lerp(end, k), to: seen.clone().lerp(low, smoothstep(0, 0.75, k)), hold: 60, wide: 12 * k };
     }
-    if (this.behind) {
-      // From the far side of the nest, low: two at the edge, and the same two behind the mountains.
-      const m = V(LANDING).lerp(V(NAN_AT), 0.45), e = smoothstep(0, 5, this.behind);
-      return { at: new Vector3(NEST[0] + 0.35 - 0.5 * e, NEST[1] + 0.62, NEST[2] + (tall ? 0.75 : 0.05)), to: m.add(new Vector3(0, lerp(0.7, 1.2, smoothstep(0.8, 3, this.behind)), 0)), hold: 2.6, wide: tall ? 10 : 9 };
-    }
+    const held = this.held.shot(tall, sinceLook);
+    if (held) return held;
     if (this.fallen !== null && me.inAir && !me.leaf && me.state === 'free' && me.above > 9) { const s = Math.sin(eye.yaw), c = Math.cos(eye.yaw); return { at: me.at.clone().add(new Vector3(-s * 2.6, 3.4, -c * 2.6)), to: me.at.clone().add(new Vector3(s * 1.2, -3.4, c * 1.2)), hold: 14, wide: 14, own: true }; }
     if (!this.here) return null;
     // Standing here, the valley is what you came to see. Turn round, and it is the horizon.

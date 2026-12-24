@@ -1,15 +1,23 @@
 import { Walk, type Floor } from '../../../shared/walk.ts';
 import { groundHeight } from '../../../shared/plan.ts';
 import { back, hillFloor, local, ride, type Hill } from '../../../shared/hill.ts';
+import { palmFloor, type PalmAt } from '../../../shared/palm.ts';
 import type { Me } from '../../play/me.ts';
 import type { Other } from '../../play/others.ts';
 
 // A moving floor, outside the static grid. The ground beneath stays open.
 export class HillWalk extends Walk {
   hillNow?: Hill;
+  /** Paws held out open, by somebody at the nest. */
+  paws: PalmAt[] = [];
   constructor() { super(groundHeight); }
   override floor(x:number,z:number,y:number,step=.55): Floor {
-    const f = super.floor(x,z,y,step), h = this.hillNow;
+    let f = super.floor(x,z,y,step);
+    const h = this.hillNow;
+    for (const p of this.paws) {
+      const top = palmFloor(p,x,z);
+      if (top!==null && top>f.y-.2 && top<=y+(step===1.2 ? 9 : 3.4)) f={y:top,on:'wood'};
+    }
     if (!h || Math.abs(x-h.x)>29 || Math.abs(z-h.z)>29) return f;
     const q = local(h,{x,z}), top = back(h,q.x,q.z);
     // A root is a little steeper than a stair. Also lift the following
