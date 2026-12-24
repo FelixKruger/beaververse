@@ -428,6 +428,11 @@ export class Me {
     this.sitting = this.leaf = this.diving = this.swimming = false; this.speedAlong = this.pitch = this.rolling = this.slip = 0;
     this.on.creak?.(q);
   }
+  /** Something much bigger has you. Along this arc, whatever you were doing. */
+  shoot(q: Throw): void {
+    this.place(...q.from, q.yaw);
+    this.state = 'slung'; this.slung = { q, t: 0 }; this.grounded = this.sitting = false; this.holding = null; this.top = q.from[1]; this.wet = 1; this.mode = 'fling';
+  }
   private stepSling(dt: number, ground: Ground): void {
     const s = this.slung!, { q } = s;
     s.t += dt;

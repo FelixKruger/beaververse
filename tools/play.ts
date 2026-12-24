@@ -2,6 +2,7 @@
 //   node tools/play.ts first        the opening, desktop, with pictures at every beat
 //   node tools/play.ts first --phone
 //   node tools/play.ts two          two people, one pond
+//   node tools/play.ts leak         the dam leaks. Add alone, two, many or flood
 //   node tools/play.ts door         bringing an AI, five ways. Add claude, chatgpt, code, borrow or nap for only one of them
 import { giftScene } from './gift-scene.ts';
 import { folkScene } from './folk-scene.ts';
@@ -24,9 +25,10 @@ import { FEET, feetScene } from './feet-scene.ts';
 import { deskScene, DESK_FIXTURE_KEY } from './desk-scene.ts';
 import { doorScene } from './door-scene.ts';
 import { homeScene } from './home-scene.ts';
+import { leakScene } from './leak-scene.ts';
 
 const root = resolve(import.meta.dirname, '..'), [scene = 'first', ...flags] = process.argv.slice(2), phone = flags.includes('--phone');
-const out = join(root, 'artifacts/play', `${scene}${phone ? '-phone' : ''}${flags.includes('--low') ? '-low' : flags.includes('--high') ? '-high' : ''}`), data = mkdtempSync(join(tmpdir(), 'beaver-play-'));
+const out = join(root, 'artifacts/play', `${scene}${scene === 'leak' ? `-${flags.find((f) => !f.startsWith('--')) ?? 'alone'}` : ''}${phone ? '-phone' : ''}${flags.includes('--low') ? '-low' : flags.includes('--high') ? '-high' : ''}`), data = mkdtempSync(join(tmpdir(), 'beaver-play-'));
 mkdirSync(out, { recursive: true });
 await bundle();
 const server = spawn(process.execPath, [scene === 'folk' ? 'tools/folk-server.ts' : 'server/main.ts'], { cwd: root, env: { ...process.env, ...(scene === 'desk' || scene === 'chat' || scene === 'homes' ? { FOLK_BRAIN: 'none', OWNER_KEY: DESK_FIXTURE_KEY, ARCHITECT_BRAIN: 'none' } : {}), HOST: '127.0.0.1', PORT: '0', DATA_DIR: data }, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -56,9 +58,10 @@ async function join_(name: string, query = ''): Promise<Page> {
   if (scene === 'two') p.on('websocket', ws => ws.on('framereceived', event => {
     try { const m=JSON.parse(String(event.payload)); if(m.t==='wave')twoWave=true; if(m.t==='arrive' && m.who?.length)twoArrival=true; if(m.t==='no' && m.what==='slap')problems.push(`server refused slap: ${m.why}`); } catch { /* not a JSON room frame */ }
   }));
+  if (scene === 'leak') p.on('websocket', ws => ws.on('framereceived', f => { const m = JSON.parse(String(f.payload)); if (m.t === 'no') console.log(name, 'refused', m.what, m.why); }));
   if (scene === 'dam') p.on('websocket', ws => { ws.on('framesent', f => { const m = JSON.parse(String(f.payload)); if (m.t === 'place') console.log(name, 'sent place', m.where); }); ws.on('framereceived', f => { const m = JSON.parse(String(f.payload)); if (m.t === 'no') console.log(name, 'refused', m.what, m.why); }); });
   p.on('pageerror', (e) => { problems.push(`${name}: ${e.message}`); console.log(`[${name} pageerror] ${(e.stack ?? e.message).slice(0, 900)}`); });
-  p.on('console', (m) => { if (m.type() === 'error' && !(scene === 'log' && /CONNECTION_REFUSED/.test(m.text()))) { problems.push(`${name}: ${m.text()}`); console.log(`[${name}] ${m.text().slice(0, 900)}`); } });
+  p.on('console', (m) => { if (m.type() === 'error' && !((scene === 'log' || scene === 'leak') && /CONNECTION_REFUSED/.test(m.text()))) { problems.push(`${name}: ${m.text()}`); console.log(`[${name}] ${m.text().slice(0, 900)}`); } });
   await p.goto(`http://127.0.0.1:${port}/?${query}`);
   return p;
 }
@@ -95,6 +98,10 @@ try {
   const quiet = async (p: Page) => { await p.waitForFunction('beaver.arrival.ready', undefined, {timeout:60000}); await p.keyboard.up('Space').catch(() => undefined); await p.evaluate(() => { const g = (window as never as { beaver: { slipIn(): void; phase: string } }).beaver; (g as unknown as { save: { done: string[] } }).save.done.push('looks'); if (g.phase === 'gate') g.slipIn(); }); await wait(600); };
   const run = <T>(p: Page, js: string) => p.evaluate(js) as Promise<T>;
   if (scene === 'homes') await homeScene(a, phone, snap);
+  if (scene === 'leak') await leakScene({ page: a, url: `http://127.0.0.1:${port}`, phone, only: flags.find((f) => !f.startsWith('--')), join: () => join_('b', flags.includes('--low') ? 'q=low' : ''), quiet, snap, restart: async () => {
+    server.kill('SIGKILL'); await wait(600);
+    const again = spawn(process.execPath, ['server/main.ts'], { cwd: root, env: { ...process.env, HOST: '127.0.0.1', PORT: String(port), DATA_DIR: data }, stdio: 'ignore' }); later.push(() => again.kill());
+  } });
   if (scene === 'chat') await chatScene(a, await join_('b'), 'http://127.0.0.1:' + port, phone, quiet, snap);
   if (scene === 'meet') await meetScene(a, `http://127.0.0.1:${port}`, phone, () => quiet(a), snap);
   if (scene === 'valley') await (await import('./valley.ts')).valley(a, out, phone, flags, () => quiet(a));

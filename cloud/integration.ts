@@ -37,7 +37,35 @@ async function come(more={}) {
 }
 const results:string[]=[];
 try {
-  if (process.argv.includes('--homes')) {
+  if (process.argv.includes('--leak')) {
+    // One Leak Too Many in the real thing: two at the dam, the process killed in the middle, and the plank afterwards.
+    const { HOLES, PLUG } = await import('../shared/leak.ts');
+    type Client = Awaited<ReturnType<typeof come>>;
+    const stand = (c: Client, at: readonly number[], mode = 'stand') => c.say({ t: 'move', at, yaw: 0, mode, vy: 0, pitch: 0 });
+    const sit = async (c: Client, p: number) => { const h = HOLES[p]!; stand(c, h.stand); c.say({ t: 'leak', do: 'sit', p }); await c.hear('leak', m => m.on?.holes.some((q: any) => q.p === p && q.by === c.welcome.you.id)); stand(c, h.seat, 'plug'); };
+    let a = await come({ name: 'Cloud Plumber' }), b = await come({ name: 'Cloud Seat' });
+    const id = b.welcome.you.id;
+    stand(a, PLUG.stand); stand(b, HOLES[1]!.stand); a.say({ t: 'leak', do: 'pull' });
+    const first = await a.hear('leak', m => m.on?.holes.length >= 2, 12000);
+    await sit(a, 0); await sit(b, 1);
+    const three = await a.hear('leak', m => m.on?.holes.length === 3 && m.on.holes.filter((h: any) => h.k === 'sit').length === 2);
+    await sleep(6000);
+    const keys = [a.welcome.key, b.welcome.key];
+    a.ws.terminate(); b.ws.terminate(); await mf.dispose(); mf = await start();
+    a = await come({ key: keys[0] }); const back = await a.hear('leak', m => !!m.on);
+    assert.equal(back.on.id, first.on.id); assert.ok(back.on.holes.length >= 2, 'the holes are still there'); assert.ok(three.on.holes.length === 3);
+    b = await come({ key: keys[1] }); const free = back.on.holes.map((h: any) => h.p); await sit(a, free[0]); await sit(b, free[1]);
+    const chord = await a.hear('leak', m => m.did?.some((d: any) => d.d === 'chord'), 30000), last = chord.did.find((d: any) => d.d === 'chord').p;
+    stand(b, HOLES[last]!.stand); const shot = await a.hear('leak', m => m.did?.some((d: any) => d.d === 'shot' && d.who.includes(id)), 15000); assert.ok(shot);
+    stand(a, [0, 0, 14]); stand(b, [0, 0, 14]);
+    const over = await a.hear('leak', m => m.on === null && !!m.end, 60000); assert.equal(over.end, 'open'); assert.deepEqual([...over.left.names].sort(), ['Cloud Plumber', 'Cloud Seat']);
+    const forgot = await fetch(url + '/me/forget', { method: 'POST', headers: { Origin: url, Authorization: 'Bearer ' + keys[1], 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: 'forget', take: true }) }); assert.equal(forgot.status, 200);
+    assert.deepEqual((await a.hear('leak', m => m.left?.names.length === 1)).left.names, ['Cloud Plumber']);
+    a.ws.close(); await mf.dispose();
+    for (const name of readdirSync(persist, { recursive: true }).filter((n): n is string => typeof n === 'string' && n.endsWith('.sqlite'))) assert.ok(!readFileSync(join(persist, name)).includes(Buffer.from('Cloud Seat')), 'the name is wiped');
+    results.push('Workerd played One Leak Too Many through a killed process: same holes, a chord, a shot, both names on the plank, and one of them wiped on request.');
+    console.log(results.join('\n'));
+  } else if (process.argv.includes('--homes')) {
     const a = await come({ name: 'Cloud Builder' }), b = await come({ name: 'Cloud Neighbour' });
     const id = a.welcome.you.id, owned = { Origin: url, Authorization: 'Bearer ' + a.welcome.key, 'Content-Type': 'application/json' };
     a.say({ t: 'home', action: 'open' }); await a.hear('home-row');

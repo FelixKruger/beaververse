@@ -10,6 +10,7 @@ import type { Flop } from './flop.ts';
 import { ISLE_BYTES, readIsle, tooBusy } from './isle.ts';
 import { forgotten } from './forget.ts';
 import { Homes } from './home-room.ts';
+import { forgetLeaks, LeakRoom } from './leak-room.ts';
 import { LOTS } from './far-places.ts';
 import { brought, LANTERNS, makersOf, themeCalled } from './together.ts';
 import type { Finished, Together } from './together.ts';
@@ -565,6 +566,7 @@ export class Ledger {
     this.store.privateSet?.(`forgot:${sha256('erased:'+key)}`,'1');
     // First everything small that names them, so the clean-up below also wipes where it stood.
     forgetReports(this.store, owner);
+    forgetLeaks(this.store, owner);
     this.homes.forget(owner, Date.now());
     this.beforeForget?.(owner);
     const next = forgotten(this.world, owner, take);
@@ -683,7 +685,7 @@ type Kind = Exclude<ToRoom['t'], 'pulse' | 'pulse-off' | 'wish-paw' | 'chat-repo
 /** How often each kind of message may come from one person: this many at once, then this many a second. */
 const PACE_OF: Record<Kind, [most: number, perSecond: number]> = {
   'meet-hide': [24, 2], 'meet-report': [4, 0.01], 'meet-card': [4, 1], 'meet-slap': [5, 2], 'meet-wave': [4, 0.8], 'meet-go': [2, 0.2], folk: [4, 0.3], hello: [4, 0.2], move: [50, 30], path: [40, 20], slap: [4, 1.6], log: [6, 0.5], thing: [4, 0.1], 'plonk-hat': [3, 0.07], undo: [6, 0.5], wish: [3, 0.02], phrase: [4, 0.5], say: [6, 0.8], paw: [4, 0.5], coat: [5, 0.3], report: [4, 0.01],
-  'agent-remember': [2, 0.02], home: [40, 12],
+  'agent-remember': [2, 0.02], home: [40, 12], leak: [10, 4],
   'agent-invite': [4, 0.1], 'agent-mine': [4, 0.5], 'agent-home': [6, 1], 'agent-tell': [6, 0.5], 'agent-allow': [6, 0.5], 'offer-answer': [10, 1], 'isle-save': [6, 0.012], 'isle-earth': [24, 12], 'isle-act': [12, 0.05], 'isle-link': [3, 0.02], place: [8, 0.5], ping: [6, 1],
 };
 /** What writes something down for good. */
@@ -758,6 +760,8 @@ export class Room {
   readonly sim = new PondSim();
   readonly folk: FolkRoom;
   readonly flops = new FlopBook();
+  /** One Leak Too Many: the event on the dam. */
+  readonly leak: LeakRoom;
   private readonly gestures = new Gestures();
   private readonly pitches = new Map<string, number>();
   /** Everyone here, by client id. */
@@ -787,10 +791,11 @@ export class Room {
     this.ledger = ledgerOf(store, now(), random);
     this.ledger.rooms.add(this);
     this.sim.logs = this.ledger.world.rim.length;
+    this.leak = new LeakRoom({ id, store, zero: this.zero, now: this.zero, people: () => [...this.people.values()].map((p) => p.me), everyone: (m) => this.everyone(m), tell: (person, m) => this.tell(person, m), wrote: () => this.ledger.wrote() });
     this.folk = new FolkRoom({ brain, people: () => [...this.people.values()].filter(p => !p.me.place).map(p => ({id:p.me.id,at:p.me.at,mode:p.me.mode})), things: owner => this.thingsFor(owner), logs: () => this.ledger.world.rim.length, maker: by => { const k=this.ledger.world.people[by]; return k?.chosen ? k.name : 'a town builder'; }, send: (owner,m) => this.tell(owner,m), all: m => { for (const [client, p] of this.people) if (!p.me.place && flat(p.me.at[0], p.me.at[2]) < FOLK_SEEN) this.send(client, m); } });
   }
   /** This copy is no longer needed. What was made in it stays. */
-  close(): void { for (const client of [...this.people.keys()]) this.leave(client); this.ledger.rooms.delete(this); }
+  close(): void { this.leak.close(this.now()); for (const client of [...this.people.keys()]) this.leave(client); this.ledger.rooms.delete(this); }
 
   beat(): number { return beatAt(this.now(), this.zero); }
   /** Someone here, by their lasting id. */
@@ -858,6 +863,7 @@ export class Room {
     if (together) this.send(client, together);
     this.presence();
     this.sendMade(p);
+    this.leak.join(me.id);
     this.folk.join(me.id);
     this.door?.arrived(this, me.id);
     return true;
@@ -872,6 +878,7 @@ export class Room {
     this.releasePaw(p);
     this.people.delete(client);
     this.folk.leave(p.me.id);
+    this.leak.leave(p.me.id);
     this.gestures.leave(p.me.id);
     this.flops.forget(p.me.id); this.pitches.delete(p.me.id);
     this.unplan(p.me.id);
@@ -948,6 +955,7 @@ export class Room {
       case 'move': return this.move(p, m, now);
       case 'path': return this.path(p, m, now);
       case 'home': return this.atHome(p, m, now);
+      case 'leak': return this.leak.act(p.me, m, now);
       case 'slap': return this.slap(p, m);
       case 'log': return this.log(p, m, now);
       case 'thing': return this.thing(p, m, 'thing', now);
@@ -1160,7 +1168,8 @@ export class Room {
 
   /** On the arc of a sling they really sat in, or on the cloud. Whoever holds their paw is on it too. */
   private carried(p: Here, to: P3, mode: Mode, then: number): boolean {
-    const friend = p.held ? this.person(p.held) : null;
+    const friend = p.held ? this.person(p.held) : null, shot = mode === 'fling' ? this.leak.thrown(p.me.id, then) : null;
+    if (shot) p.thrown = shot;
     if (mode !== 'fling') p.thrown = null;
     if (mode !== 'drift') p.drift = null;
     if (mode === 'fling') {
@@ -1217,6 +1226,7 @@ export class Room {
   tick(): void {
     const now = this.now(), beat = beatAt(now, this.zero);
     this.folk.tick(now);
+    this.leak.tick(now);
     try { this.ledger.tick(now); } catch (error) { if (now > this.nextGrumble) { this.nextGrumble = now + 10_000; console.error(error); } }
     const ready = this.flops.step(now), duskBest = this.flops.atBell(now);
     if ((duskBest !== null) !== this.duskBoard) {
@@ -1375,7 +1385,7 @@ export class Room {
   /** Somebody has been forgotten. Nothing this room still holds in its head may name them. */
   erased(person: string): void {
     this.showTogether();
-    this.flops.erase(person); this.pitches.delete(person); this.unplan(person); this.gestures.leave(person);
+    this.leak.erase(person); this.flops.erase(person); this.pitches.delete(person); this.unplan(person); this.gestures.leave(person);
     for (const q of this.people.values()) { q.knows.delete(person); q.hidden.delete(person); }
     const dusk = this.flops.atBell(this.now());
     this.everyone({ t: 'flops', flop: null, best: dusk ?? this.flops.best, dusk: dusk !== null });

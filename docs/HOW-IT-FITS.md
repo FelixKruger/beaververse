@@ -28,6 +28,7 @@ No framework, no engine you have to learn, no art files. TypeScript that Node 24
 - `pond.ts`: the law of the pond. A wave is one small record. Nobody sends water over the network; every browser draws the same wave from the same record.
 - `log.ts`: how a chewed log gets its note, worked out the way a real wooden bar would.
 - `thing.ts` and `isle.ts`: what people and agents may make. Data with limits, never code.
+- `leak.ts`: One Leak Too Many, the event on the dam. Where holes can open, what stops one, and when the dam plays its chord. `leak-room.ts` is when it starts and what stays afterwards.
 - `room.ts`: what you may do, and what is remembered.
 
 ## How it remembers

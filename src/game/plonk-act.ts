@@ -17,6 +17,8 @@ export class PlonkAct {
   private wait = 0;
   private rung = false;
   judging = false;
+  /** Stuck in the dam, or on his way there or back. Then src/game/leak.ts has him. */
+  elsewhere = false;
   private body: ReturnType<typeof makePlonk> | null = null;
   private readonly on: { bell(strength: number): void; splash(at: Vector3, size: number): void; hat(from: Vector3): void };
   constructor(on: PlonkAct['on']) { this.on = on; }
@@ -30,8 +32,12 @@ export class PlonkAct {
     if (height > 4) this.on.hat(this.at.clone().add(new Vector3(0, 1.2, 0)));
   }
 
+  /** Back in the pond, wherever he came down. He floats home from there. */
+  land(at: Vector3): void { this.at.set(at.x, POND.water - 0.12, at.z); this.state = 'bob'; this.wait = 1.5; this.body?.group.rotation.set(0, 0, 0); }
+
   update(dt: number, taken: boolean): void {
     const { at, vel } = this;
+    if (this.elsewhere) { this.state = 'aside'; return; }
     if (this.state === 'up') {
       vel.y -= GRAVITY * dt;
       at.addScaledVector(vel, dt);

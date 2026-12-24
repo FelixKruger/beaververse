@@ -723,7 +723,7 @@ const REST = {
   footXL: 0.165, footYL: 0.062, footZL: -0.012, footPitchL: 0, footOutL: 0.12, toeL: 0, looseL: 0,
   footXR: -0.165, footYR: 0.062, footZR: -0.012, footPitchR: 0, footOutR: 0.12, toeR: 0, looseR: 0,
   tail: 0, tailYaw: 0, tailCurl: 0, tailTwist: 0, tailHard: 0,
-  jaw: 0, snout: 0, lidL: 0, lidR: 0, browUp: 0.15, browTilt: -0.12, wide: 0, ears: 0,
+  jaw: 0, snout: 0, puff: 0, lidL: 0, lidR: 0, browUp: 0.15, browTilt: -0.12, wide: 0, ears: 0,
   gripX: 0, gripY: 0.55, gripZ: 0.36, gripRoll: 0, gripYaw: 0, gripTilt: 0,
 };
 type Figure = typeof REST;
@@ -1178,6 +1178,23 @@ const drift: Act = (f, m) => {
   f.lidL = f.lidR = 0.42 * e; f.browUp = 0.35; f.jaw = 0.07; f.ears = 0.1 * bob; f.wide = 0;
 };
 
+/** Sitting on a hole in the dam with half a lake behind it. Cheeks full, tail flat, feet off the ground, and holding on. */
+const plug: Act = (f, m) => {
+  const s = m.clock, hard = Math.max(smoothstep(0.4, 5, m.t) * 0.75, m.charge), shiver = Math.sin(s * 67) * (0.007 + 0.017 * hard), sway = Math.sin(s * 23) * 0.03 * hard;
+  // Every so often it nearly wins.
+  const beat = s / 2.1, n = Math.floor(beat), hic = bump(0.08, 0.3, beat - n) * hard, land = ring(m.t - 0.08, 3.2, 6) * smoothstep(0, 0.08, m.t);
+  f.y = 0.05 + 0.13 * hic + shiver * 0.6 - 0.05 * land; f.z = -0.02 + 0.1 * hic; f.x = shiver; f.pitch = (-17 - 9 * hic) * RAD; f.roll = sway; f.bend = (15 + 6 * hard) * RAD; f.stretch = 0.94 + 0.09 * hic + 0.05 * land - 0.03 * hard;
+  f.headPitch = (-5 + 9 * hard - 22 * hic) * RAD; f.headRoll = sway * 2.4 + shiver * 3; f.headYaw = 0.35 * wave(s * 0.17) * (1 - 0.6 * hard); f.gaze = 0.5;
+  for (const [side, x] of SIDES) {
+    // Paws behind it on the rim, feet paddling in the air for something to push against.
+    reach(f, side, [0.33, 0.27 + shiver * x, -0.13], [0.3, -0.75, -0.6], [-0.4, -0.5, 0.5], 0.8, 0, 0.55);
+    const kick = wave(s * (0.5 + 1.1 * hard) + (x > 0 ? 0 : 0.5));
+    step(f, side, [0.19 + 0.06 * hic, 0.17 + 0.05 * kick + 0.07 * hic, 0.31 + 0.03 * kick], (-46 + 16 * kick) * RAD, 0.42 + 0.2 * hic, 0.5 * hard, 1);
+  }
+  f.tail = (-96 + 5 * Math.sin(s * 58) * hard) * RAD; f.tailHard = 0.6;
+  f.puff = 0.35 + 0.65 * hard - 0.5 * hic; f.jaw = 0.5 * hic; f.wide = 0.35 + 0.65 * hard; f.browUp = 0.5 + 0.4 * hic; f.browTilt = -0.45 * hard; f.ears = -0.35 * hard + 0.3 * hic; f.snout = shiver * 4; f.lidL = f.lidR = 0.05 + 0.35 * bump(0.45, 0.62, beat - n) * hard;
+};
+
 /** Reared up in open water: half out of it, legs beating underneath, so the tail still lands on the surface. */
 function treadWater(f: Figure, clock: number): void {
   f.y += 0.32 + 0.02 * wave(clock * 0.8);
@@ -1186,7 +1203,7 @@ function treadWater(f: Figure, clock: number): void {
 
 /** A run below galloping speed is a brisk walk, and a long stand becomes a sit. */
 type Doing = Mode | 'gallop' | 'dig';
-const ACTS: Record<Doing, Act> = { stand, walk, run: walk, gallop, swim, air, flail, flop, ride, hold, rear, slap, sit, dig, chew, carry, shove, wave: greet, shake, dizzy, slide, slip, roll, glide, nest, fling, drift };
+const ACTS: Record<Doing, Act> = { stand, walk, run: walk, gallop, swim, air, flail, flop, ride, hold, rear, slap, sit, dig, chew, carry, shove, wave: greet, shake, dizzy, slide, slip, roll, glide, nest, fling, drift, plug };
 /** Seconds to melt from the last pose into this one. */
 /** Things that can be done in deep water without having left it. */
 const AFLOAT: ReadonlySet<Mode> = new Set<Mode>(['swim', 'rear', 'slap', 'flop', 'dizzy']);
@@ -1554,6 +1571,7 @@ export class Beaver {
     }
     this.bone('jaw').quaternion.setFromAxisAngle(X, f.jaw * 0.46);
     this.bone('snout').quaternion.setFromAxisAngle(X, f.snout - f.jaw * 0.05);
+    this.bone('snout').scale.set(1 + 0.62 * f.puff, 1 + 0.24 * f.puff, 1 + 0.1 * f.puff);
 
     // Tail: aims in root space and lags, so it swings against whatever the hips do. It lands on whatever is there: floor or water.
     const smack = this.afloat && (this.doing === 'rear' || this.doing === 'slap'), floor = smack ? FIT.waterline - 0.02 : 0.03;

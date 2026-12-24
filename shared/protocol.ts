@@ -12,7 +12,9 @@ export const PROTOCOL = 3;
 
 export const MODES = ['stand', 'walk', 'run', 'swim', 'air', 'flail', 'flop', 'ride', 'hold', 'rear', 'slap', 'sit', 'chew', 'carry', 'shove', 'wave', 'shake', 'dizzy',
   // Out in the valley: on the belly, slipping back down a face, rolling to a stop, under a leaf, sitting in a sling, thrown by one, carried by a cloud.
-  'slide', 'slip', 'roll', 'glide', 'nest', 'fling', 'drift'] as const;
+  'slide', 'slip', 'roll', 'glide', 'nest', 'fling', 'drift',
+  // Sitting on a hole in the dam.
+  'plug'] as const;
 export type Mode = (typeof MODES)[number];
 /** Things you can say to strangers. Friends who came by your link can type. */
 export const PHRASES = ['Hello!', 'Come with me', 'Slap when I land', 'Again!', 'Look at this', 'Nice one', 'Thank you', 'Shall we make something?', 'I have to go. Bye!', 'Ha!'] as const;
@@ -39,6 +41,7 @@ export interface News { kind: 'answered' | 'raised' | 'changed' | 'hung' | 'thro
 
 export type ToRoom =
   | ({ t: 'home'; travel?: boolean } & import('./home-room.ts').HomeAction)
+  | ({ t: 'leak' } & import('./leak-room.ts').LeakAction)
   | { t: 'chat-show'; yes: boolean }
   | { t: 'chat-report'; id: string }
   | { t: 'meet-hide'; id: string }
@@ -88,6 +91,7 @@ export type ToRoom =
 export type ToYou =
   | import('./home-room.ts').HomeNotice
   | { t: 'home-land'; at: [number, number, number]; yaw: number }
+  | import('./leak-room.ts').LeakNews
   | import('./chat.ts').ChatUpdate
   | { t: 'made'; entries: import('./contributions.ts').Made[]; empty: string[] }
   | { t: 'meet-trip'; to: string; where: string | null; at: [number, number, number]; yaw: number; isle?: Isle }

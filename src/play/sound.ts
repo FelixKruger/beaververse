@@ -1176,6 +1176,13 @@ export class Sound implements Ears {
     this.play('leaves', 0.3 * hit, { at: [TREE.x, TREE.crownLow + 6, TREE.z], when: 1.3, carry: 0.3, echo: 0.4 });
   }
 
+  /** The wires themselves, for a sound that goes on for as long as something in the world does. Null while nobody listens. */
+  tap(): { ctx: AudioContext; mix: AudioNode; room: AudioNode; choir: PeriodicWave; near(at: P3, carry?: number): { near: number; side: number; clear: number } } | null {
+    if (!this.desk || this.resting) return null;
+    const { ctx, mix, room, choir } = this.desk;
+    return { ctx, mix, room, choir, near: (at, carry) => this.place(at, carry) };
+  }
+
   // ---- inside
 
   private build(ctx: AudioContext): Desk {
