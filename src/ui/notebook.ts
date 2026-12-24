@@ -1,6 +1,6 @@
 import { links } from '../../shared/notes.ts';
 import { vaultZip } from '../../shared/vault.ts';
-import { newId } from '../../shared/room.ts';
+import { newId } from '../../shared/small.ts';
 import { notebook, privateCall } from '../game/notebook.ts';
 import { saveKey } from '../net/town.ts';
 import { h } from './dom.ts';

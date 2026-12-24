@@ -6,18 +6,45 @@ export type Deck = { kind: 'ribbon'; points: P3[]; width: number } | { kind: 'di
 
 export interface Floor { y: number; on: 'grass' | 'wood' | 'stone' }
 
-/** Where feet can go: open ground, walkable decks above it, and things in the way. */
+/** One square of the map, and what stands in it. A long ribbon is kept as the straight pieces that cross the square. */
+interface Cell { decks: { deck: Deck; i: number }[]; solids: Solid[] }
+const CELL = 16;
+/** A body is pushed at most this far out of its square before the next question is asked. */
+const SPILL = 2;
+const key = (cx: number, cz: number) => cx * 65536 + cz;
+
+/** Where feet can go: open ground, walkable decks above it, and things in the way. A coarse grid keeps a forest as cheap as a lawn. */
 export class Walk {
-  private readonly decks: Deck[] = [];
-  private readonly solids: Solid[] = [];
+  private readonly cells = new Map<number, Cell>();
   private readonly ground: (x: number, z: number) => number;
   constructor(ground: (x: number, z: number) => number) { this.ground = ground; }
 
-  add(decks: Deck[] = [], solids: Solid[] = []): void { this.decks.push(...decks); this.solids.push(...solids); }
-  remove(decks: Deck[] = [], solids: Solid[] = []): void {
-    for (const d of decks) { const i = this.decks.indexOf(d); if (i >= 0) this.decks.splice(i, 1); }
-    for (const s of solids) { const i = this.solids.indexOf(s); if (i >= 0) this.solids.splice(i, 1); }
+  private over(x0: number, z0: number, x1: number, z1: number, make: boolean, each: (cell: Cell) => void): void {
+    for (let cx = Math.floor(x0 / CELL); cx <= Math.floor(x1 / CELL); cx++) for (let cz = Math.floor(z0 / CELL); cz <= Math.floor(z1 / CELL); cz++) {
+      let c = this.cells.get(key(cx, cz));
+      if (!c && make) this.cells.set(key(cx, cz), (c = { decks: [], solids: [] }));
+      if (c) each(c);
+    }
   }
+  private pieces(d: Deck, make: boolean, each: (cell: Cell, i: number) => void): void {
+    if (d.kind === 'disc') { this.over(d.x - d.r, d.z - d.r, d.x + d.r, d.z + d.r, make, (c) => each(c, 0)); return; }
+    const w = d.width / 2;
+    for (let i = 1; i < d.points.length; i++) { const a = d.points[i - 1]!, b = d.points[i]!; this.over(Math.min(a[0], b[0]) - w, Math.min(a[2], b[2]) - w, Math.max(a[0], b[0]) + w, Math.max(a[2], b[2]) + w, make, (c) => each(c, i)); }
+  }
+  private round(s: Solid, make: boolean, each: (cell: Cell) => void): void {
+    const r = (s.hw === undefined || s.hd === undefined ? s.r : Math.hypot(s.hw, s.hd)) + SPILL;
+    this.over(s.x - r, s.z - r, s.x + r, s.z + r, make, each);
+  }
+
+  add(decks: readonly Deck[] = [], solids: readonly Solid[] = []): void {
+    for (const deck of decks) this.pieces(deck, true, (c, i) => { c.decks.push({ deck, i }); });
+    for (const s of solids) this.round(s, true, (c) => { c.solids.push(s); });
+  }
+  remove(decks: readonly Deck[] = [], solids: readonly Solid[] = []): void {
+    for (const deck of decks) this.pieces(deck, false, (c, i) => { const n = c.decks.findIndex((q) => q.deck === deck && q.i === i); if (n >= 0) c.decks.splice(n, 1); });
+    for (const s of solids) this.round(s, false, (c) => { const n = c.solids.indexOf(s); if (n >= 0) c.solids.splice(n, 1); });
+  }
+  private at(x: number, z: number): Cell | undefined { return this.cells.get(key(Math.floor(x / CELL), Math.floor(z / CELL))); }
 
   /** The bare ground, without anything built on it. */
   hill(x: number, z: number): number { return this.ground(x, z); }
@@ -25,8 +52,8 @@ export class Walk {
   /** The highest thing underfoot that is no more than `step` above `y`. */
   floor(x: number, z: number, y: number, step = 0.55): Floor {
     let best = this.ground(x, z), on: Floor['on'] = 'grass';
-    for (const d of this.decks) {
-      const h = heightOn(d, x, z, y, step);
+    for (const { deck, i } of this.at(x, z)?.decks ?? []) {
+      const h = heightOn(deck, i, x, z);
       if (h !== null && h > best && h <= y + step) { best = h; on = 'wood'; }
     }
     return { y: best, on };
@@ -34,12 +61,13 @@ export class Walk {
 
   /** Is there a deck edge here too high to step onto and too low to duck under? */
   ledge(x: number, z: number, y: number, step = 0.55, tall = 1.3): boolean {
-    return this.decks.some((d) => { const h = heightOn(d, x, z, y, tall); return h !== null && h > y + step && h < y + tall; });
+    for (const { deck, i } of this.at(x, z)?.decks ?? []) { const h = heightOn(deck, i, x, z); if (h !== null && h > y + step && h < y + tall) return true; }
+    return false;
   }
 
   /** Push a round body out of anything solid at its height. */
   slide(x: number, z: number, y: number, r = 0.34, tall = 1.1): [number, number] {
-    for (let pass = 0; pass < 2; pass++) for (const s of this.solids) {
+    for (let pass = 0; pass < 2; pass++) for (const s of this.at(x, z)?.solids ?? []) {
       if (y > s.y1 - 0.12 || y + tall < s.y0) continue;
       if (s.hw === undefined || s.hd === undefined) {
         const dx = x - s.x, dz = z - s.z, d = Math.hypot(dx, dz), min = s.r + r;
@@ -57,17 +85,10 @@ export class Walk {
   }
 }
 
-function heightOn(d: Deck, x: number, z: number, y: number, step: number): number | null {
+/** How high piece `i` of a deck is here, or null beside it. */
+function heightOn(d: Deck, i: number, x: number, z: number): number | null {
   if (d.kind === 'disc') { const r = Math.hypot(x - d.x, z - d.z); return r <= d.r && r >= (d.hole ?? 0) ? d.y : null; }
-  let best: number | null = null;
-  const half = d.width / 2;
-  for (let i = 1; i < d.points.length; i++) {
-    const a = d.points[i - 1]!, b = d.points[i]!, dx = b[0] - a[0], dz = b[2] - a[2], len = dx * dx + dz * dz || 1e-6;
-    const t = Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[2]) * dz) / len));
-    if (Math.hypot(x - a[0] - dx * t, z - a[2] - dz * t) > half) continue;
-    // Coils pass over themselves, so keep the highest turn that is still within reach.
-    const h = a[1] + (b[1] - a[1]) * t;
-    if (h <= y + step && (best === null || h > best)) best = h;
-  }
-  return best;
+  const a = d.points[i - 1]!, b = d.points[i]!, dx = b[0] - a[0], dz = b[2] - a[2], len = dx * dx + dz * dz || 1e-6;
+  const t = Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[2]) * dz) / len));
+  return Math.hypot(x - a[0] - dx * t, z - a[2] - dz * t) > d.width / 2 ? null : a[1] + (b[1] - a[1]) * t;
 }

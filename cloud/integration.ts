@@ -67,6 +67,13 @@ try {
   a.say({t:'slap',stump:'A',x:ax,z:az,beat,hold:0.2,off:0});await a.hear('wave');
   const arrival=await b.hear('arrive',m=>m.a.stump==='B',9000);assert.ok(arrival.who.includes(b.welcome.you.id));results.push('A slap reaches the other player on the far stump.');
   const friends=await come({room:'new'}),friend=await come({room:friends.welcome.room});assert.equal(friend.welcome.room,friends.welcome.room);results.push('Friends meet in the same coded room.');
+  // The far valley, on the same rules: several steps in one message, and a link that brings a stranger to where somebody stands.
+  const walker=await come();walker.say({t:'move',at:[0,1.6,170],yaw:0,mode:'stand',vy:0});await sleep(400);
+  walker.say({t:'path',p:[[240,.4,1.6,170,0,'run',0,0],[160,.8,1.6,170,0,'run',0,0],[80,1.2,1.6,170,0,'run',0,0],[0,1.6,1.6,170,0,'run',0,0]]});
+  walker.say({t:'come-here',code:'cabcdefgh22'});await walker.hear('kept',m=>m.what==='come-here');assert.ok((await walker.hear('pace')).every>=80);
+  const guest=await come({come:'cabcdefgh22'});const called=await guest.hear('come-to');assert.deepEqual([called.spot,called.here],['longgrass',true]);
+  guest.say({t:'come-go'});const trip=await guest.hear('meet-trip');assert.ok(Math.hypot(trip.at[0]-1.6,trip.at[2]-170)<12);
+  assert.ok(!JSON.stringify(called).includes(walker.welcome.key));walker.ws.close();guest.ws.close();results.push('Several steps in one message, a pace from the town, and a Come to me link work in workerd.');
   a.say({t:'agent-invite'});const invite=await a.hear('agent',m=>m.state==='invited');
   const joined=await fetch(url+'/a/hello',{method:'POST',body:JSON.stringify({code:invite.code,name:'Moth',form:{wings:4,hue:45,beat:3}})}); assert.equal(joined.status,201);const agent:any=await joined.json();await a.hear('agent',m=>m.state==='knocking');
   const headers={Authorization:`Bearer ${agent.key}`};
@@ -152,7 +159,7 @@ try {
   const bad=await context.newPage();const key=await pages[0].evaluate(()=> (window as any).beaver.save.key);const requests:string[]=[];bad.on('request',r=>requests.push(r.url()));await bad.goto(url+'/?server=http://evil.test#beaver='+key);await bad.waitForFunction(()=> (window as any).beaver?.link.state==='live');assert.equal(stolen[0].key,null);assert.ok((await bad.locator('[role=status]').allTextContents()).some(t=>t.includes('evil.test')));assert.ok(requests.every(r=>!r.includes(key)));await bad.close();results.push('A malicious alternate-town link receives no existing key; its town label is visible; network request URLs contain no fragment key.');
   assert.deepEqual(errors,[]);results.push('Abrupt process-tree kill preserves kept log and identity; browser reconnects; expired agent gets 401. Desktop and phone share the town without page errors.');
   // Fill address allowance and verify the next socket is refused.
-  for(let i=0;i<21;i++) await come();
+  for(let i=0;i<37;i++) await come();
   const denied=new WebSocket(url.replace('http','ws')+'/live');denied.on('error',()=>{});const [,response]=await once(denied,'unexpected-response');assert.equal(response.statusCode,429);denied.terminate();
   results.push('Per-address socket limit enforced.');
   const forgottenName=await pages[0].evaluate(()=>(window as any).beaver.name);

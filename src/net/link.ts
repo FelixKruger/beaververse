@@ -2,10 +2,13 @@
 import type { Room } from '../../shared/room.ts';
 import { beatAt } from '../../shared/pond.ts';
 import { PROTOCOL } from '../../shared/protocol.ts';
-import type { Coat, ToRoom, ToYou } from '../../shared/protocol.ts';
+import { SEND, STEPS_AT_ONCE } from '../../shared/near.ts';
+import type { Coat, Mode, ToRoom, ToYou } from '../../shared/protocol.ts';
 import { currentTown, usualTown } from './town.ts';
 
-export interface Hello { key: string | null; name: string | null; /** Null: look the way the town remembers. */ coat: Coat | null; room: string | null; hidden?: string[]; chat?: boolean }
+export interface Hello { key: string | null; name: string | null; /** Null: look the way the town remembers. */ coat: Coat | null; room: string | null; hidden?: string[]; chat?: boolean; /** The code of a "Come to me" link, until it has been used. */ come?: string | null }
+/** One step of your own. */
+export interface Move { at: [number, number, number]; yaw: number; mode: Mode; vy: number; pitch: number }
 
 /** Where the town lives. A page can name another server; GitHub Pages has none of its own. */
 function townUrl(): string | null {
@@ -30,6 +33,11 @@ export class Link {
   private socket: WebSocket | null = null;
   private room: Room | null = null;
   private tries = 0;
+  /** How often the town wants to hear, and the steps that wait for the next message. */
+  private every: number = SEND.close;
+  private steps: { then: number; move: Move }[] = [];
+  private last: Move['at'] | null = null;
+  private later: ReturnType<typeof setTimeout> | null = null;
   private hello: Hello;
   private readonly hear: (m: ToYou) => void;
   private readonly change: (state: Link['state']) => void;
@@ -48,7 +56,29 @@ export class Link {
   get beat(): number { return beatAt(Date.now() + this.offset, this.zero); }
   get now(): number { return Date.now() + this.offset; }
 
+  /** Take one step along. It goes out with the next few when nobody is near enough to see each one. */
+  step(move: Move): void {
+    if (this.room || this.every <= SEND.close) { this.steps.push({ then: Date.now(), move }); this.flush(); return; }
+    this.steps.push({ then: Date.now(), move });
+    // Arriving somewhere else is news at once.
+    const was = this.last, jumped = was && Math.hypot(move.at[0] - was[0], move.at[2] - was[2]) > 12;
+    this.last = move.at;
+    if (jumped || this.steps.length >= STEPS_AT_ONCE) this.flush(); else this.later ??= setTimeout(() => this.flush(), this.every);
+  }
+  private flush(): void {
+    if (this.later) { clearTimeout(this.later); this.later = null; }
+    const steps = this.steps, now = Date.now();
+    if (!steps.length) return;
+    this.steps = [];
+    if (steps.length === 1) this.post({ t: 'move', ...steps[0]!.move });
+    else this.post({ t: 'path', p: steps.map(({ then, move: q }) => [Math.min(4000, Math.max(0, now - then)), ...q.at, q.yaw, q.mode, q.vy, q.pitch]) });
+  }
   send(m: ToRoom): void {
+    // Whatever else is said, it is said from where you are now.
+    if (m.t !== 'ping' && m.t !== 'hello') this.flush();
+    this.post(m);
+  }
+  private post(m: ToRoom): void {
     if(this.forgotten || this.resting)return;
     if (this.socket?.readyState === WebSocket.OPEN) { this.sent(m); this.socket.send(JSON.stringify(m)); }
     else if (this.room) { if (navigator.locks) void navigator.locks.request('beaver.town.write', () => { this.room?.handle('me', m); }); else this.room.handle('me', m); }
@@ -81,6 +111,8 @@ export class Link {
     if (m.t === 'no' && m.out === 'room' && !this.askedOpen) { this.askedOpen = true; this.hello.room = null; this.send({ t: 'hello', v: PROTOCOL, ...this.hello }); }
     // Trust the quickest round trip: it has the least guesswork in it.
     if (m.t === 'pong') { const trip = Date.now() - m.at; if (trip <= this.best + 4) { this.best = trip; this.offset = m.now + trip / 2 - Date.now(); } else this.best += 2; return; }
+    if (m.t === 'pace') { this.every = m.every; if (m.every <= SEND.close) this.flush(); return; }
+    if (m.t === 'welcome') { this.every = SEND.close; this.steps = []; }
     this.hear(m);
   }
 

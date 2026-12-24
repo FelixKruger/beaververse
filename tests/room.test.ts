@@ -9,7 +9,7 @@ import { SPOTS } from '../shared/plan.ts';
 import { CROSS, POND, SLOTS, facing, msOf, stumpAt } from '../shared/pond.ts';
 import { MODES, PHRASES, PROTOCOL } from '../shared/protocol.ts';
 import type { ToYou } from '../shared/protocol.ts';
-import { KeyValueStore, Ledger, MemoryStore, NIGHT, Room, ledgerOf, looksFine, newId, ownIsles, readTown, sha256, thingSize, tooBig, writeTown } from '../shared/room.ts';
+import { KeyValueStore, Ledger, MemoryStore, NIGHT, Room, RULES, ledgerOf, looksFine, newId, ownIsles, readTown, sha256, thingSize, tooBig, writeTown } from '../shared/room.ts';
 import type { KeyValue, Store } from '../shared/room.ts';
 import type { Thing } from '../shared/thing.ts';
 import { friendlyName, hasBadWords, isFriendlyName, readLine, readName, withoutLinks } from '../shared/words.ts';
@@ -252,9 +252,10 @@ test('saying hello again on the same line comes back in by the front door', () =
   assert.equal(t.last('a', 'welcome').you.id, w.you.id);
   assert.equal(r.people.size, 1);
 });
-test('a room holds 24 and tells the 25th why', () => {
+test('a room holds a whole valley and tells the next one why', () => {
   const t = new Town(), r = t.room();
-  for (let i = 0; i < 24; i++) t.come(r, `p${i}`);
+  for (let i = 0; i < RULES.people; i++) t.come(r, `p${i}`);
+  assert.ok(RULES.people >= 32);
   assert.equal(r.join('late', HELLO), false);
   assert.match(t.last('late', 'no').why, /full/);
   assert.equal(r.join('old', { ...HELLO, v: 0 }), false);

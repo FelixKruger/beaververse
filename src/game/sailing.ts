@@ -11,7 +11,7 @@ import { buildIsle } from '../isle/build.ts';
 import { fetchIsle, isleFile } from '../isle/github.ts';
 import { currentTown, elsewhere, saveKey } from '../net/town.ts';
 import { dream, ISLE_STARTERS } from '../../shared/isle-words.ts';
-import { newId } from '../../shared/room.ts';
+import { newId } from '../../shared/small.ts';
 import { ISLE } from '../ui/words.ts';
 import type { OwnIsle, RemovedIsle } from '../../shared/protocol.ts';
 import { decent, plainIsle, readIsle, WAYS } from '../../shared/isle.ts';

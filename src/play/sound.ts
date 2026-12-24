@@ -4,6 +4,8 @@ import { BufferAttribute, BufferGeometry } from 'three';
 // The first half draws sounds onto tapes: plain functions that know nothing about the browser, so a test can listen to
 // them. The second half, `Sound`, plays the tapes, keeps the water and the night running, and mixes.
 import type { Ears } from '../contract.ts';
+import { VALLEY_BEDS, VALLEY_BOOK } from './valley-sound.ts';
+import type { ValleyBed } from './valley-sound.ts';
 import { clamp, lerp, rng, smoothstep } from '../engine/noise.ts';
 import { tier } from '../engine/quality.ts';
 import { SCALE } from '../../shared/log.ts';
@@ -697,6 +699,8 @@ export const BOOK: Record<string, Recipe> = {
   ...Object.fromEntries(Object.entries(CHIRPS).map(([mood, tunes]) => [`companion ${mood}`, foley(1.6, 401, tunes.length, (t, take) => { for (const [at, midi, loud, fade] of tunes[take]) glass(t, at, midi, loud, fade); }, 2)])),
   ...Object.fromEntries((['tap', 'open', 'close', 'yes'] as const).map((kind) => [`ui ${kind}`, once(() => tapTape(kind))])),
   'ui ghost': once(ghostTape),
+  // Out of town. These are only drawn once somebody goes there.
+  ...VALLEY_BOOK,
 };
 
 /** White noise to be shaped live. */
@@ -746,7 +750,7 @@ export function answer(notes: Note[]): Note[] {
 
 /** Most sounds allowed at once. After that the faintest gives way. */
 export const CROWD = 32;
-type BedName = 'water' | 'falls' | 'night' | 'wind' | 'ride' | 'under' | 'tunnel';
+type BedName = 'water' | 'falls' | 'night' | 'wind' | 'ride' | 'under' | 'tunnel' | ValleyBed;
 interface BedPlan { tape: string; loud: number; ease: number; /** Speed of a second, offset copy, so the loop never lines up with itself. */ twin?: number; dull: number; bright: number }
 const BEDS: Record<BedName, BedPlan> = {
   water: { tape: 'river', loud: 0.2, ease: 0.45, twin: 0.89, dull: 2600, bright: 11000 },
@@ -756,6 +760,11 @@ const BEDS: Record<BedName, BedPlan> = {
   ride: { tape: 'ride', loud: 0.55, ease: 0.16, dull: 700, bright: 11000 },
   under: { tape: 'under', loud: 0.42, ease: 0.12, dull: 500, bright: 900 },
   tunnel: { tape: 'tunnel', loud: 0.24, ease: 0.3, dull: 900, bright: 5000 },
+  meadow: { tape: 'valley meadow', loud: 0.2, ease: 1.6, twin: 0.87, dull: 2400, bright: 11000 }, bog: { tape: 'valley bog', loud: 0.24, ease: 1.6, dull: 2400, bright: 9000 },
+  leaves: { tape: 'valley leaves', loud: 0.2, ease: 1.6, twin: 0.91, dull: 2600, bright: 11000 }, hollow: { tape: 'valley hollow', loud: 0.25, ease: 1.8, twin: 0.667, dull: 900, bright: 5000 },
+  hush: { tape: 'valley hush', loud: 0.2, ease: 1.8, twin: 0.83, dull: 1400, bright: 10000 }, fifths: { tape: 'valley fifths', loud: 0.24, ease: 1.6, twin: 0.75, dull: 900, bright: 6000 },
+  brink: { tape: 'valley brink', loud: 0.34, ease: 1.4, twin: 0.93, dull: 300, bright: 4000 },
+  belly: { tape: 'valley belly', loud: 0.34, ease: 0.09, dull: 900, bright: 10000 }, flutter: { tape: 'valley flutter', loud: 0.26, ease: 0.12, dull: 1200, bright: 8000 },
 };
 const BED_NAMES = Object.keys(BEDS) as BedName[];
 /** Where the wide sounds really come from, so they turn as you turn. */
@@ -829,7 +838,17 @@ let stocked = false;
 function stock(): void {
   if (stocked || typeof AudioBuffer === 'undefined') return;
   stocked = true;
-  const todo = Object.entries(BOOK).flatMap(([name, { takes }]) => Array.from({ length: takes }, (_, take) => ({ name, take, key: `${name} ${take}` })));
+  draw(Object.entries(BOOK).filter(([name]) => !(name in VALLEY_BOOK)));
+}
+let outdoors = false;
+/** Somebody has walked out of town: draw what it sounds like there, the same way, between frames. */
+function stockValley(): void {
+  if (outdoors || typeof AudioBuffer === 'undefined') return;
+  outdoors = true;
+  draw(Object.entries(VALLEY_BOOK));
+}
+function draw(book: [string, Recipe][]): void {
+  const todo = book.flatMap(([name, { takes }]) => Array.from({ length: takes }, (_, take) => ({ name, take, key: `${name} ${take}` })));
   todo.sort((a,b) => Number(!OPENING_TAPES.includes(a.name)) - Number(!OPENING_TAPES.includes(b.name)));
   let drawing: Drawing | null = null;
   const next = () => {
@@ -855,7 +874,7 @@ export class Sound implements Ears {
   private readonly makeContext: () => AudioContext;
   private readonly lastTake = new Map<string, number>();
   private readonly running = new Map<BedName, Bed>();
-  private readonly want: Record<BedName, number> = { water: 0, falls: 0, night: 0, wind: 0, ride: 0, under: 0, tunnel: 0 };
+  private readonly want: Record<BedName, number> = { water: 0, falls: 0, night: 0, wind: 0, ride: 0, under: 0, tunnel: 0, meadow: 0, bog: 0, leaves: 0, hollow: 0, hush: 0, fifths: 0, brink: 0, belly: 0, flutter: 0 };
   private voices: Voice[] = [];
   private readonly here: P3 = [0, 2, 12];
   private readonly ahead: P3 = [0, 0, -1];
@@ -955,6 +974,7 @@ export class Sound implements Ears {
   }
 
   beds(levels: Partial<Record<BedName, number>>): void {
+    if (!outdoors && VALLEY_BEDS.some((name) => levels[name])) stockValley();
     for (const name of BED_NAMES) {
       const level = levels[name];
       if (level === undefined || level === this.want[name] || (level && Math.abs(level - this.want[name]) < 0.004)) continue;
@@ -1093,10 +1113,26 @@ export class Sound implements Ears {
     this.play('slap ground', 0.1, { at, when: 0.07, rate: vary(110) });
   }
 
-  step(at: P3, on: 'wood' | 'grass' | 'stone' | 'water', speed: number): void {
-    const level = { wood: 0.17, grass: 0.1, stone: 0.11, water: 0.17 }[on];
+  step(at: P3, on: 'wood' | 'grass' | 'stone' | 'water' | 'snow', speed: number): void {
+    const level = { wood: 0.17, grass: 0.1, stone: 0.11, water: 0.17, snow: 0.12 }[on];
+    if (on === 'snow' && !shelf.has('step snow 0')) on = 'grass';
     this.play(`step ${on}`, level * clamp(0.4 + 0.12 * speed, 0.4, 1) * vary(200), { at, rate: vary(130), echo: 0.12 });
   }
+
+  // ---- out in the valley
+
+  /** Something from the valley's own shelf, if it has been drawn yet. */
+  private outside(name: string, level: number, how: How): void { stockValley(); if (shelf.has(`${name} 0`) && shelf.has(`${name} ${VALLEY_BOOK[name]!.takes - 1}`)) this.play(name, level, how); }
+  /** Skipping off water: higher and shorter every time. */
+  skim(at: P3, speed: number, n: number): void { this.play('slap water', 0.2 + 0.02 * Math.min(15, speed), { at, rate: Math.min(1.9, 1.05 + n * 0.13) * vary(50), bright: 9000 }); this.play('splash small', 0.24, { at, when: 0.03, rate: 1.2 }); }
+  /** A sling with somebody in it: the wood says so, more and more often, and then it lets go. */
+  windUp(at: P3): void { [0, 0.34, 0.62, 0.86, 1.06, 1.22].forEach((when, i) => this.play('creak', 0.16 + 0.045 * i, { at, when, rate: 0.62 + 0.09 * i, bright: 2600 + 900 * i, echo: 0.3 })); }
+  twang(at: P3): void { this.outside('twang', 0.85, { at, rate: vary(60), echo: 0.4 }); this.play('thunk', 0.4, { at, rate: 0.8 }); }
+  leafOpen(at: P3): void { this.outside('leaf pop', 0.5, { at, rate: vary(80) }); this.play('leaves', 0.12, { at, rate: 1.5 }); }
+  leafShut(at: P3): void { this.outside('leaf pop', 0.24, { at, rate: 1.5 * vary(80) }); }
+  heap(at: P3): void { this.outside('rustle', 0.8, { at, rate: vary(70), echo: 0.15 }); }
+  bonk(at: P3, speed: number): void { this.play('thunk', Math.min(0.8, 0.25 + speed * 0.03), { at, rate: 0.9 * vary(80) }); this.play('voice huh', 0.3, { at, when: 0.1, rate: vary(80) }); }
+  cloud(at: P3): void { this.outside('carried', 0.4, { at, echo: 0.8 }); }
 
   voice(at: P3, mood: 'effort' | 'yelp' | 'happy' | 'huh' | 'sneeze' | 'hello'): void {
     const level = { effort: 0.24, yelp: 0.28, happy: 0.26, huh: 0.26, sneeze: 0.34, hello: 0.3 }[mood];
@@ -1220,7 +1256,8 @@ export class Sound implements Ears {
   /** One channel on the desk, or nothing if it would not be heard over everyone else. */
   private strip(start: number, length: number, level: number, { at, bright = 18000, echo = 0.2, carry = 1 }: How): Voice | null {
     const { ctx, mix, room } = this.desk!, { near, side, clear } = this.place(at, carry), loud = level * near;
-    if (loud < 0.0015) return null;
+    // Half a valley away nobody hears a pond, and it must not take a voice from what is close.
+    if (loud < 0.0015 || (at && Math.hypot(at[0] - this.here[0], at[1] - this.here[1], at[2] - this.here[2]) * carry > 160)) return null;
     this.voices = this.voices.filter((v) => v.end > ctx.currentTime);
     const sounding = this.voices.filter((v) => v.start <= start && v.end > start);
     if (sounding.length >= CROWD) {
@@ -1264,6 +1301,8 @@ export class Sound implements Ears {
     let bed = this.running.get(name);
     if (!bed) {
       if (!level) return;
+      // Nothing in the valley is worth holding up a frame for: it comes in when it has been drawn.
+      if (name in this.want && plan.tape.startsWith('valley') && !shelf.has(`${plan.tape} 0`)) { this.want[name] = 0; return; }
       const pan = ctx.createStereoPanner(), gain = this.gain(0, pan), tone = ctx.createBiquadFilter();
       // Under water you hear the under-water bed through nothing.
       pan.connect(name === 'under' ? mix : beds);
@@ -1282,6 +1321,7 @@ export class Sound implements Ears {
     }
     bed.level.gain.setTargetAtTime(plan.loud * level ** 1.4, now, plan.ease);
     bed.tone.frequency.setTargetAtTime(plan.dull * (plan.bright / plan.dull) ** level, now, plan.ease);
+    if (name === 'belly' || name === 'flutter') bed.sources[0].playbackRate.setTargetAtTime(0.7 + 0.55 * level, now, 0.12);
     if (name === 'ride') bed.sources[0].playbackRate.setTargetAtTime(0.72 + 0.46 * level, now, 0.2);
     if (name === 'tunnel') roomLevel.gain.setTargetAtTime(ROOM * (1 + 1.3 * level), now, 0.2);
     if (name === 'under') veil.frequency.setTargetAtTime(20000 * (420 / 20000) ** level, now, level ? 0.15 : 0.05);

@@ -6,6 +6,7 @@ import { cut } from './cut.ts';
 import type { UiEvents } from './contract.ts';
 import { bellCalendar, bellAt } from '../../shared/bell.ts';
 import { PEOPLE } from './words.ts';
+import { VALLEY_WORDS } from '../game/valley-words.ts';
 
 export interface PeopleData {
   count: number | null;
@@ -55,7 +56,7 @@ export function peopleSheet(data: PeopleData, on: UiEvents): Node[] {
       h('div', { class: 'people-first' }, chip(PEOPLE.goShort, () => on.meet('go', p.id), 'go-' + p.id, p.name), chip(PEOPLE.wave, () => on.meet('wave', p.id), 'wave-' + p.id, p.name)),
       paired ? h('div', { class: 'people-talk' }, chat(p.id, on), button(PEOPLE.release, () => on.meet('release', p.id), 'release-' + p.id)) : null, more);
   });
-  const nodes: Node[] = [cut(h('button', { type: 'button', class: 'peg', 'data-k': 'invite', onclick: () => on.meet('invite') }, PEOPLE.invite), 'board')];
+  const nodes: Node[] = [cut(h('button', { type: 'button', class: 'peg', 'data-k': 'invite', onclick: () => on.meet('invite') }, PEOPLE.invite), 'board'), cut(h('button', { type: 'button', class: 'peg', 'data-k': 'come', onclick: () => on.meet('come') }, VALLEY_WORDS.come), 'board')];
   if (data.count === null) nodes.push(h('p', {}, PEOPLE.looking));
   else if (data.count === 1) nodes.push(h('p', { class: 'lead' }, PEOPLE.quiet),
     ...(data.left === null ? [] : [h('p', { class: 'dim' }, PEOPLE.left(data.left))]),

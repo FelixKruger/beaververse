@@ -42,7 +42,7 @@ export function addressOf(req: IncomingMessage): string {
 }
 
 export async function open(settings: Settings): Promise<Running> {
-  const { port, host, dataDir, publicOrigin, perAddress = 24 } = settings, now = Date.now;
+  const { port, host, dataDir, publicOrigin, perAddress = 40 } = settings, now = Date.now;
   const seedFile = settings.seed ?? join(root, 'world/town.json');
   const store = sqliteStore(join(dataDir, 'town.db'), existsSync(seedFile) ? JSON.parse(readFileSync(seedFile, 'utf8')) : undefined);
   const live = liveTown(store, {

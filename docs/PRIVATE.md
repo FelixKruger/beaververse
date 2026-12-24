@@ -10,11 +10,15 @@ Reporting hides the beaver. The private review row holds at most 100 reports for
 
 Forgetting removes that person's room lines and reports by or about them, and strips their earlier lines from other reports. An active address pause still expires on schedule. Other people may already have seen or copied a line.
 
+## Links that say "Come to me"
+
+A "Come to me" link holds a random code and nothing else. The town keeps, for one day, which beaver made it, the name shown to whoever opens it, the room, the place and the direction they looked. It lives in one private row and never in the town's facts or exports. It gives no key, no tag and no permission: it only decides where the next visitor is put down. A beaver has at most four at a time, older ones make room, and forgetting a beaver removes them. Somebody who has hidden you, or whom you have hidden, is not told where you are now, only the spot the link was made for.
+
 ## The town's pulse
 
 The browser setting **Help the town learn** covers public play. The town owner can turn collection off for the whole town. Do Not Track and Global Privacy Control also stop collection. Friends' rooms and offline play send no counts.
 
-The browser keeps one random visit number in the tab's memory and sends a small batch about every 20 seconds and when it hides or closes. A daily count includes a phone/computer flag and a new/returning flag from the browser's own save, with no persistent visit identifier. First and last days use UTC. The counts show how many visits reached each fixed step, whether visits overlapped in the same public room, the highest counted company, and completed visit lengths in under 1, 1–5, 5–15 or over 15 minutes. The server counts where a beaver stood at sample time and where they left using eight-metre squares. Island positions never enter the map.
+The browser keeps one random visit number in the tab's memory and sends a small batch about every 20 seconds and when it hides or closes. A daily count includes a phone/computer flag and a new/returning flag from the browser's own save, with no persistent visit identifier. First and last days use UTC. The counts show how many visits reached each fixed step, whether visits overlapped in the same public room, the highest counted company, and completed visit lengths in under 1, 1–5, 5–15 or over 15 minutes. The server counts where a beaver stood at sample time and where they left using eight-metre squares in town and squares of thirty-two metres in the far valley. Island positions never enter the map.
 
 The fixed steps cover arriving, the ride or the stairs, reaching the pond, slapping, jumping, being thrown, meeting, speaking, taking a paw, the mushrooms, flopping, chewing and placing a log, opening the maker and keeping a thing, hanging a wish, opening the lake, starting or digging an island, sailing, inviting a friend, arriving by a public invitation, bringing an agent, talking to a townsfolk, opening pockets, returning another day, a slow device, a page error, and leaving. No words from chat, wishes, notes or errors are included.
 

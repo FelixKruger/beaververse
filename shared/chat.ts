@@ -1,4 +1,4 @@
-import { sha256 } from './room.ts';
+import { sha256 } from './small.ts';
 import { CONTACT, HURT } from './folk-talk.ts';
 import { hasBadWords, hasLink, readLine } from './words.ts';
 

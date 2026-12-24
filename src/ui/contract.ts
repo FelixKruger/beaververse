@@ -61,7 +61,7 @@ export interface UiEvents {
   build(what: string, id?: string): void;
   /** Be another of the beavers this browser knows. */
   swap(n: number): void;
-  meet(what: 'invite' | 'watch' | 'wave' | 'go' | 'card' | 'paw' | 'release' | 'hide' | 'report' | 'whisper', id?: string, text?: string): void;
+  meet(what: 'invite' | 'come' | 'watch' | 'wave' | 'go' | 'card' | 'paw' | 'release' | 'hide' | 'report' | 'whisper', id?: string, text?: string): void;
   jump(): void;
   jumpRelease(): void;
   use(): void;
@@ -94,7 +94,9 @@ export interface Ui {
   chat: import('./chat.ts').ChatView;
   bring: import('./agent-panel.ts').AgentPanel;
   /** The tail button, or the gate action before arriving. `label` changes with what a press would do; `charge` fills its ring; null hides it. */
-  button(look: { label: string; icon: 'paw' | 'tail' | 'hop' | 'bite' | 'drop' | 'none'; charge?: number; small?: string } | null): void;
+  button(look: { label: string; icon: 'paw' | 'tail' | 'hop' | 'bite' | 'drop' | 'none'; charge?: number; small?: string; now?: boolean } | null): void;
+  /** What the jump button does now, when it is not a jump. */
+  jump(label: string | null): void;
   cards(show: boolean): void;
   markers(list: { label: string; x: number; y: number }[]): void;
   lightTarget(at: { x: number; y: number } | null, name: string): void;

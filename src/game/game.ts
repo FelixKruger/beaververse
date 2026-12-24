@@ -22,6 +22,7 @@ import type { Nudge, Scene as NudgeScene } from '../play/nudges.ts';
 import { Bringing } from './bringing.ts';
 import { LIGHT } from '../ui/agent-words.ts';
 import { Contributions } from './contributions.ts';
+import { Feet } from './feet.ts';
 import { Meeting } from './meeting.ts';
 import { Others } from '../play/others.ts';
 import { POST } from '../town/friends.ts';
@@ -59,7 +60,7 @@ import { BELL, BOOM, DAM, damPoint, dockPoint, GATE, PLACES, RIDE_BURST, RIDE_LE
 import { CROSS, facing, inPond, other, PACE, POND, rippleBeat, slotAt, slotBeat, SLOTS, stumpAt } from '../../shared/pond.ts';
 import type { Arrival, Stump, Wave } from '../../shared/pond.ts';
 import { MODES, PHRASES, PROTOCOL } from '../../shared/protocol.ts';
-import { AWAY } from '../../shared/room.ts';
+import { AWAY } from '../../shared/small.ts';
 import { askSwitch, tellStay } from '../ui/switch.ts';
 import type { Band, IsleCard, News, Offer, RimLog, ToYou, TownThing, Wish } from '../../shared/protocol.ts';
 
@@ -89,6 +90,8 @@ export class Game {
   readonly others = new Others();
   readonly meeting = new Meeting(this);
   readonly contributions = new Contributions(this);
+  /** Slides, leaves, slings and clouds, out in the valley. */
+  readonly feet = new Feet(this);
   readonly folk = new FolkDraw();
   readonly save = loadSave();
   private forgotten = false;
@@ -170,7 +173,9 @@ export class Game {
     this.stage.scene.add(this.beaver.group, this.light.group, this.others.group);
     this.stage.lamps.push(this.light.lamp);
 
+    this.stage.scene.add(this.feet.flurry.mesh, this.feet.leaves.mesh);
     this.me = new Me({
+      ...this.feet.events,
       bounce: (i) => { this.pulse.step('climbed-mushrooms'); this.town.flop?.bounce(i); this.ears.log(SCALE[i]!, this.p3(this.me.at), 0.7); },
       splash: (at, fall) => this.splashed(at, fall),
       land: (at, speed, on) => { this.landedAt = this.time; if (speed > 5) { this.ears.slap(this.p3(at), Math.min(1, speed / 14), on === 'wood' ? 'wood' : 'ground'); this.eye.jolt = Math.min(1, speed / 16); if (speed > 10) this.ears.voice(this.p3(at), 'yelp'); } },
@@ -180,7 +185,7 @@ export class Game {
     });
     this.me.at.set(GATE.x, GATE.y, GATE.z);
     this.me.yaw = GATE.yaw;
-    this.beaver.onStep = () => { if (this.me.speed > 0.4 && !this.me.inAir) this.ears.step(this.p3(this.me.at), this.me.inWater ? 'water' : this.town.walk.floor(this.me.at.x, this.me.at.z, this.me.at.y).on, this.me.speed); };
+    this.beaver.onStep = () => { if (this.me.speed > 0.4 && !this.me.inAir) this.ears.step(this.p3(this.me.at), this.me.inWater ? 'water' : this.me.outside && this.me.snow > 0.5 ? 'snow' : this.town.walk.floor(this.me.at.x, this.me.at.z, this.me.at.y).on, this.me.speed); };
 
     performance.measure('opening-beaver-light', {start:buildAt,end:performance.now()}); buildAt=performance.now();
     this.ui = createUi(root, {
@@ -244,7 +249,7 @@ export class Game {
     this.town.group.add(this.flopJudges.board.group);
     const linked = this.keyFromLink();
     if (linked && linked !== this.save.key) askSwitch(root, this.save.key ? this.save.name ?? '' : null, () => this.become(linked));
-    this.link = new Link({ key: this.save.key, name: this.save.name, coat: this.save.borrowed ? null : this.save.coat, room: new URLSearchParams(location.search).get('meet'), hidden: [...this.meeting.hidden], chat: this.save.settings.chat !== false }, (m) => this.hear(m), (state) => { if (state === 'lost') { this.meeting.lost(); this.ui.chat.reset(''); this.others.clear(); this.ui.data(this.data()); } });
+    this.link = new Link({ key: this.save.key, name: this.save.name, coat: this.save.borrowed ? null : this.save.coat, room: new URLSearchParams(location.search).get('meet'), hidden: [...this.meeting.hidden], chat: this.save.settings.chat !== false, come: this.meeting.come }, (m) => this.hear(m), (state) => { if (state === 'lost') { this.meeting.lost(); this.ui.chat.reset(''); this.others.clear(); this.ui.data(this.data()); } });
     this.pulse = new GamePulse(m => this.link.pulse(m), () => this.save.settings.pulse !== false && !this.forgotten, this.save.visits > 1, this.save.last);
     this.link.sent = m => this.pulse.sent(m);
     window.addEventListener('beaver-forgotten',()=>{this.forgotten=true;this.ui.chat.reset('');this.says=null;this.morning.privacy('forget-all');this.sailing.forgetShelf(this.myId);this.link.forget();});
@@ -392,6 +397,8 @@ export class Game {
 
   private go(): void {
     if (this.phase !== 'gate' && this.phase !== 'town') return;
+    // Somebody is waiting out there. The ride can wait too.
+    if (this.phase === 'gate' && this.meeting.called) { this.slipIn(); return; }
     this.pulse.step('let-go');
     this.phase = 'ride';
     this.firstFall = true;
@@ -424,8 +431,8 @@ export class Game {
     const dive = this.me.diving && inPond(at.x, at.z, 0.1);
     if (dive) { this.pulse.step('flopped'); this.flopJudges.splash(this.time, true); }
     const flat = this.me.mode === 'flop' ? 1 : Math.abs(Math.sin(this.me.pitch));
-    const here = this.p3(at), size = dive ? splashSize(flat) : Math.min(1.8, 0.22 + fall * 0.06 * (this.me.mode === 'flop' ? 1 : 0.4));
-    if (this.phase === 'isle') this.sailing.splash(at, size); else if (inPond(at.x, at.z, 0.1)) this.town.pond.splash(at.x, at.z, size);
+    const here = this.p3(at), size = dive ? splashSize(flat) : Math.min(1.8, 0.22 + fall * 0.06 * (['flop', 'fling'].includes(this.me.mode) ? 1 : 0.4));
+    if (this.phase === 'isle') this.sailing.splash(at, size); else if (inPond(at.x, at.z, 0.1)) this.town.pond.splash(at.x, at.z, size); else if (this.phase === 'town') this.feet.splash(at, size);
     this.ears.splash(here, size);
     if (dive) { this.lens = size * 0.14; this.eye.jolt = size * 0.44; }
     else if (fall > 1) { this.lens = Math.min(1, fall / 6); this.eye.jolt = Math.min(1, fall / 9); }
@@ -467,7 +474,8 @@ export class Game {
     this.link.send({ t: 'meet-slap' });
     this.pulse.step('first-slap');
     if (this.phase === 'isle') { this.ears.slap(at, force, me.inWater ? 'water' : 'ground'); this.sailing.hear('slap', me.at); if (me.inWater) this.sailing.splash(me.at, force); return; }
-    if (stump || me.inWater) {
+    if (me.inWater && !stump && !inPond(me.at.x, me.at.z, 0.8)) { this.ears.slap(at, force, 'water'); this.feet.slapWater(me.at, me.yaw, force); }
+    else if (stump || me.inWater) {
       const [sx, sz] = stump ? stumpAt(stump) : [me.at.x, me.at.z];
       this.link.send({ t: 'slap', stump, x: me.at.x, z: me.at.z, beat: this.link.beat, hold, off: Math.hypot(me.at.x - sx, me.at.z - sz) });
       this.ears.slap(at, force, 'water');
@@ -550,6 +558,7 @@ export class Game {
       case 'meet-pair': this.meeting.paired = m.with; if (!m.with) this.paw = null; this.refresh(); break;
       case 'meet-wave': case 'meet-high': case 'meet-judge': case 'meet-card': this.meeting.gesture(m, this.time); break;
       case 'meet-coming': this.meeting.coming(m.by); break;
+      case 'come-to': this.meeting.calledTo(m); break;
       case 'meet-trip': void this.meeting.trip(m); break;
       case 'presence': this.meeting.presence(m.count, m.lastLeft); this.ui.data(this.data()); break;
       case 'folk': this.folk.receive(m.folk); break;
@@ -812,9 +821,9 @@ export class Game {
     add({ id: 'friends', kind: 'friends', at: V(POST), r: 1.5, weight: 0.2, text: words.friends.text, small: words.friends.small, choices: [{ id: 'go', label: words.friends.go }, { id: 'no', label: words.notNow, quiet: true }], pick: (c) => { if (c === 'go') open(words.friends.url, '_blank', 'noopener'); else this.dismiss(); } });
     add({ id: 'gate', kind: 'gate', at: new Vector3(GATE.x, DAM.crest, GATE.z - 1.6), r: 2.4, text: words.gate.text, choices: [{ id: 'ride', label: words.gate.ride }], pick: () => this.rideAgain() });
     if (this.plonk.state === 'home') add({ id: 'plonk', kind: 'plonk', at: this.plonk.at.clone(), r: 3.1, weight: -0.1, text: words.plonk.text(this.making.hatName), small: this.making.hatTag, choices: [{ id: 'hat', label: words.plonk.make }, { id: 'no', label: words.plonk.leave, quiet: true }], pick: (c) => (c === 'hat' ? this.making.hat() : this.dismiss()) });
-    for (const o of this.others.all.values()) if (!o.person.place) add(this.personInterest(o));
+    for (const o of this.others.all.values()) if (!o.person.place && this.paw?.with !== o.person.id) add(this.personInterest(o));
     for (const p of this.pickups) add({ id: `pick-${p.a.id}`, kind: 'pick', at: p.at, r: 1.1, weight: 0.5, text: p.a.thing.name, choices: [{ id: 'take', label: words.pick }], pick: () => { this.taste.saw(p.a.event); this.wear(); this.ears.ui('yes'); this.putAway(p.a.says); } });
-    list.push(...this.folk.interests(this), ...this.making.interests());
+    list.push(...this.folk.interests(this), ...this.making.interests(), ...this.feet.interests());
     return list;
   }
 
@@ -880,6 +889,8 @@ export class Game {
     else void navigator.clipboard?.writeText(text).then(() => this.ui.line(words.copied.friend), () => this.ui.line(url, 15));
     this.taste.saw('invite');
   }
+  /** The same town, opened beside whoever sent it. */
+  comeLink(code: string): string { const u = new URL(this.friendLink()); u.searchParams.delete('meet'); u.searchParams.set('come', code); return u.href; }
   friendLink(): string { const u = new URL(location.origin + location.pathname); if (currentTown() && currentTown() !== usualTown()) u.searchParams.set('server',currentTown()!); if (this.room) u.searchParams.set('meet', this.room); return u.href; }
   /** Another beaver comes to this browser. The one who was here waits in My beaver. */
   private become(key: string): void {
@@ -1052,7 +1063,8 @@ export class Game {
     const ground = this.phase === 'isle' ? this.sailing : this.town;
     // Whoever starts walking gets their own view back at once.
     if (this.stare && (dx || dy || Math.hypot(axis.x, axis.y) > 0.05)) this.stare = null;
-    this.followPaw();
+    this.feet.leaves.begin(dt, this.time);
+    this.followPaw(dt);
     me.step(dt, axis, eye.heading, ground);
     this.pulse.observe(me.at, this.phase === 'town', stage.frameMs);
     const moving = Math.hypot(axis.x, axis.y) > 0.05 || me.inAir || this.pressing;
@@ -1063,7 +1075,7 @@ export class Game {
     if (this.town.built) for (const s of ['A', 'B'] as const) { const [x, z] = stumpAt(s); this.town.pond.stand(s, [...this.others.all.values()].filter((o) => Math.hypot(o.at.x - x, o.at.z - z) < 0.75 && o.at.y < 1.6).length); }
     this.plonk.judging = this.flopJudges.visiting;
     if (this.phase !== 'isle') this.plonk.update(dt, [...this.others.all.values()].some((o) => !o.person.place && this.onFar(o.at)) || me.stump === 'B' || (this.onFar(me.at) && me.inAir));
-    this.others.update(dt, this.time, this.sailing.where, this.me.at);
+    this.others.update(dt, this.time, this.sailing.where, this.me.at, this.feet.leaves);
     this.flopJudges.tick(dt, this.time, this.town, this.ears, this.myId, !!(moving || dx || dy || zoom || this.panel), this.phase === 'town');
     this.folk.tick(dt, this.phase === 'town',this.me);
     this.driftLog(dt);
@@ -1072,6 +1084,8 @@ export class Game {
     this.sailing.tick(dt);
     this.morning.tick(dt, !this.chew && !this.carried && !this.making.active && !this.panel && !this.ui.busy && !this.flopJudges.watching && !this.asking && !this.paw, this.name);
     this.drawMe(dt);
+    this.feet.leaves.end();
+    this.feet.tick(dt, this.time);
     this.drawLight(dt);
     this.bells();
     this.gapsLook();
@@ -1084,7 +1098,7 @@ export class Game {
     const f = new Vector3();
     stage.camera.getWorldDirection(f);
     this.ears.listen(this.p3(stage.camera.position), this.p3(f));
-    this.beds();
+    this.beds(dt);
     this.lens = Math.max(0, this.lens - dt * 0.95);
     this.ui.lens(this.lens);
     this.hours(dt);
@@ -1121,7 +1135,8 @@ export class Game {
     }
     if (!this.chew && !this.making.active) {
       const { me } = this;
-      this.ui.button(me.carrying ? { label: words.log.putDown, icon: 'drop' } : { label: me.diving ? words.flop.action : me.stump || me.inWater ? words.slap : words.slapDry, icon: 'tail', charge: me.holding === null ? undefined : me.charge });
+      this.ui.jump(this.feet.jumpLabel);
+      this.ui.button(me.carrying ? { label: words.log.putDown, icon: 'drop' } : this.feet.button() ?? { label: me.diving ? words.flop.action : me.stump || me.inWater ? words.slap : words.slapDry, icon: 'tail', charge: me.holding === null ? undefined : me.charge });
     }
   }
 
@@ -1141,6 +1156,8 @@ export class Game {
       return { at: back.add(new Vector3(0, open ? 1.95 : 1.3, 0)), to: front.add(new Vector3(0, open ? 0.25 : 0.65, 0)), hold: 13, wide: open ? 22 : 8 };
     }
     if (this.phase === 'town' && me.diving) return diveShot(me.at, tall, me.vel.y);
+    const fast = this.phase === 'town' && !this.firstFall ? this.feet.shot(dt, this.input.sinceLook) : null;
+    if (fast) return fast;
     if (this.flopJudges.watching) return this.flopJudges.shot(this.time, me.at, stage.camera.aspect);
     if (this.firstFall) return { at: me.at.clone().add(new Vector3(1.5, 1.3, -3.3)), to: me.at.clone().add(new Vector3(-0.15, 0.2, 1.6)), hold: 14, wide: 18 };
     if (this.chew) return this.chew.shot(me.at, me.yaw, tall);
@@ -1173,13 +1190,12 @@ export class Game {
 
   private drawMe(dt: number): void {
     const { me, beaver } = this;
-    beaver.group.position.copy(me.at);
-    beaver.group.rotation.set(0, me.yaw, me.state === 'ride' ? -bankAt(me.ride) : 0);
+    this.feet.draw(dt, me.state === 'ride' ? -bankAt(me.ride) : 0);
     if (this.phase === 'gate') me.mode = 'hold';
     if (this.chew) { me.mode = 'chew'; this.chew.update(dt); }
     this.carried?.update(dt);
     if (this.sailing.paws.working) me.mode = 'chew';
-    beaver.update(dt, { digging: this.sailing.paws.working, mode: this.meeting.pose(this.time, me.mode), speed: me.speed, vy: me.vel.y, charge: this.phase === 'gate' ? this.strain : this.chew ? this.chew.effort : me.charge, lean: me.lean, turn: me.turn, wet: me.wet, flip: me.diving ? me.pitch : undefined, shake: this.flopJudges.shake(this.time), look: this.current ? this.current.at : null });
+    beaver.update(dt, { digging: this.sailing.paws.working, mode: this.meeting.pose(this.time, me.mode), speed: me.speed, vy: me.vel.y, charge: this.phase === 'gate' ? this.strain : this.chew ? this.chew.effort : me.sliding?.tail ? 1 : me.charge, lean: me.lean, turn: me.sliding || me.leaf ? 0 : me.turn, wet: me.wet, flip: me.diving ? me.pitch : undefined, shake: this.flopJudges.shake(this.time), look: this.current ? this.current.at : null });
   }
 
   private drawLight(dt: number): void {
@@ -1231,11 +1247,13 @@ export class Game {
   private askAt = 100;
   private putAway(says: string): void { const q = this.pickups[0]?.q; for (const p of this.pickups) { p.view.group.removeFromParent(); p.view.dispose(); } this.pickups = []; if (q) this.done(`intro-${q.id}`); this.lightTalk(says); this.askAt = this.time + 240; }
 
-  private followPaw(): void {
-    if (!this.paw || this.paw.leading) return;
+  private followPaw(dt: number): void {
+    if (!this.paw || this.paw.leading) { if (this.me.beingTowed) this.me.untow(); return; }
     const o = this.others.all.get(this.paw.with);
     if (o && (o.person.place ?? null) !== this.sailing.where) return;
-    if (!o || Math.hypot(...Object.values(this.input.axis)) > 0.4) { this.link.send({ t: 'paw', to: this.paw.with, letGo: true }); this.paw = null; return; }
+    if (!o || Math.hypot(...Object.values(this.input.axis)) > 0.4) { this.link.send({ t: 'paw', to: this.paw.with, letGo: true }); this.paw = null; this.me.untow(); return; }
+    // On its belly, under its leaf or through the air: whoever holds a paw comes along.
+    if (this.feet.tow(o, dt)) return;
     const { me } = this, d = Math.hypot(o.at.x - me.at.x, o.at.z - me.at.z);
     if (o.mode === 'ride' && me.state === 'free') { this.rideAgain(); this.go(); return; }
     if (d > 14) { me.place(o.at.x - Math.sin(o.yaw) * 1.2, o.at.y + 0.1, o.at.z - Math.cos(o.yaw) * 1.2, o.yaw); return; }
@@ -1244,14 +1262,14 @@ export class Game {
 
   private sendMove(): void {
     if (this.meeting.traveling || this.time - this.sentAt < 0.08) return;
-    const { me } = this, r = (v: number) => Math.round(v * 100) / 100, m = { t: 'move' as const, at: [r(me.at.x), r(me.at.y), r(me.at.z)] as [number, number, number], yaw: r(me.yaw), mode: me.mode, vy: r(me.vel.y), pitch: r(me.pitch + (me.diving && me.mode === 'flop' ? Math.PI / 2 : 0)) };
+    const { me } = this, r = (v: number) => Math.round(v * 100) / 100, m = { at: [r(me.at.x), r(me.at.y), r(me.at.z)] as [number, number, number], yaw: r(me.yaw), mode: me.mode, vy: r(me.vel.y), pitch: r(me.pitch + (me.diving && me.mode === 'flop' ? Math.PI / 2 : 0)) };
     const key = JSON.stringify(m);
     if (key === this.sentKey && this.time - this.sentAt < 2) return;
     this.sentAt = this.time; this.sentKey = key;
-    this.link.send(m);
+    this.link.step(m);
   }
 
-  private beds(): void {
+  private beds(dt: number): void {
     // After the Big Wet, four beats of nothing at all, then one frog.
     if (this.flopJudges.quiet || (this.time - this.wetAt > 1.4 && this.time - this.wetAt < 4.6)) { this.ears.beds({ water: 0, falls: 0, night: 0, wind: 0, ride: 0 }); return; }
     const { me } = this, d = Math.hypot(me.at.x, me.at.z), riding = me.state === 'ride', night = U.uNight.value;
@@ -1262,7 +1280,8 @@ export class Game {
       return;
     }
     const falls = Math.max(0, 1 - Math.hypot(me.at.x - damPoint(-0.72, 38)[0], me.at.z - damPoint(-0.72, 38)[2]) / 26);
-    this.ears.beds({ water: this.phase === 'gate' ? 0.25 : Math.max(0.12, 0.5 - d * 0.012), falls: this.phase === 'gate' ? 0 : 0.15 + falls * 0.7, night: this.phase === 'gate' ? 0 : night, wind: me.diving ? Math.min(1, 0.16 + Math.max(0, -me.vel.y) / 24) : Math.min(1, 0.15 + Math.max(0, me.at.y) * 0.05), ride: riding ? Math.min(1, me.speed / 8) : 0, under: this.lens > 0.75 ? 1 : 0, tunnel: riding && me.ride < RIDE_BURST ? 1 : 0 });
+    const there = this.feet.beds(dt, night);
+    this.ears.beds({ ...there.levels, water: this.phase === 'gate' ? 0.25 : Math.max(there.water, there.town * Math.max(0.12, 0.5 - d * 0.012)), falls: this.phase === 'gate' ? 0 : there.town * (0.15 + falls * 0.7), night: this.phase === 'gate' ? 0 : night, wind: me.diving ? Math.min(1, 0.16 + Math.max(0, -me.vel.y) / 24) : Math.max(there.wind, there.town * Math.min(1, 0.15 + Math.max(0, me.at.y) * 0.05)), ride: riding ? Math.min(1, me.speed / 8) : 0, under: this.lens > 0.75 ? 1 : 0, tunnel: riding && me.ride < RIDE_BURST ? 1 : 0 });
   }
 
   private hours(dt: number): void {

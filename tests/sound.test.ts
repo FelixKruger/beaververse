@@ -101,6 +101,8 @@ function use(s: Sound): void {
   for (const mood of ['effort', 'yelp', 'happy', 'huh', 'sneeze', 'hello'] as const) s.voice(here, mood);
   for (const mood of ['chirp', 'think', 'glad', 'hello', 'bye'] as const) s.companion(here, mood);
   for (const kind of ['tap', 'open', 'close', 'yes', 'ghost'] as const) s.ui(kind);
+  s.step(here, 'snow', 1); s.skim(here, 14, 2); s.windUp(here); s.twang(here); s.leafOpen(here); s.leafShut(here); s.heap(here); s.bonk(here, 9); s.cloud(here);
+  s.beds({ belly: 0.7, meadow: 0.5, brink: 0.2 }); s.beds({ belly: 0, meadow: 0, brink: 0 });
   s.hush(true); s.hush(false);
 }
 

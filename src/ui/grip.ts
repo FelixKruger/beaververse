@@ -7,7 +7,7 @@ import { icon } from './icons.ts';
 import { DOOR, HUD } from './words.ts';
 
 interface Early { pressed: boolean; quiet: boolean; progress: number; off(): void }
-export interface GripLook { label: string; icon: 'paw' | 'tail' | 'hop' | 'bite' | 'drop' | 'none'; charge?: number; small?: string }
+export interface GripLook { label: string; icon: 'paw' | 'tail' | 'hop' | 'bite' | 'drop' | 'none'; charge?: number; small?: string; /** A press does something new here, so say it on a phone as well. */ now?: boolean }
 
 export class Grip {
   readonly el: HTMLButtonElement;
@@ -116,6 +116,7 @@ export class Grip {
       if (!l || (l.icon !== 'none' && l.icon !== 'paw')) this.leaveDoor();
     }
     if (!l) { if (this.shown) { this.shown = ''; this.el.hidden = true; this.root.classList.remove('gripping'); } return; }
+    this.root.classList.toggle('grip-says', !!l.now);
     const amount = Math.min(1, Math.max(0, l.charge ?? 0));
     if (this.atDoor) this.progress = Math.max(this.progress, amount);
     this.el.style.setProperty('--charge', String(this.atDoor ? this.progress : amount));

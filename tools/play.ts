@@ -20,6 +20,7 @@ import { hiveScene } from './hive-scene.ts';
 import { busyScene } from './busy-scene.ts';
 import { damScene } from './dam.ts';
 import { privateScene } from './private-scene.ts';
+import { FEET, feetScene } from './feet-scene.ts';
 import { deskScene, DESK_FIXTURE_KEY } from './desk-scene.ts';
 import { doorScene } from './door-scene.ts';
 
@@ -167,6 +168,7 @@ try {
     console.log('invited, knocking and here light routes passed');
     await privateScene(a,`http://127.0.0.1:${port}`,scene,snap);
   }
+  if (FEET.includes(scene)) await feetScene(scene, a, out, phone, quiet, join_, snap);
   if (scene === 'dam') await damScene(a, out, phone, query => join_('b', query), snap);
   if (scene === 'log') {
     await run(a, 'beaver.flights=3'); await quiet(a);

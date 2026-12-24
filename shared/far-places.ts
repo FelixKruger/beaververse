@@ -53,16 +53,16 @@ export const LOTS: readonly Lot[] = GREENS.flatMap(([gx, gz], green) => Array.fr
 /** Bent trees that throw you across the valley. One at the crossroads for every part of it, and one in each part to come back. */
 export interface Sling { id: string; from: readonly [x: number, z: number]; to: readonly [x: number, z: number]; label: string }
 export const SLINGS: readonly Sling[] = [
-  { id: 'to-crossroads', from: [6, 52], to: [-14, 196], label: 'To the crossroads' },
-  { id: 'to-town', from: [-2, 198], to: [0, 2], label: 'To town, into the pond' },
-  { id: 'to-sogwood', from: [-20, 204], to: [-196, 218], label: 'To Sogwood' },
-  { id: 'to-redleaf', from: [6, 208], to: [200, 158], label: 'To Redleaf' },
-  { id: 'to-olddam', from: [-16, 216], to: [-78, 390], label: 'To the Old Dam' },
-  { id: 'from-sogwood', from: [-204, 236], to: [-14, 200], label: 'Back to the crossroads' },
-  { id: 'from-redleaf', from: [206, 172], to: [-10, 200], label: 'Back to the crossroads' },
-  { id: 'from-olddam', from: [-92, 388], to: [-12, 210], label: 'Back to the crossroads' },
-  { id: 'to-whitetooth', from: [-94, 402], to: [-146, 470], label: 'To Whitetooth' },
-  { id: 'to-windysteps', from: [84, 404], to: [178, 484], label: 'To the Windy Steps' },
-  { id: 'to-drop', from: [-78, 402], to: [-44, 610], label: 'To the Drop' },
-  { id: 'from-drop', from: [-52, 616], to: [-80, 386], label: 'Back to the Old Dam' },
+  { id: 'to-crossroads', from: [10, 45], to: [-23, 201], label: 'To the crossroads' },
+  { id: 'to-town', from: [-15, 200], to: [0, 2], label: 'To town, into the pond' },
+  { id: 'to-sogwood', from: [-22, 212], to: [-200, 209], label: 'To Sogwood' },
+  { id: 'to-redleaf', from: [8, 216], to: [212, 168], label: 'To Redleaf' },
+  { id: 'to-olddam', from: [-17, 221], to: [-95, 395], label: 'To the Old Dam' },
+  { id: 'from-sogwood', from: [-205, 243], to: [-14, 213], label: 'Back to the crossroads' },
+  { id: 'from-redleaf', from: [207, 177], to: [-1, 215], label: 'Back to the crossroads' },
+  { id: 'from-olddam', from: [-102, 389], to: [-6, 225], label: 'Back to the crossroads' },
+  { id: 'to-whitetooth', from: [-106, 396], to: [-126, 486], label: 'To Whitetooth' },
+  { id: 'to-windysteps', from: [95, 392], to: [182, 493], label: 'To the Windy Steps' },
+  { id: 'to-drop', from: [-64, 413], to: [-51, 615], label: 'To the Drop' },
+  { id: 'from-drop', from: [-64, 618], to: [-114, 398], label: 'Back to the Old Dam' },
 ];

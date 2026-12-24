@@ -25,8 +25,11 @@ import { makeFarIsles } from '../isle/far.ts';
 import { makePlonk } from '../play/plonk.ts';
 import { inPond, POND, stumpAt } from '../../shared/pond.ts';
 import { CREEK_LEVEL, DAM, groundHeight, inTown, inWorld, RIDE_LENGTH } from '../../shared/plan.ts';
+import { VALLEY } from '../../shared/valley.ts';
 import { wildWater } from '../../shared/wilds.ts';
 import type { Wilds } from '../wilds/wilds.ts';
+import type { Slings } from '../wilds/slings.ts';
+import type { Wind } from '../wilds/wind.ts';
 
 const breath = () => new Promise<void>((ok) => { requestAnimationFrame(() => setTimeout(ok, 0)); });
 
@@ -48,6 +51,7 @@ export class Town implements Ground {
   readonly walk = new Walk(groundHeight);
   readonly gravity = 1;
   readonly springs = true;
+  readonly out = VALLEY;
   flop!: FlopClimb;
   readonly flume: ReturnType<typeof buildFlume>;
   plonk!: ReturnType<typeof makePlonk>;
@@ -62,6 +66,11 @@ export class Town implements Ground {
   /** The far valley, once it has been fetched and grown. */
   wilds: Wilds | null = null;
   private readonly close = new Group();
+  slings: Slings | null = null;
+  wind: Wind | null = null;
+  private grew!: () => void;
+  /** Settled once the valley can be walked in. */
+  readonly grown = new Promise<void>((ok) => { this.grew = ok; });
   private readonly parts: Part[] = [];
   private readonly stage: Stage;
   private readonly carved: ReturnType<typeof carveAhead>;
@@ -118,16 +127,26 @@ export class Town implements Ground {
 
   /** Grow the far valley after the town is open. Until then the road ends where the town does. */
   async outward(): Promise<void> {
-    const { Wilds } = await import('../wilds/wilds.ts'), wilds = new Wilds();
+    const [{ Wilds }, { Slings }, { Wind }] = await Promise.all([import('../wilds/wilds.ts'), import('../wilds/slings.ts'), import('../wilds/wind.ts')]), wilds = new Wilds();
     this.close.add(...this.group.children);
     this.group.add(this.close, this.wild.grass, this.wild.land.mesh);
     this.pond.unmirrored.push(wilds.group);
     this.dam.lake.unmirrored.push(wilds.group);
     await wilds.build(this.stage, this.walk);
     this.group.add(wilds.group);
+    // The trees that throw you, and the wind that carries you.
+    await breath();
+    const start = performance.now(), slings = new Slings();
+    performance.measure('build-slings', { start, end: performance.now() });
+    await breath();
+    const wind = new Wind();
+    for (const g of [slings.group, wind.group]) { await this.stage.prepare(g); this.group.add(g); }
+    this.walk.add([], slings.solids);
+    this.slings = slings; this.wind = wind;
     this.wilds = wilds;
     valleyMaps.uValley.value = this.group.visible;
     this.wild.openSouth();
+    this.grew();
   }
 
   show(on: boolean): void {

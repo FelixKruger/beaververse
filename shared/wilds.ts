@@ -129,7 +129,7 @@ export const WAYS: readonly (readonly LinePoint[])[] = [
   // From the west end of the Old Dam up Whitetooth, twice round.
   [[-84, 396, 15, 1.9], [-112, 412, 15, 1.8], [-138, 446, 19, 1.7], [-134, 494, 27, 1.7], [-154, 540, 36, 1.7], [-202, 566, 45, 1.6], [-250, 548, 54, 1.6], [-268, 500, 63, 1.6], [-240, 462, 72, 1.5], [-200, 462, 80, 1.5], [-180, 494, 88, 1.5], [-194, 522, 97, 1.5], [-220, 520, 106, 1.5], [-218, 504, 112, 1.5]],
   // From the east end of the Old Dam to the Windy Steps.
-  [[76, 396, 15, 1.9], [104, 412, 12, 1.8], [136, 440, 7, 1.8], [170, 470, 4, 1.8], [206, 500, 4, 1.8], [222, 546, 4, 1.7], [190, 584, 2, 1.7]],
+  [[76, 396, 15, 1.9], [104, 412, 12, 1.8], [136, 440, 7, 1.8], [170, 470, 4, 1.8], [206, 500, 4, 1.8], [222, 534, 4, 1.7], [224, 560, 4, 1.7], [213, 587, 3, 1.7], [188, 590, 2, 1.7]],
   // Along the lower river to the Drop.
   [[-84, 396, 15, 1.8], [-96, 428, 8, 1.8], [-84, 462, -2, 1.8], [-58, 496, -10, 1.8], [-52, 540, -12.6, 1.8], [-38, 592, -13.4, 1.8], [-34, 640, -13.6, 2.2]],
 ];
@@ -245,7 +245,8 @@ export function inLake(x: number, z: number): boolean {
 export function wildWater(x: number, z: number, ground: number, full: boolean | number = false): number | null {
   const lake = inLake(x,z) ? lakeLevel(Number(full)) : -Infinity;
   const r = water.near(x, z);
-  if (r && (z < 600 || z <= brink(x)) && r.d < r.w + 2.4 && ground < r.y - 0.08) return Math.max(r.y,lake);
+  // Past the edge of the world there is nothing for a river to lie on.
+  if (r && (z < 600 || z <= brink(x) + 2.5) && r.d < r.w + 2.4 && ground < r.y - 0.08) return Math.max(r.y,lake);
   if (ground < lake - 0.1) return lake;
   if (ground < SOG && Math.hypot(x + 205, z - 232) < 128) return SOG;
   return null;
@@ -305,4 +306,18 @@ export function* forest(seed = 8903): Generator<ValleyTree> {
     const r = size * (species === 'snag' ? .63 : species === 'oak' ? .52 : .34);
     yield { x,z,y,size,zone,species,tint: random(),yaw:random()*Math.PI*2, solid:{ x,z,r,y0:y-1,y1:y+6*size } };
   }
+}
+
+// ---- for feet ------------------------------------------------------------------------------------------------------
+
+/** The worn ways as short straight pieces, and the piece nearest to a place, for walkers, sliders and whoever has to be brought back to a road. */
+export const ROADS: readonly (readonly LinePoint[])[] = ways.lines;
+export const roadAt = (x: number, z: number): Near | null => ways.near(x, z);
+/** Which way and how fast running water carries a swimmer here, in metres a second. Fast where it falls, slow beside the banks, nothing in still water. */
+export function currentAt(x: number, z: number): [number, number] | null {
+  const r = water.near(x, z);
+  if (!r || r.d > r.w + 1.5) return null;
+  const l = water.lines[r.line]!, i = Math.min(l.length - 2, Math.floor(r.t)), a = l[i]!, b = l[i + 1]!, dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz) || 1;
+  const v = Math.min(5.5, 0.9 + (18 * Math.max(0, a[2] - b[2])) / len) * (1 - 0.6 * ease(r.w * 0.3, r.w + 1.5, r.d));
+  return [(dx / len) * v, (dz / len) * v];
 }

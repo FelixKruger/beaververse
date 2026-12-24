@@ -36,7 +36,8 @@ export const createUi: CreateUi = (root, on) => {
 
   root.prepend(stockroom(), glass.el, tags.el, stick.el);
   const grip = new Grip(root, on);
-  const jump = h('button', { type: 'button', class: 'jump late', 'aria-label': CONTROLS.jump }, icon('hop', 30), h('kbd', { class: 'keys' }, 'Space'));
+  const jump = h('button', { type: 'button', class: 'jump late', 'aria-label': CONTROLS.jump }, icon('hop', 30), h('span', { class: 'now' }), h('kbd', { class: 'keys' }, 'Space'));
+  let jumpNow: string | null = null;
   jump.addEventListener('pointerdown', e => { jump.setPointerCapture(e.pointerId); on.jump(); });
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) jump.addEventListener(type, () => on.jumpRelease());
   jump.addEventListener('click', e => { if (!e.detail) { on.jump(); on.jumpRelease(); } });
@@ -142,6 +143,7 @@ export const createUi: CreateUi = (root, on) => {
   const ui: Ui = {
     chat: panels.chat,
     bring: panels.bring,
+    jump(label) { if (label === jumpNow) return; jumpNow = label; jump.classList.toggle('says', !!label); jump.setAttribute('aria-label', label ?? CONTROLS.jump); jump.querySelector('.now')!.textContent = label ?? ''; },
     cards(show) { cards.hidden = !show; },
     markers(list) { markers.forEach((tag, i) => { const m = list[i]; tag.hidden = !m || !playing || busy(); if (m) { tag.textContent = m.label; tag.style.left = `${m.x}px`; tag.style.top = `${m.y}px`; } }); },
     lightTarget(at, name) { light.hidden = !at || !playing || busy(); if(at) { light.style.transform = `translate(${at.x}px,${at.y}px) translate(-50%,-50%)`; light.setAttribute('aria-label', name); light.querySelector('span')!.textContent = name; } },

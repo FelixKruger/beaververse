@@ -5,7 +5,7 @@ import type { Part, Thing } from './thing.ts';
 import { SCALE } from './log.ts';
 import { SPOTS } from './plan.ts';
 import type { Spot } from './plan.ts';
-import { tooBig } from './room.ts';
+import { tooBig } from './small.ts';
 import { hasBadWords, hasLink } from './words.ts';
 
 export interface Measures {

@@ -40,7 +40,7 @@ export interface Ears {
   chew(hum: number, depth: number): void;
   thunk(at: P3, strength: number): void;
   creak(at: P3, strength: number): void;
-  step(at: P3, on: 'wood' | 'grass' | 'stone' | 'water', speed: number): void;
+  step(at: P3, on: 'wood' | 'grass' | 'stone' | 'water' | 'snow', speed: number): void;
   voice(at: P3, mood: 'effort' | 'yelp' | 'happy' | 'huh' | 'sneeze' | 'hello'): void;
   companion(at: P3, mood: 'chirp' | 'think' | 'glad' | 'hello' | 'bye'): void;
   frog(at: P3): void;

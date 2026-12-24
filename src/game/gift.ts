@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { SPOTS } from '../../shared/plan.ts';
-import { tooBig } from '../../shared/room.ts';
+import { tooBig } from '../../shared/small.ts';
 import { hashString } from '../../shared/noise.ts';
 import { bundle, ease } from '../play/bundle.ts';
 import { arrive, blank, carveGift, forget, land, motives, notice, reason, unwrap } from '../play/gift-recipes.ts';

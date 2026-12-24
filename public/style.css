@@ -412,6 +412,11 @@ body.shaping-earth #ui .low:not(:has(.note)) { bottom: calc(6rem + var(--sab)) !
 #ui[data-hand=touch]:not(.door) #grip .strap { display:none; }
 #ui:is(.chewing,.carrying)[data-hand=touch] #grip .strap { display:flex; left:auto; right:100%; bottom:50%; transform:translateY(50%); }
 #ui.chewing[data-hand=touch] #grip .strap small { display:none; }
+/* Out in the valley both paws do more than one thing, so they say which one it is now. */
+#ui.grip-says[data-hand=touch]:not(.door) #grip .strap { display:flex; left:auto; right:calc(100% - .2rem); bottom:50%; transform:translateY(50%); }
+#ui .jump .now { display:none; position:absolute; right:calc(100% + .1rem); top:50%; transform:translateY(-50%); padding:.28rem .8rem .34rem; border-radius:.7rem .2rem .6rem .3rem; background:#241a22ee; color:var(--cream); font:600 1rem/1.1 var(--plain); white-space:nowrap; pointer-events:none; }
+#ui .jump.says .now { display:block; }
+#ui[data-hand=touch] .jump .now { right:0; top:auto; bottom:calc(100% + .35rem); transform:none; }
 #ui .light-target {position:absolute;left:0;top:0;width:36px;height:36px;border-radius:50%;z-index:12;touch-action:none;}
 #ui[data-hand=touch] .light-target {width:44px;height:44px;}
 #ui .light-target:hover, #ui .light-target:focus-visible { background:radial-gradient(circle,#ffcf7355,transparent 70%); }

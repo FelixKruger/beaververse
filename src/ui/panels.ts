@@ -9,7 +9,7 @@ import { BRING } from './agent-words.ts';
 import { ChatView } from './chat.ts';
 import { CHAT } from './words.ts';
 import type { Isle } from '../../shared/isle.ts';
-import { isleWords } from '../../shared/room.ts';
+import { isleWords } from '../../shared/small.ts';
 import { friendlyName, readName } from '../../shared/words.ts';
 import { HATS } from '../play/hats.ts';
 import { FURS } from '../play/beaver.ts';
