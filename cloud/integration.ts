@@ -37,6 +37,35 @@ async function come(more={}) {
 }
 const results:string[]=[];
 try {
+  if (process.argv.includes('--homes')) {
+    const a = await come({ name: 'Cloud Builder' }), b = await come({ name: 'Cloud Neighbour' });
+    const id = a.welcome.you.id, owned = { Origin: url, Authorization: 'Bearer ' + a.welcome.key, 'Content-Type': 'application/json' };
+    a.say({ t: 'home', action: 'open' }); await a.hear('home-row');
+    a.say({ t: 'home', action: 'starter', style: 1 }); await a.hear('home-plot', m => !!m.plot?.work);
+    const kept = await a.hear('home-plot', m => !!m.plot && !m.plot.work, 9000);
+    b.say({ t: 'home', action: 'open', visit: id }); await b.hear('home-row', m => m.plots.some((p: any) => p.owner === id));
+    b.say({ t: 'home', action: 'edit', plot: id, base: kept.plot.rev, steps: [{ do: 'remove', id: 'lodge-0' }] });
+    assert.match((await b.hear('no', m => m.what === 'home')).why, /owner and friends/);
+    a.ws.close(); b.ws.close();
+    await mf.dispose(); mf = await start();
+    const back = await come({ key: a.welcome.key });
+    back.say({ t: 'home', action: 'open' });
+    const loaded = await back.hear('home-row', m => m.plots.some((p: any) => p.owner === id));
+    assert.deepEqual(loaded.plots.find((p: any) => p.owner === id), kept.plot);
+    const archive = await fetch(url + '/me/archive', { headers: owned });
+    assert.equal(archive.status, 200);
+    assert.ok((await archive.json() as any).home.versions.length >= 1);
+    const forgot = await fetch(url + '/me/forget', { method: 'POST', headers: owned, body: JSON.stringify({ confirm: 'forget', take: true }) });
+    assert.equal(forgot.status, 200);
+    const visitor = await come();
+    visitor.say({ t: 'home', action: 'open' }); assert.ok(!(await visitor.hear('home-row')).plots.some((p: any) => p.owner === id));
+    visitor.ws.close(); back.ws.close(); await mf.dispose();
+    const databases = readdirSync(persist, { recursive: true }).filter((n): n is string => typeof n === 'string' && n.endsWith('.sqlite'));
+    assert.ok(databases.length);
+    for (const name of databases) assert.ok(!readFileSync(join(persist, name)).includes(Buffer.from('homes:plot:' + id)));
+    results.push('Workerd kept a full lodge across a process restart, refused visitor edits, exported its history and erased its row.');
+    writeFileSync(join(out, 'homes-results.txt'), results.join('\n') + '\n'); console.log(results.join('\n'));
+  } else {
   const health=await fetch(url+'/health'); if(!health.ok) throw new Error(await health.text());
   const island=await fetch(url+'/world/isles/room-for-one.json',{headers:{Origin:'https://page.example'}});assert.equal(island.status,200);assert.equal(island.headers.get('Access-Control-Allow-Origin'),'https://page.example');assert.equal((await fetch(url+'/world/isles/room-for-one.json',{headers:{Origin:'https://evil.example'}})).status,403);
   const big=await fetch(url+'/__probe',{method:'POST'}).then(r=>r.json()) as any;assert.ok(big.bytes>6_000_000);
@@ -170,4 +199,5 @@ try {
   for(const file of databases){const raw=readFileSync(join(persist,file));for(const text of ['A real private memory.','Cloud memory',forgottenName,noteKey])assert.ok(!raw.includes(Buffer.from(text)),'Erasure left private text in the raw workerd database.');}
   results.push('Forget me removes the beaver and private notebook; raw workerd SQLite files contain none of the erased private test text, name or key.');
   writeFileSync(join(out,'results.txt'),results.join('\n')+'\n'); console.log(results.join('\n'));
+  }
 } finally { for(const c of clients)c.terminate();await browser?.close();await mf.dispose();try{rmSync(persist,{recursive:true,force:true,maxRetries:10,retryDelay:200});}catch{/* Windows may still hold the file. It is in the temp folder. */} }

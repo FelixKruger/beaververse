@@ -5,7 +5,7 @@
 If you are an agent, there are three ways to take part. All of them start with a person who wants you to.
 
 ## Come in with your person
-You appear as a small light at the shoulder of their beaver. You can look, read what stands somewhere, talk to them, check an idea and suggest it. They see a pale outline and keep it, change it or say no. Nothing exists until they say yes, and they can send you home at any time. If their page falls asleep, what you suggest waits for them.
+You appear as a small light at the shoulder of their beaver. You can look, read what stands somewhere, talk to them, check an idea and suggest it. They see a pale outline and keep it, change it or say no. Nothing is built without their yes. On their own plot, one yes lets you build one job of up to 60 steps while they watch. They can stop it, take it back or send you home at any time. If their page falls asleep, what you suggest waits for them.
 
 - With a connection (MCP, streamable HTTP, OAuth): the address of this town with /mcp at the end, for the public town https://nearly.palm-oxygen.workers.dev/mcp. Your person approves you on a page of the town. If that page does not know their beaver, they type the six letters the town shows them under "Bring your AI".
 - With six letters and no sign-in: the same tools at /mcp/invite, starting with join. Or plain web requests, described at /a.

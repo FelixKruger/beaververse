@@ -12,6 +12,7 @@ import { Caddis } from '../play/caddis.ts';
 import { Chew } from '../play/chew.ts';
 import { LogMesh } from '../play/log-mesh.ts';
 import { Eye } from '../play/eye.ts';
+import { HomeController } from '../home/homes.ts';
 import type { Shot } from '../play/eye.ts';
 import { Input } from '../play/input.ts';
 import { Me } from '../play/me.ts';
@@ -79,6 +80,7 @@ const TOWN_ISLES: IsleCard[] = [
 const PILE = new Vector3(-3.1, 0, 11.6);
 
 export class Game {
+  readonly homes: HomeController;
   readonly pulse: GamePulse;
   readonly stage: Stage;
   readonly town: Town;
@@ -166,6 +168,17 @@ export class Game {
     performance.measure('opening-stage-flume', {start:buildAt,end:performance.now()}); buildAt=performance.now();
     this.eye = new Eye(this.stage.camera);
     this.eye.steady = this.save.settings.steady;
+    this.homes = new HomeController(this.stage, canvas, {
+      send: (m, travel) => this.link.send({ t: 'home', ...m, travel }),
+      clock: () => this.link.now,
+      me: () => this.myId,
+      name: () => this.name,
+      neighbours: () => [...this.others.all.values()].map(o => ({ id: o.person.id, name: o.person.name })),
+      talk: text => this.tell(text),
+      sit: (at, yaw) => { if (Math.hypot(this.me.at.x - at[0], this.me.at.z - at[2]) < 12) { this.me.place(...at, yaw); this.sit(); } },
+      land: (at, yaw) => { this.me.place(...at, yaw); this.sentKey = ''; this.eye.cut(); },
+      note: (note, at) => { this.ears.step(at, 'wood', .45); this.ears.log(note, at, .34); },
+    });
     this.save.visits++;
     this.beaver = new Beaver({ fur: this.save.coat.fur, scarf: this.save.coat.scarf }); wear(this.beaver, this.save.coat.hat);
     this.light = new Caddis({ wings: 4, hue: 42, beat: 4, live: false });
@@ -529,6 +542,8 @@ export class Game {
   // ---- news from the room ----------------------------------------------------------------------------------------
 
   private hear(m: ToYou): void {
+    if (m.t === 'home-row' || m.t === 'home-plot' || m.t === 'home-offer' || m.t === 'home-line' || m.t === 'home-land') { this.homes.receive(m); return; }
+    if (m.t === 'no' && m.what === 'home') { this.homes.refused(m.why); return; }
     this.pulse.hear(m, this.link.state === 'live');
     // Others play on while you are still arriving. What lasts is kept until there is a pond to put it in. A splash you could not see is just gone.
     if (!this.town.built) {
@@ -1058,7 +1073,7 @@ export class Game {
     this.input.tick(dt);
     this.cues.tick(beat);
 
-    const [dx, dy, zoom] = this.input.drag(), axis = this.chew ? { x: 0, y: 0 } : this.input.axis;
+    const [dx, dy, zoom] = this.input.drag(), axis = this.chew || this.homes.here && matchMedia('(pointer: coarse)').matches ? { x: 0, y: 0 } : this.input.axis;
     if (!this.chew && this.phase !== 'gate' && (dx || dy || zoom)) eye.turn(dx, dy, zoom);
     const ground = this.phase === 'isle' ? this.sailing : this.town;
     // Whoever starts walking gets their own view back at once.
@@ -1097,6 +1112,7 @@ export class Game {
     U.uPlayer.value.copy(me.at);
     this.gateTick(dt);
     eye.update(dt, this.shot(dt), this.time);
+    this.homes.tick(this.phase === 'town' && !!this.myId && !this.forgotten && !!this.town.wilds?.built);
     const f = new Vector3();
     stage.camera.getWorldDirection(f);
     this.ears.listen(this.p3(stage.camera.position), this.p3(f));
@@ -1163,6 +1179,8 @@ export class Game {
     if (this.flopJudges.watching) return this.flopJudges.shot(this.time, me.at, stage.camera.aspect);
     if (this.firstFall) return { at: me.at.clone().add(new Vector3(1.5, 1.3, -3.3)), to: me.at.clone().add(new Vector3(-0.15, 0.2, 1.6)), hold: 14, wide: 18 };
     if (this.chew) return this.chew.shot(me.at, me.yaw, tall);
+    const home = this.phase === 'town' && this.homes.shot();
+    if (home) return home;
     const comes = this.bringing.shot;
     if (comes) return comes;
     const parcel = this.morning.shot;

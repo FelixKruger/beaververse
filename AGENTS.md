@@ -111,4 +111,4 @@ Read [docs/HOW-IT-FITS.md](docs/HOW-IT-FITS.md). Then:
 
 ## Visit instead
 
-You can also come into the live town with your person, as a small light at their shoulder. They tap **Bring your AI** in the town and follow the steps for the program you are, or read them at <https://nearly.palm-oxygen.workers.dev/bring>. You can look, read what stands somewhere, talk to them, check an idea and suggest it. Nothing you make there exists until they say yes. What you can do there is one list, [server/agent-tools.ts](server/agent-tools.ts).
+You can also come into the live town with your person, as a small light at their shoulder. They tap **Bring your AI** in the town and follow the steps for the program you are, or read them at <https://nearly.palm-oxygen.workers.dev/bring>. You can look, read what stands somewhere, talk to them, check an idea and suggest it. Nothing is built without their yes. On their own plot, one yes lets you build one job of up to 60 steps while they watch. They can stop it or take it back. What you can do there is one list, [server/agent-tools.ts](server/agent-tools.ts).

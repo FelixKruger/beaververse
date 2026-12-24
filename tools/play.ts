@@ -23,12 +23,13 @@ import { privateScene } from './private-scene.ts';
 import { FEET, feetScene } from './feet-scene.ts';
 import { deskScene, DESK_FIXTURE_KEY } from './desk-scene.ts';
 import { doorScene } from './door-scene.ts';
+import { homeScene } from './home-scene.ts';
 
 const root = resolve(import.meta.dirname, '..'), [scene = 'first', ...flags] = process.argv.slice(2), phone = flags.includes('--phone');
 const out = join(root, 'artifacts/play', `${scene}${phone ? '-phone' : ''}${flags.includes('--low') ? '-low' : flags.includes('--high') ? '-high' : ''}`), data = mkdtempSync(join(tmpdir(), 'beaver-play-'));
 mkdirSync(out, { recursive: true });
 await bundle();
-const server = spawn(process.execPath, [scene === 'folk' ? 'tools/folk-server.ts' : 'server/main.ts'], { cwd: root, env: { ...process.env, ...(scene === 'desk' || scene === 'chat' ? { FOLK_BRAIN: 'none', OWNER_KEY: DESK_FIXTURE_KEY, ARCHITECT_BRAIN: 'none' } : {}), HOST: '127.0.0.1', PORT: '0', DATA_DIR: data }, stdio: ['ignore', 'pipe', 'pipe'] });
+const server = spawn(process.execPath, [scene === 'folk' ? 'tools/folk-server.ts' : 'server/main.ts'], { cwd: root, env: { ...process.env, ...(scene === 'desk' || scene === 'chat' || scene === 'homes' ? { FOLK_BRAIN: 'none', OWNER_KEY: DESK_FIXTURE_KEY, ARCHITECT_BRAIN: 'none' } : {}), HOST: '127.0.0.1', PORT: '0', DATA_DIR: data }, stdio: ['ignore', 'pipe', 'pipe'] });
 server.stderr.on('data', (d) => process.stdout.write(`[server] ${d}`));
 // Wait for this child to bind its own port. Another checkout may be running the same scene.
 const port = await new Promise<number>((ok, fail) => {
@@ -80,7 +81,7 @@ try {
   }
   else if (scene === 'hive') await hiveScene(browser, `http://127.0.0.1:${port}`, phone, snap);
   else {
-  const t0 = performance.now(), a = await join_('a', scene === 'valley' ? 'shaders&q=' + (phone ? 'low' : 'high') : flags.includes('--low') ? 'q=low' : flags.includes('--high') ? 'q=high' : scene === 'dam' && phone ? 'q=low' : '');
+  const t0 = performance.now(), a = await join_('a', (scene === 'valley' || scene === 'homes') ? 'shaders&q=' + (phone ? 'low' : 'high') : flags.includes('--low') ? 'q=low' : flags.includes('--high') ? 'q=high' : scene === 'dam' && phone ? 'q=low' : '');
   await a.waitForFunction(() => 'beaver' in window, undefined, { timeout: 30000 });
   console.log('first script running after', Math.round(performance.now() - t0), 'ms');
   await wait(500); await snap(a, 'gate');
@@ -93,6 +94,7 @@ try {
   }
   const quiet = async (p: Page) => { await p.waitForFunction('beaver.arrival.ready', undefined, {timeout:60000}); await p.keyboard.up('Space').catch(() => undefined); await p.evaluate(() => { const g = (window as never as { beaver: { slipIn(): void; phase: string } }).beaver; (g as unknown as { save: { done: string[] } }).save.done.push('looks'); if (g.phase === 'gate') g.slipIn(); }); await wait(600); };
   const run = <T>(p: Page, js: string) => p.evaluate(js) as Promise<T>;
+  if (scene === 'homes') await homeScene(a, phone, snap);
   if (scene === 'chat') await chatScene(a, await join_('b'), 'http://127.0.0.1:' + port, phone, quiet, snap);
   if (scene === 'meet') await meetScene(a, `http://127.0.0.1:${port}`, phone, () => quiet(a), snap);
   if (scene === 'valley') await (await import('./valley.ts')).valley(a, out, phone, flags, () => quiet(a));

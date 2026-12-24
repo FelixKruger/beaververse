@@ -8,6 +8,7 @@ import type { Fields } from './agent-kit.ts';
 import type { Stand } from './agent-facts.ts';
 import { agentName } from './agent-names.ts';
 import { READING_TOOLS } from './agent-read.ts';
+import { HOME_TOOLS } from './agent-home.ts';
 import { LOG_HELP, MAKING_TOOLS } from './agent-suggest.ts';
 import { dryRun } from './agent-try.ts';
 import { CROSS, SLOTS } from '../shared/pond.ts';
@@ -133,7 +134,7 @@ const RETURN_TOOLS: readonly AgentTool[] = [
 ];
 
 /** Every tool, in the order a newcomer needs them. The first is handled by the door itself. */
-export const TOOLS: readonly AgentTool[] = [LOOK, ...READING_TOOLS, ...MAKING_TOOLS, ...TOWN_TOOLS, ...NOTE_TOOLS, ...RETURN_TOOLS];
+export const TOOLS: readonly AgentTool[] = [LOOK, ...READING_TOOLS, ...MAKING_TOOLS, ...HOME_TOOLS, ...TOWN_TOOLS, ...NOTE_TOOLS, ...RETURN_TOOLS];
 export const toolCalled = (name: unknown): AgentTool | null => TOOLS.find((t) => t.name === name) ?? null;
 /** `GET` works for what needs nothing, besides whatever an entry says. */
 export function toolAt(method: string, path: string): AgentTool | null {

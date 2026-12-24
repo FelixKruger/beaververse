@@ -1,5 +1,5 @@
 // The door for people's own agents. An agent knocks with a one-use code or through the sign-in page, its person says yes, and it is a small light at
-// their shoulder until they send it home. It can look, talk to its person, try things out and suggest. It can never place anything.
+// their shoulder until they send it home. It can look, suggest, and build one job on their plot after they say yes.
 // What it can do is listed in agent-tools.ts. This file decides who is let in, for whom, how long, and how fast.
 import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
 import type { OAuth, Remembered } from './oauth.ts';
@@ -285,6 +285,7 @@ export class Agents implements Door {
     for (const [id, claim] of this.claims) if (claim.by === person) this.claims.delete(id);
     const had = replaced ? false : [this.invites.delete(person), this.coming.delete(person), this.turnAway(person, why, true)].some(Boolean);
     if (!grant && !had) return;
+    this.ledger.homes.cancel(person, undefined, this.now());
     this.grants.delete(person);
     if (grant && !replaced) this.wipe(person);
     room?.unplan(person);

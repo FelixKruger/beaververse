@@ -21,7 +21,7 @@ export class Link {
   private forgotten = false;
   private askedOpen = false;
   private resting = false;
-  forget(): void { this.forgotten=true;this.hello.key=null;this.socket?.close();this.socket=null;this.room=null; }
+  forget(): void { const p = this.room?.people.get('me'), key = this.hello.key; if (p && key) this.room?.ledger.forget(p.me.id, true, key); this.forgotten=true;this.hello.key=null;this.socket?.close();this.socket=null;this.room=null; }
   /** Stop dialling: the beaver is in another window, or this page is too old to come in. */
   rest(): void { this.resting = true; this.socket?.close(); this.socket = null; }
   /** Back to the same room in this window, with everything on the page as it was. */

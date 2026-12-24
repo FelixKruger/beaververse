@@ -1,6 +1,7 @@
 // One metre per sample. Each hand carves a border as well, so normals meet across tiles.
 import { BufferAttribute, BufferGeometry, Color, DataUtils } from 'three';
 import { groundHeight } from '../../shared/plan.ts';
+import { LOTS } from '../../shared/far-places.ts';
 import { bankAt, reserved, wornAt, wildWater, zonesAt, ZONES } from '../../shared/wilds.ts';
 import { noise3, smoothstep } from '../../shared/noise.ts';
 import { finish } from '../engine/slices.ts';
@@ -20,6 +21,7 @@ export function* carveTile(x0: number, z0: number): Generator<void, BufferGeomet
     yield;
     for (let i = -1; i <= n; i++) h[(j+1)*stride+i+1] = groundHeight(x0+i,z0+j);
   }
+  const plots = LOTS.filter(l => l.x > x0 - 12 && l.x < x0 + TILE + 12 && l.z > z0 - 12 && l.z < z0 + TILE + 12);
   const half = DataUtils.toHalfFloat, shade = new Color(), ink = new Color();
   for (let j = 0; j < n; j++) {
     yield;
@@ -37,8 +39,9 @@ export function* carveTile(x0: number, z0: number): Generator<void, BufferGeomet
       }
       const bank = bankAt(x,z);
       const grass = w.longgrass + .7*w.sogwood + .3*w.redleaf + .6*w.windysteps + .14*w.drop;
+      const lawn = plots.reduce((n, l) => Math.min(n, smoothstep(4, 11, Math.hypot(x - l.x, z - l.z))), 1);
       const grow = z > 38 && z < 650 && wildWater(x,z,y) === null && bank > .5 ?
-        (reserved(x,z,.6) ? .18*(1-w.whitetooth) : grass) * smoothstep(.72,.94,2/len) * (1-smoothstep(.02,.53,way)) * (.63+.45*brush) : 0;
+        (reserved(x,z,.6) ? .18*(1-w.whitetooth) : grass) * smoothstep(.72,.94,2/len) * (1-smoothstep(.02,.53,way)) * (.63+.45*brush) * (.18 + .82 * lawn) : 0;
       relief[o] = half(y); relief[o+1] = half(dx/len); relief[o+2] = half(dz/len); relief[o+3] = half(grow);
       if (bank < 2) shade.lerp(ink.set('#876341'), (1-smoothstep(0,2,bank))*.68);
       shade.multiplyScalar(.94+hollow*.72);

@@ -5,7 +5,7 @@ import { spotOf } from '../shared/where.ts';
 import { TalkService } from './talk.ts';
 import type { TalkSettings } from './talk.ts';
 import type { ToYou } from '../shared/protocol.ts';
-import { Allowance, LASTS, RULES, Room, ledgerOf, paced } from '../shared/room.ts';
+import { Allowance, LASTS, RULES, Room, ledgerOf, paced, newKey, sha256 } from '../shared/room.ts';
 import type { Store } from '../shared/room.ts';
 import { AGENT, Agents, CODE_LETTERS, newCode } from './agents.ts';
 import { OAuth } from './oauth.ts';
@@ -61,9 +61,19 @@ export function liveTown(store: Store, options: { waitMs?: number; spaceMs?: num
   const chat = new TownChat(store, now, architect.switches, send);
   const comes = new Comes(store, now), making = new Map<string, Allowance>();
   ledger.beforeForget = id => { chat.forget(id); comes.forget(id); };
+  let homeSalt: string | null = null;
+  function household(client: string): string {
+    const line = lines.get(client);
+    if (!line?.address) return '';
+    if (!homeSalt) {
+      homeSalt = store.privateGet?.('homes:household-salt') ?? newKey();
+      store.privateSet?.('homes:household-salt', homeSalt);
+    }
+    return sha256(homeSalt + ':' + addressGroup(line.address));
+  }
   function room(id: string, friends: boolean): Room {
     let r = rooms.get(id);
-    if (!r) rooms.set(id, (r = new Room({ id, friends, store, now, send, door: agents, desk: true, brain: (owner,c) => talk.answer(owner,c) })));
+    if (!r) rooms.set(id, (r = new Room({ id, friends, store, now, send, door: agents, desk: true, household, brain: (owner,c) => talk.answer(owner,c) })));
     r.chat ??= chat.say.bind(chat);
     return r;
   }

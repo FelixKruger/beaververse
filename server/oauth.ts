@@ -175,7 +175,7 @@ export class OAuth {
         if(!paced(this.owners,person.id,()=>new Allowance(30,2)).take(this.now()))return json({why:'Give the notebook a moment.'},429);
         const still = () => this.ledger.find(key)?.keeper.id === person.id;
         if(p === '/me/identity' && request.method === 'GET') return json({name:person.name,coat:person.coat});
-        if(p === '/me/archive' && request.method === 'GET') {const w=this.ledger.world;return json({v:1,name:person.name,coat:person.coat,islands:Object.entries(w.isles).filter(([key,i])=>(i.by??key)===person.id).map(([,i])=>i),logs:[...w.rim,...w.bands.flatMap(b=>b.logs)].filter(n=>n.by===person.id),things:Object.values(w.pieces).flat().filter(p=>p.by===person.id),wishes:w.wishes.filter(n=>n.by===person.id),suggestionsWaiting:this.door?.waiting(person.id)??[]});}
+        if(p === '/me/archive' && request.method === 'GET') {const w=this.ledger.world;return json({v:1,name:person.name,coat:person.coat,islands:Object.entries(w.isles).filter(([key,i])=>(i.by??key)===person.id).map(([,i])=>i),logs:[...w.rim,...w.bands.flatMap(b=>b.logs)].filter(n=>n.by===person.id),things:Object.values(w.pieces).flat().filter(p=>p.by===person.id),wishes:w.wishes.filter(n=>n.by===person.id),home:this.ledger.homes.archive(person.id),suggestionsWaiting:this.door?.waiting(person.id)??[]});}
         if (request.method !== 'GET' && (request.headers.get('origin') !== origin || !request.headers.get('content-type')?.startsWith('application/json'))) return json({ why:'Use the town page.' },403);
         if (p === '/me/notebook') {
           if (request.method === 'GET') return json(this.book(person.id));

@@ -14,7 +14,7 @@ The longer notes behind [Nearly](../README.md): the pond, AI agents, meeting peo
 
 There is a small light at your shoulder. It belongs to the town and only knows a few tricks. If you talk to an AI anyway, it can come in and be that light instead. Tap **Bring your AI** in the corner.
 
-It runs on your plan. It sees what is near you in the town, and it can read what stands somewhere, talk to you, check an idea and suggest it. It cannot place anything. You see a pale outline and choose: keep it, change it, or no. You can send it home at any time, and then everything stops at once.
+It runs on your plan. It sees what is near you in the town, and it can read what stands somewhere, talk to you, check an idea and suggest it. You see a pale outline before saying yes. On your own plot, one yes lets it build one job of up to 60 steps while you watch. You can stop the job or take it back. You can send it home at any time, and then everything stops at once.
 
 - **Six letters.** The page where you say yes finds your beaver by itself in the browser you play in. Anywhere else it asks for six letters from the town. They work once, for ten minutes, and all they do is knock: you still say yes in the town, where both sides show the same two words.
 - **Naps.** A phone puts a page to sleep when another app is open, and that app is often the one your AI lives in. So your beaver sits down and naps, for up to half an hour. Your AI carries on meanwhile, and what it made is there when you come back. A suggestion is never lost to a reload. Putting an outline away is not a no either: it waits under the lantern.

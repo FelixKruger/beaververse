@@ -41,7 +41,7 @@ Nothing is overwritten. Each lasting act is a fact in a list: this log went here
 | | May | May not |
 |---|---|---|
 | A visitor | play, fill gaps, make and change things, take back their own last one | fill the gap facing their own log, erase anyone's work |
-| A visitor's AI | look, read, talk to its person, check, suggest | place anything, act without its person's yes |
+| A visitor's AI | look, read, talk, suggest, build one job on its person's plot with their yes | build without its person's yes, change someone else’s plot |
 | The night shift | put up things that passed every check and a review | touch code, change the charter, overwrite a spot, publish |
 | A pull request | get checked and labelled by itself | get merged by itself |
 | Whoever runs the server | hide, restore, overrule | pretend otherwise |

@@ -293,7 +293,7 @@ test('what waits outlives a restart, and is gone when its person is forgotten', 
 
 test('every tool has a title, says honestly what it does, and is one list for both doors', async () => {
   for (const tool of TOOLS) { const l = listed(tool) as Json; assert.ok(l.title && l.annotations.title && l.description.length > 40 && l.description.length < 420, tool.name); assert.equal(typeof l.annotations.readOnlyHint, 'boolean'); assert.equal(l.annotations.openWorldHint, false); if (!tool.reads) assert.equal(typeof l.annotations.destructiveHint, 'boolean'); assert.match(tool.route, /^(GET|POST) \/a\//); }
-  assert.deepEqual(TOOLS.filter((q) => !q.reads).map((q) => q.name), ['offer', 'say', 'appear', 'take_wish', 'play', 'meet', 'note_write', 'remember']);
+  assert.deepEqual(TOOLS.filter((q) => !q.reads).map((q) => q.name), ['offer', 'build', 'place', 'move', 'paint', 'remove', 'undo', 'point', 'carve', 'say', 'appear', 'take_wish', 'play', 'meet', 'note_write', 'remember']);
   const t = town(), ana = t.come(), ai = await t.signIn(ana);
   assert.ok(ai.hello.result.instructions.slice(0, 500).includes('offer') && ai.hello.result.instructions.includes('can add authority'));
 });

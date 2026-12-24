@@ -174,6 +174,17 @@ function activity(loss: ReturnType<typeof biggestGap>): HTMLElement {
   return group(titles.activity, h('div', { class: 'activity' },
     h('div', {}, list, paragraph(loss ? dropWords(loss.from, loss.to, loss.n) : words.noVisits, 'drop')), townMap(day)));
 }
+function homes(): HTMLElement | null {
+  if (!state.homes?.length) return null;
+  return group('Reported lodges', ...rows(state.homes, home => {
+    const decide = (show: boolean) => void act(async () => {
+      state = await api<DeskState>('home', { id: home.id, rev: home.rev, show });
+    }, 'homes');
+    return h('li', { class: 'decision' }, h('div', {}, h('h3', {}, home.name), paragraph(String(home.reports) + ' reports', 'quiet'),
+      h('details', {}, h('summary', {}, 'Floor plan'), ...home.floors.map(f => h('pre', {}, f.plan)))),
+      h('div', { class: 'buttons' }, button('Show lodge', () => decide(true)), button('Keep hedge', () => decide(false))));
+  }));
+}
 function lake(): HTMLElement | null {
   if (!state.lake.length) return null;
   const move = (id: string, show: boolean) => void act(async () => { state = demo ? { ...state, lake: state.lake.map(i => i.id === id ? { ...i, hidden: !show, reported: false } : i) } : await api<DeskState>('isle', { id, show }); }, 'lake');
@@ -224,7 +235,7 @@ function switches(): HTMLElement {
 function render(): void {
   const loss = biggestGap();
   const loop = [[state.day.visits, 'Visits today'], [state.day.steps['hung-wish'] ?? 0, 'Wishes today'], [state.waitingCount + state.reports.length + state.chat.cards.length, 'Waiting'], [state.standing, 'Standing']] as const;
-  root.replaceChildren(paragraph(words.today(state.here, state.day.visits, state.day.returning), 'now'), deck(), ...[together()].filter(n => n !== null), done(), ...[lake()].filter(n => n !== null), activity(loss), wants(), learned(loss),
+  root.replaceChildren(paragraph(words.today(state.here, state.day.visits, state.day.returning), 'now'), deck(), ...[together()].filter(n => n !== null), done(), ...[lake(), homes()].filter(n => n !== null), activity(loss), wants(), learned(loss),
     group(titles.loop, h('div', { class: 'paper' }, h('ol', { class: 'loop' }, ...loop.map(([n, label]) => h('li', {}, h('b', {}, String(n)), h('small', {}, label)))), paragraph(words.loopBack, 'loop-return'))), switches());
   root.removeAttribute('aria-busy');
 }

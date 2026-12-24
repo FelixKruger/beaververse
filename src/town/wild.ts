@@ -661,7 +661,7 @@ export function* buildWildSteps(): Generator<void, Wild> {
     for (let i = 0; i < from.length; i += 3) if (at.getZ(from[i]!) < -20 && at.getZ(from[i + 1]!) < -20 && at.getZ(from[i + 2]!) < -20) keep.push(from[i]!, from[i + 1]!, from[i + 2]!);
     hills.geometry.setIndex(keep);
     farTrees.removeFromParent(); farTrees.geometry.dispose();
-    farTrees = makeTufts(trees.far.filter((t) => t.z < -20 || Math.max(Math.abs(t.x), Math.abs(t.z)) < HALF)); group.add(farTrees);
+    farTrees = makeTufts(trees.far.filter((t) => t.z < -20 || (Math.max(Math.abs(t.x), Math.abs(t.z)) < HALF && t.z < 82))); group.add(farTrees);
   };
   return { group, solids, unmirrored, grass, land, openSouth, drawWater: (gl, scene, camera) => creek.drawMirror(gl, scene, camera) };
 }

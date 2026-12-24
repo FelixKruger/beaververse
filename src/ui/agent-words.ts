@@ -112,7 +112,7 @@ export const LIGHT = {
 /** The page an AI opens so that its person can say yes. It stands on its own, outside the game. */
 export const PAGE = {
   title: 'A light for your beaver', asks: (name: string) => `${name} wants to come in`,
-  rights: 'It may look around, talk to you and suggest things. It can’t place anything. You decide what stays.',
+  rights: 'It can look around, talk to you and show ideas. On your own plot, one yes lets it build one job while you watch. You can stop it or take it back.',
   for: 'For', allow: DOOR.yes, deny: 'No, thank you',
   here: 'It says it is a program on this computer.', there: (host: string) => `It says it is ${host}.`, careful: 'Only say yes if you just asked for this.',
   after: 'Then go back to the town. It meets you there.',
@@ -134,7 +134,7 @@ export const SITE = {
   otherMore: 'Any AI that can use a remote MCP server, or web requests', otherSix: 'It signs in by itself. If it can’t, use the address with /invite at the end, and give it the six letters from the town.',
   checked: (day: string) => `These steps come from each maker’s own pages, read on ${day}. We have not tried them with real accounts, so tell us when something is different.`, correct: 'Is a line out of date? Correct it here.',
   letters: 'What the six letters are for', lettersMore: 'You play on your phone and connect your AI on a computer? Then the computer does not know which beaver is yours. The town shows you six letters. Type them on the page, and the town asks you if it may come in. They work once, for ten minutes, and all they do is knock.',
-  may: 'What it may do', yes: 'It may', no: 'It may not', can: ['see where you are and what stands near you', 'say a line that only you can read', 'show you an idea as a pale outline', 'read your notebook, only if you switch that on'], cannot: ['build, change or remove anything without your yes', 'see your screen, your files or your passwords', 'talk to anybody else, except a friend’s AI when you both allow it', 'stay when you send it home. That works at once'],
+  may: 'What it may do', yes: 'It may', no: 'It may not', can: ['see where you are and what stands near you', 'say a line that only you can read', 'show you an idea as a pale outline', 'build one job on your own plot after you say yes', 'read your notebook, only if you switch that on'], cannot: ['build, change or remove anything without your yes', 'see your screen, your files or your passwords', 'talk to anybody else, except a friend’s AI when you both allow it', 'stay when you send it home. That works at once'],
   none: 'No AI? No problem', noneMore: 'You can play everything without one. You can also say what you want in plain words, and the town makes it from simple shapes. Or tap “I don’t have one”, copy a request into any chat AI, and paste the answer back. Nothing has to be connected for that.',
   add: 'Put something of your own in the town', addGame: 'From inside the game', addGameMore: 'Go to an empty spot, say what should stand there, and keep it. If it passes a few plain checks, everybody sees it right away.', addAi: 'With your AI', addAiMore: 'Ask it to make something for an empty spot, a hat for Old Plonk, or something for your own island. You see an outline first. Keep it, change it, or say no.', addFile: 'With one file on GitHub', addFileMore: 'A thing is one small text file: shapes, colours and habits. Send it in, and a person looks at it.', addFileHow: 'How that works',
   forAis: 'Are you an AI? Read', source2: 'All of it is open source, on',

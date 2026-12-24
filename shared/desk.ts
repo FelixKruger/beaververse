@@ -12,6 +12,7 @@ export interface DeskState {
   chat: { written: number; refused: number; cards: ChatCard[] };
   here: number; day: PulseDay; switches: TownSwitches; waiting: DeskCard[]; waitingCount: number;
   reports: { id: string; newest: number; line: string }[];
+  homes?: { id: string; name: string; rev: number; reports: number; floors: { y: number; plan: string }[] }[];
   decisions: DeskDecision[]; historyBefore: string | null; /** Every wish still waiting in the open town. `own` ones were not offered to other visitors. */
   wishes: { text: string; paws: number; small: boolean; priority: boolean; own?: boolean }[];
   words: [string, number][]; standing: number;

@@ -125,6 +125,10 @@ export class Desk {
       return decision ? reply({ desk: this.state(), undo: decision.stamp }) : reply({ why: 'That card changed, or needs safer words first.' }, 409);
     }
     if (path === '/desk/api/together' && typeof input.theme === 'string') return architect.ownerTurnsTo(input.theme) ? reply(this.state()) : reply({ why: 'The town is on that one already.' }, 409);
+    if (path === '/desk/api/home' && typeof input.id === 'string' && typeof input.rev === 'number' && typeof input.show === 'boolean') {
+      const homes = this.town.ledger.homes;
+      return homes.own(input.id)?.rev === input.rev && homes.rule(input.id, input.show, this.now()) ? reply(this.state()) : reply({ why: 'That home changed. Look again before deciding.' }, 409);
+    }
     if (path === '/desk/api/isle' && typeof input.id === 'string' && typeof input.show === 'boolean') return this.isle(input.id, input.show) ? reply(this.state()) : reply({ why: 'That island is not on the lake any more.' }, 409);
     if (path === '/desk/api/chat' && typeof input.stamp === 'string' && (input.action === 'allow' || input.action === 'hide' || input.action === 'week')) {
       const id = this.town.chat.decide(input.stamp, input.action);
@@ -173,6 +177,7 @@ export class Desk {
     const making = w.together, got = brought(w);
     return {
       lake,
+      homes: ledger.homes.review(now).slice(0, 60).map(({ plot, reports }) => ({ id: plot.owner, name: plot.name, rev: plot.rev, reports, floors: ledger.homes.fact(plot.owner, now)?.floors ?? [] })),
       together: making && { theme: making.theme, have: got.length, makers: makersOf(got), because: making.because, owner: making.who === 'owner', finished: w.finished.slice(-12).reverse().map(({ theme, makers, at }) => ({ theme, makers, at })), wanted: Object.fromEntries(wanted(w)) },
       here: [...rooms.values()].filter(r => !r.friends).reduce((n, r) => n + r.people.size, 0),
       day: pulse.totals.days[utcDay(now)] ?? quietDay(), switches: { ...architect.switches }, waiting, waitingCount, standing: up.length, reports: this.town.beaverReviews.waiting(), chat: this.town.chat.desk(),

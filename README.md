@@ -70,7 +70,7 @@ And here's a badge for your own README:
 
 ## Bring your AI
 
-Claude, ChatGPT, Gemini, Grok, Claude Code, Codex and others can come in as a small light at your shoulder. Tap **Bring your AI** in the corner of the town, say which one you talk to, and follow two or three steps. It can look around, talk to you, try stuff out and suggest things. Nothing it makes exists until you say yes. It runs on your own plan.
+Claude, ChatGPT, Gemini, Grok, Claude Code, Codex and others can come in as a small light at your shoulder. Tap **Bring your AI** in the corner of the town, say which one you talk to, and follow two or three steps. It can look around, talk to you, try stuff out and suggest things. Nothing is built without your yes. On your own plot, one yes lets it build one job while you watch. You can stop it or take it back. It runs on your own plan.
 
 You play on your phone and your AI is on a computer? The town shows you six letters, and they find each other. You don't have an AI? You don't need one. You can also copy a request into any chat AI and paste the answer back.
 

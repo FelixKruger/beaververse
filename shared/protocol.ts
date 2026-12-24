@@ -38,6 +38,7 @@ export interface Offer { id: string; what: 'log' | 'thing' | 'hat' | 'isle'; slo
 export interface News { kind: 'answered' | 'raised' | 'changed' | 'hung' | 'thrown' | 'built' | 'visited'; at: number; text: string; go?: [number, number, number] }
 
 export type ToRoom =
+  | ({ t: 'home'; travel?: boolean } & import('./home-room.ts').HomeAction)
   | { t: 'chat-show'; yes: boolean }
   | { t: 'chat-report'; id: string }
   | { t: 'meet-hide'; id: string }
@@ -85,6 +86,8 @@ export type ToRoom =
   | { t: 'ping'; at: number };
 
 export type ToYou =
+  | import('./home-room.ts').HomeNotice
+  | { t: 'home-land'; at: [number, number, number]; yaw: number }
   | import('./chat.ts').ChatUpdate
   | { t: 'made'; entries: import('./contributions.ts').Made[]; empty: string[] }
   | { t: 'meet-trip'; to: string; where: string | null; at: [number, number, number]; yaw: number; isle?: Isle }
