@@ -1406,8 +1406,6 @@ export class Game {
   p3(v: Vector3): [number, number, number] { return [v.x, v.y, v.z]; }
   get dock(): [number, number, number] { return damPoint(PLACES.dock.angle, 42.8, DAM.crest); }
   get islesOut(): Extract<ToYou, { t: 'isles' }>['isles'] { return this.isles; }
-  /** Seconds since this page began, the clock every pose runs on. */
-  get now(): number { return this.time; }
   get stillFor(): number { return this.still; }
 }
 const me_ride = (me: Me): number => (me.state === 'ride' ? me.ride : RIDE_LENGTH);
