@@ -3,6 +3,7 @@ import { Vector3 } from 'three';
 import type { Object3D } from 'three';
 import type { Game } from '../game/game.ts';
 import type { Shot } from '../play/eye.ts';
+import type { Lamp } from '../engine/stage.ts';
 import { carved } from '../engine/ready.ts';
 import { clamp, lerp, smoothstep } from '../engine/noise.ts';
 import { tier } from '../engine/quality.ts';
@@ -76,6 +77,8 @@ export class Held {
   private base = 0;
   private lastVy = 0;
   private wave = 0;
+  /** A little light of its own, or nobody would find you in there at dusk. */
+  private readonly lamp: Lamp = { x: 0, y: -999, z: 0, radius: 15, color: [1, 0.66, 0.34], phase: 0 };
   private readonly was = new Vector3();
   private readonly nose = new Vector3();
   private readonly toward = new Vector3(0, 0, -1);
@@ -105,18 +108,21 @@ export class Held {
     const o = this.mine, { g } = this;
     if (!o) return null;
     // Over the meadows, and no further than an arm is long.
-    const [ox, , oz] = asGiant(nestPoint(side, LIP.r)), dx = clamp(x, -230, 230) - ox, dz = clamp(z, 118, 560) - oz, k = Math.min(1, 470 / Math.hypot(dx, dz)), px = ox + dx * k, pz = Math.max(118, oz + dz * k);
+    const [ox, , oz] = asGiant(nestPoint(side, LIP.r)), dx = clamp(x, -230, 230) - ox, dz = clamp(z, 118, 560) - oz, k = Math.min(1, 440 / Math.hypot(dx, dz)), aside = 74 / Math.hypot(dx, dz), px = clamp(ox + dx * k - dz * aside, -250, 250), pz = Math.max(118, oz + dz * k + dx * aside);
     this.base = Math.max(groundHeight(px, pz), 0) + 62;
     Object.assign(o.palm.at, { x: px, y: this.base, z: pz, yaw: Math.atan2(px - ox, pz - oz) });
     o.side = side; o.lean = Math.max(0.45, lean); o.palm.curl = -0.25; o.palm.roll = Math.PI; o.big.mine = true;
     this.v.set(0, 0, 0); this.dip = this.dv = 0; this.wind = -1; this.early = false; this.level = 0; this.catches = 0; this.landed = 99; this.since = 0;
     if (!o.big.group.parent) g.town.group.add(o.big.group, o.palm.group);
     g.town.walk.paws = [o.palm.at];
+    if (!g.stage.lamps.includes(this.lamp)) g.stage.lamps.push(this.lamp);
     this.go('out');
     return [px, this.base + HIGH, pz];
   }
   private go(s: HeldState): void { this.state = s; this.t = 0; }
-  private gone(): void { const o = this.mine; this.state = 'off'; o?.big.group.removeFromParent(); o?.palm.group.removeFromParent(); this.g.town.walk.paws = []; this.g.sendPalm(null); }
+  private gone(): void { const o = this.mine; this.state = 'off'; const { lamps } = this.g.stage, i = lamps.indexOf(this.lamp); if (i >= 0) lamps.splice(i, 1); this.clouds(true); o?.big.group.removeFromParent(); o?.palm.group.removeFromParent(); this.g.town.walk.paws = []; this.g.sendPalm(null); }
+  /** The clouds make way while you fall. */
+  private clouds(on: boolean): void { const c = this.g.town.wilds?.group.getObjectByName('clouds'); if (c) c.visible = on; }
   /** Which way my own face is from here. */
   private aim(): void { const o = this.mine!; o.face(this.nose); this.toward.copy(this.nose).sub(V(o.palm.at)).setY(0).normalize(); }
 
@@ -192,7 +198,7 @@ export class Held {
     const curl = this.state === 'going' ? goodbye : this.landed < 1.4 ? 0.75 : this.state === 'down' ? -0.35 : this.state === 'thrown' ? -0.15 : 0.22 + speed * 0.012;
     o.palm.curl += (curl - o.palm.curl) * ease(6);
     o.palm.roll += ((this.state === 'out' && this.t < 0.12 ? Math.PI : 0) - o.palm.roll) * ease(8);
-    const [gx, , gz] = asGiant(nestPoint(o.side, LIP.r)); p.yaw += wrap(Math.atan2(p.x - gx, p.z - gz) - p.yaw) * ease(1.5);
+    p.yaw += wrap(Math.atan2(p.x - o.palm.elbow.x, p.z - o.palm.elbow.z) - p.yaw) * ease(this.state === 'out' ? 6 : 1.5);
     // The rest of the big one shuffles round the nest after its own paw, past nobody.
     const [nx, , nz] = asSmall([p.x, 0, p.z]), far = fromNest(nx, nz);
     if (far > 0.25) o.side = wrap(o.side + clamp(wrap(nestAngle(nx, nz) - o.side), -1, 1) * 0.32 * smoothstep(0.25, 0.7, far) * dt);
@@ -223,7 +229,7 @@ export class Held {
       if (this.lastVy > 0 && vy <= 0) { beaver.blinkNow(); o.big.blinkNow(); ears.chord(0.16 + 0.05 * this.level); }
       if (me.leaf) { if (apart > 26) this.go('going'); }
       else if (!me.inAir && this.t > 0.4) { this.level = 0; this.go('missed'); }
-    } else if (this.state === 'down' && !on && apart > 21) this.go('going');
+    } else if (this.state === 'down' && !on && apart > 21) { this.aim(); this.go('going'); this.wave = 2.6; }
     else if (this.state === 'missed') { if (on) this.go('down'); else if (this.t > 16 || apart > 60) this.go('going'); }
     else if (this.state === 'in' && !on) { if (me.leaf) this.go('going'); else if (!me.inAir) this.go('missed'); }
     this.lastVy = vy;
@@ -232,6 +238,8 @@ export class Held {
       if (passed(1.2)) this.wave = 1.9;
       if (passed(2.3) && !this.g.save.done.includes('knows-itself')) { this.g.done('knows-itself'); this.g.ui.line(W.thatIsYou, 7); }
     }
+    this.lamp.x = me.at.x + this.toward.x * 2.2; this.lamp.y = me.at.y + 3.4; this.lamp.z = me.at.z + this.toward.z * 2.2;
+    this.clouds(this.since > 3.2);
     // Whatever one does the other does.
     o.sees.copy(me.at).setY(me.at.y + 0.9);
     o.does = { wave: this.waving || this.g.poseNow === 'wave' ? 1 : 0, gasp: this.state === 'thrown' || this.state === 'out' ? clamp(Math.abs(vy) / 26) : 0 };
@@ -252,9 +260,11 @@ export class Held {
 
   // ---- the camera
 
-  shot(tall: boolean, sinceLook: number): Shot | null {
+  shot(dt: number, tall: boolean, sinceLook: number): Shot | null {
     const o = this.mine, { me, eye } = this.g;
     if (!o || this.state === 'off' || this.since <= 0) return null;
+    // On the grass again. Look round: it is still there, and it is waving.
+    if (this.state === 'going') { if (sinceLook > 0.6 && !me.leaf) eye.settle(Math.atan2(this.toward.x, this.toward.z), dt, 2.6, -0.2); return null; }
     const m = me.at, to = this.toward, t = this.since, k = tall ? 1.3 : 1;
     const at = (back: number, high: number, side = 0) => new Vector3(m.x - to.x * back - to.z * side, m.y + high, m.z - to.z * back + to.x * side), look = (on: number, high: number) => new Vector3(m.x + to.x * on, m.y + high, m.z + to.z * on);
     if (this.state === 'out') {

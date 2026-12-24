@@ -39,7 +39,7 @@ const INSIDE = BONES.map((b, i) => {
 const SKIN: V3 = [0.205, 0.088, 0.062], FOLD: V3 = [0.098, 0.036, 0.029], PAD: V3 = [0.46, 0.2, 0.165], WORN: V3 = [0.61, 0.32, 0.265];
 const mix = (a: V3, b: V3, t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
-const wrist = limb([0, -5.2, -10], [0, -5, PALM.wrist - 6], 10.6, 12.2);
+const wrist = limb([0, -7.4, -10], [0, -7.8, PALM.wrist - 6], 10.8, 11.4);
 const digits = FINGERS.map((f, i) => { const a = BONES[2 + i * 2]!, b = BONES[3 + i * 2]!, one = limb(a.head, a.tail, f.r[0], f.r[1]), two = limb(b.head, b.tail, f.r[1], f.r[2]); return (x: number, y: number, z: number) => smin(one(x, y, z), two(x, y, z), 1.6); });
 /** The pad at the end of each finger, and the smaller one under it: an egg pressed into the inside. */
 const beans = FINGERS.flatMap((f, i) => ([[BONES[3 + i * 2]!, INSIDE[3 + i * 2]!, 0.72, f.r[2] * 0.92, 4.6], [BONES[2 + i * 2]!, INSIDE[2 + i * 2]!, 0.62, f.r[1] * 0.74, 3.5]] as const).map(([b, inside, t, wide, long]) => {
@@ -64,7 +64,7 @@ const flesh: Sdf = (x, y, z) => {
   d = smin(d, g, 3.4);
   // The hollow is exactly the floor that feet use.
   const r = Math.hypot(x, z);
-  if (r < 24 && y > -9) d = smax(d, (y - palmTop(x, z)) * 0.9 - smoothstep(PALM.r - 1.6, PALM.r + 4, r) * 30, 1.1);
+  if (r < 24 && y > -9) d = smax(d, (y - palmTop(x, z)) * 0.9 - smoothstep(PALM.r - 0.6, PALM.r + 9, r) * 16, 1.6);
   return smin(d, bean(x, y, z), 0.7);
 };
 
@@ -89,7 +89,7 @@ export function sculptPalm(fine: boolean): BufferGeometry {
       // Lines in a palm: one round the thumb, one across.
       const life = Math.abs(Math.hypot(x + 15, z + 3) - 12.5), heart = Math.abs(z + 2.6 - 0.018 * x * x - 0.1 * x), line = on ? 0 : Math.max(smoothstep(0.75, 0.1, life), smoothstep(0.7, 0.1, heart)) * smoothstep(PALM.r, PALM.r - 3, Math.hypot(x, z));
       const skin = mix(mix(SKIN, FOLD, line * 0.85), mix(PAD, WORN, smoothstep(0.25, 0.9, padAt(x, z))), on);
-      return fur > 0.5 ? [0.9, 0.9, 0.9] : skin;
+      return skin;
     },
     // How furry, how much of a pad, nothing.
     surf: (x, y, z, nx, ny, nz) => { n.set(nx, ny, nz); return [30, Math.min(1, furAt(x, y, z, n)), bean(x, y, z) < 0.35 || (ny > 0 && padAt(x, z) > 0.05) ? 1 : 0, 0]; },
@@ -103,10 +103,10 @@ export function sculptPalm(fine: boolean): BufferGeometry {
 function sleeve(fine: boolean): BufferGeometry {
   const pos: number[] = [], nor: number[] = [], col: number[] = [], sur: number[] = [], idx: number[] = [], rows = fine ? 12 : 7, round = fine ? 40 : 24;
   for (let k = 0; k <= rows; k++) {
-    const t = k / rows, z = -19 + (PALM.elbow + 19) * t, r = 10.9 + 12 * smoothstep(0.1, 1, t) + 0.5 * Math.sin(t * 9), slope = -(12 / (PALM.elbow + 19)) * 0.9;
+    const t = k / rows, z = -15 + (PALM.elbow + 15) * t, r = 9.6 + 2.1 * smoothstep(0, 0.3, t) + 5.4 * smoothstep(0.3, 1, t), slope = -(6 / (PALM.elbow + 15));
     for (let j = 0; j < round; j++) {
       const a = (j / round) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), bump = 1 + 0.035 * Math.sin(a * 5 + z * 0.2) + 0.02 * Math.sin(a * 11 - z * 0.31), n = new Vector3(c, s, slope).normalize();
-      pos.push(c * r * bump, -5.1 + s * r * 0.94 * bump, z); nor.push(n.x, n.y, n.z); const v = 0.9 - 0.18 * Math.max(0, -s); col.push(v, v, v); sur.push(30, 1, 0, 0);
+      pos.push(c * r * bump, -7.7 + s * r * 0.95 * bump, z); nor.push(n.x, n.y, n.z); const v = 0.9 - 0.18 * Math.max(0, -s); col.push(v, v, v); sur.push(30, 1, 0, t);
       if (k < rows) { const A = k * round + j, B = k * round + ((j + 1) % round); idx.push(A, B, A + round, B, B + round, A + round); }
     }
   }

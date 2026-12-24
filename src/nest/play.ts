@@ -129,7 +129,7 @@ export class NestPlay {
     if (this.canBite) return { label: W.bite, icon: 'tail', now: true };
     return this.canReach ? { label: W.reach, icon: 'tail', now: true } : null;
   }
-  get jumpLabel(): string | null { const a = this.act; return !a && this.held.throws ? W.throwMe : a?.do === 'lean' ? W.jumpIn : a?.do === 'up' && a.t > REEL.tug + 0.8 && a.t < REEL.tug + REEL.up ? W.letGo : null; }
+  get jumpLabel(): string | null { const a = this.act; return a?.do === 'in' || this.held.state === 'out' ? '' : !a && this.held.throws ? W.throwMe : a?.do === 'lean' ? W.jumpIn : a?.do === 'up' && a.t > REEL.tug + 0.8 && a.t < REEL.tug + REEL.up ? W.letGo : null; }
 
   private get canBite(): boolean { const { me, phase } = this.g; return phase === 'town' && !this.act && me.state === 'free' && !me.carrying && !me.leaf && !me.diving && this.near < THREAD.bite; }
   private get canReach(): boolean { const { me } = this.g; return this.here && !this.act && me.state === 'free' && !me.inAir; }
@@ -424,7 +424,7 @@ export class NestPlay {
       const end = V(asSmall([a.to[0] + ((a.to[0] - gx) / l) * 35, a.to[1] + 88, a.to[2] + ((a.to[2] - gz) / l) * 35])), low = V(asSmall([a.to[0], a.to[1] - 60, a.to[2]]));
       return { at: cam.clone().lerp(end, k), to: seen.clone().lerp(low, smoothstep(0, 0.75, k)), hold: 60, wide: 12 * k };
     }
-    const held = this.held.shot(tall, sinceLook);
+    const held = this.held.shot(dt, tall, sinceLook);
     if (held) return held;
     if (this.fallen !== null && me.inAir && !me.leaf && me.state === 'free' && me.above > 9) { const s = Math.sin(eye.yaw), c = Math.cos(eye.yaw); return { at: me.at.clone().add(new Vector3(-s * 2.6, 3.4, -c * 2.6)), to: me.at.clone().add(new Vector3(s * 1.2, -3.4, c * 1.2)), hold: 14, wide: 14, own: true }; }
     if (!this.here) return null;

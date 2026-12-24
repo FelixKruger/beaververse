@@ -30,10 +30,11 @@ vec3 palmSurface(vec3 code) {
   float fur = smoothstep(0.30, 0.66, vSurf.y + (hair - 0.5) * 0.7), pad = vSurf.z;
   // Leather: folds as long as a beaver, then cells as big as its paw.
   float fold = tri(warp * 0.052, rn).b, cell = tri(p * mix(0.21, 0.30, pad), rn).b, fine = tri(p * 0.83, rn).b;
-  vec3 skin = code * mix(vec3(0.80, 0.74, 0.78), vec3(1.20, 1.12, 1.04), tri(p * 0.021, rn).r);
+  float shade = clamp(max(code.r / 0.205, 0.0), 0.35, 1.0); if (vSurf.y > 0.97) { shade = code.r; }
+  vec3 skin = mix(code, vec3(0.205, 0.088, 0.062) * shade, smoothstep(0.75, 0.97, vSurf.y)) * mix(vec3(0.80, 0.74, 0.78), vec3(1.20, 1.12, 1.04), tri(p * 0.021, rn).r);
   skin *= (1.0 - 0.30 * smoothstep(0.12, 0.0, fold) * mid * (1.0 - 0.7 * pad)) * (1.0 - 0.34 * smoothstep(0.20, 0.0, cell) * (0.35 + 0.65 * near) * mid) * (1.0 - 0.20 * smoothstep(0.22, 0.0, fine) * near);
   vec3 dents = triSlope(warp * 0.052, rn) * 0.5 * (1.0 - 0.7 * pad) + triSlope(p * 0.21, rn) * 0.55 * near + triSlope(p * 0.83, rn) * 0.35 * near;
-  vec3 coat = mix(uCoat, uCoatDark, 0.25) * code.r * mix(vec3(0.60, 0.54, 0.56), vec3(1.34, 1.25, 1.10), smoothstep(0.26, 0.74, h));
+  vec3 coat = mix(uCoat, uCoatDark, 0.35 + 0.6 * smoothstep(-14.0, -48.0, p.z)) * shade * mix(vec3(0.60, 0.54, 0.56), vec3(1.34, 1.25, 1.10), smoothstep(0.26, 0.74, h));
   vec3 across = normalize(cross(n, vec3(0.0, 0.12, 1.0)));
   paintWorldN = normalize(n + mix(-dents, across * (parted(warp, w, vec2(0.011, 0.026)) * 0.7 + parted(warp, w, vec2(0.045, 0.13)) * 0.6) * mid, fur));
   paintGloss = mix(0.10 + 0.10 * pad, 0.05, fur);
@@ -97,9 +98,10 @@ export class Palm {
     group.updateMatrixWorld();
     const wrist = bones[1]!, from = v.setFromMatrixPosition(wrist.matrixWorld), to = this.elbow.clone().sub(from).normalize().applyQuaternion(q.setFromRotationMatrix(group.matrixWorld).invert());
     if (to.z > -0.35) to.setZ(-0.35).normalize();
-    wrist.quaternion.setFromUnitVectors(REST, to);
+    // The wrist gives only so far. The rest of the bend is the arm's own.
+    wrist.quaternion.setFromUnitVectors(REST, to.lerp(REST, 0.35).normalize());
     wrist.updateMatrixWorld(true);
   }
   /** Where the arm of whoever owns this paw has to end, a little way inside the sleeve. */
-  wristAt(out = new Vector3()): Vector3 { return out.set(0, 0.6, PALM.elbow + 20).applyMatrix4(this.bones[1]!.matrixWorld); }
+  wristAt(out = new Vector3()): Vector3 { return out.set(0, -2.6, PALM.elbow + 24).applyMatrix4(this.bones[1]!.matrixWorld); }
 }
