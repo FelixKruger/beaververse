@@ -1,0 +1,423 @@
+// What happens at the nest, for whoever is playing: biting, being wound up, standing there, reaching in, blowing, and jumping back down.
+import { Group, Mesh, Raycaster, Vector2, Vector3 } from 'three';
+import type { Game } from '../game/game.ts';
+import type { Interest } from '../game/interest.ts';
+import type { Shot } from '../play/eye.ts';
+import type { Mode } from '../../shared/protocol.ts';
+import type { GripLook } from '../ui/grip.ts';
+import type { Tag } from '../ui/contract.ts';
+import { curve, Kit } from '../engine/kit.ts';
+import { clamp, lerp, smoothstep } from '../engine/noise.ts';
+import { paint } from '../engine/paint.ts';
+import { U } from '../engine/uniforms.ts';
+import { asGiant, asSmall, atNest, BREATH, breathLift, fallPoint, fromNest, HOLLOW, LANDING, LIP, NAN_AT, NEST, nestAngle, nestPoint, pawHeight, PAW_WIDE, PERCH, PERCH_Y, REEL, REEL_TIME, reelAt, SCALE, standFor, THREAD } from '../../shared/nest.ts';
+import { groundHeight } from '../../shared/plan.ts';
+import type { P3 } from '../../shared/plan.ts';
+import type { Nest } from './nest.ts';
+import { NEST_WORDS as W } from './words.ts';
+import { Strokes } from './strokes.ts';
+import { Thread } from './thread.ts';
+import { biscuit } from './weave.ts';
+
+const V = (p: Readonly<P3>) => new Vector3(...p);
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+const asXZ = (x: number, z: number): [number, number] => { const p = asSmall([x, 0, z]); return [p[0], p[2]]; };
+/** Feet to teeth, on a hanging beaver. */
+const HANG = 1.03;
+const SPOT = new Vector2(), TIP_UP = new Vector3(0.015, 0.4, 0.03), NAN_ANGLE = nestAngle(NAN_AT[0], NAN_AT[2]);
+
+interface Up { do: 'up'; t: number; from: number; was: Vector3 }
+interface Pop { do: 'pop'; t: number; a: Vector3; b: Vector3 }
+interface Lean { do: 'lean'; t: number; x: number; z: number; press: number; puff: number; hold: boolean; a: number; lean: number; idle: number; tx: number; tz: number; aimed: boolean }
+interface In { do: 'in'; t: number; from: Vector3; x: number; z: number; yaw: number }
+
+export class NestPlay {
+  private readonly g: Game;
+  readonly nest: Nest;
+  act: Up | Pop | Lean | In | null = null;
+  /** The biscuit over the pond, as big as your head, with a bell on it. */
+  private readonly bait = new Group();
+  private readonly string = new Thread(0.024, 1.9);
+  readonly strokes = new Strokes();
+  private bob = 0;
+  private near = 99;
+  private readonly end = new Vector3();
+  private readonly paw = new Vector3();
+  private readonly mouthAt = new Vector3();
+  private readonly over = new Vector3();
+  private readonly pointer = { x: 0, y: 0, down: false, touch: false };
+  private gust: { x: number; z: number; a: number; t: number; power: number } | null = null;
+  private says: { text: string; until: number } | null = null;
+  /** Seconds into the look over your own shoulder. */
+  private behind = 0;
+  private stood = 0;
+  private zoom = 0;
+  private size = 1;
+  private rubAt = 0;
+  /** Seconds since falling out of the clouds, or null once on the ground. */
+  private fallen: number | null = null;
+  private readonly ray = new Raycaster();
+
+  constructor(game: Game, nest: Nest) {
+    this.g = game; this.nest = nest;
+    const kit = new Kit(3), red = { color: '#d4261c', kind: 'cloth', vary: 0.04 } as const;
+    biscuit(kit, [0, 0, 0], 0.27, Math.PI / 2, 0.3);
+    // A bow, because it is a present, and a bell, because she does not see very well.
+    for (const s of [1, -1]) {
+      kit.tube(curve([[0, 0.24, 0.02], [0.1 * s, 0.33, 0.03], [0.17 * s, 0.29, 0.02], [0.1 * s, 0.23, 0.03], [0, 0.24, 0.02]], 5), (t) => 0.02 * (0.6 + Math.sin(t * Math.PI)), red, 6);
+      kit.tube(curve([[0, 0.24, 0.02], [0.05 * s, 0.13, 0.07], [0.085 * s, 0.03, 0.075]], 4), 0.014, red, 5);
+    }
+    kit.turned([[0, 0.03], [0.05, 0.002], [0.056, 0], [0.042, 0.012], [0.03, 0.045], [0.018, 0.072], [0, 0.075]], { color: '#d9a748', kind: 'brass', vary: 0.02 }, 14, 0.12, 0.12, 0.06);
+    const mesh = new Mesh(kit.build(), paint({ local: true, doubleSided: true })); mesh.castShadow = true;
+    this.bait.add(mesh); this.bait.name = 'bait';
+    game.town.group.add(this.bait, this.string.mesh);
+    void game.stage.prepare(this.bait); void game.stage.prepare(this.string.mesh);
+    nest.guests = () => { const out = game.others.atNest(); if (this.here || this.act?.do === 'pop') out.push(game.beaver.group); return out; };
+    nest.private = () => [game.beaver.group, game.light.group, this.string.mesh, this.bait, game.town.wild.grass, ...game.others.atNest()];
+    const canvas = game.stage.gl.domElement;
+    const at = (e: PointerEvent) => { this.pointer.x = e.clientX; this.pointer.y = e.clientY; this.pointer.touch = e.pointerType === 'touch'; if (this.act?.do === 'lean') this.act.aimed = true; };
+    canvas.addEventListener('pointermove', at);
+    canvas.addEventListener('pointerdown', (e) => { this.pointer.down = true; at(e); });
+    for (const t of ['pointerup', 'pointercancel'] as const) canvas.addEventListener(t, () => { this.pointer.down = false; });
+  }
+
+  /** Up in the treetop, on my own feet or leaning in. */
+  get here(): boolean { const { at } = this.g.me; return this.act?.do !== 'up' && this.g.phase === 'town' && atNest(at.x, at.y, at.z); }
+  get leaning(): Lean | null { return this.act?.do === 'lean' ? this.act : null; }
+
+  // ---- what is pressed
+
+  /** The tail button. True if it meant something up here. */
+  press(): boolean {
+    const a = this.act;
+    if (a?.do === 'lean') { a.hold = true; return true; }
+    if (a) return true;
+    if (this.canBite) { this.bite(); return true; }
+    if (this.canReach) { this.reachIn(); return true; }
+    return false;
+  }
+  release(): boolean {
+    const a = this.act;
+    if (a?.do !== 'lean' || !a.hold) return false;
+    a.hold = false;
+    if (a.puff > 0.18) this.blow(a); else a.puff = 0;
+    return true;
+  }
+  jump(): boolean {
+    const a = this.act;
+    if (a?.do === 'up') { if (a.t > REEL.tug + 0.8 && a.t < REEL.tug + REEL.up) this.letGo(); return true; }
+    if (a?.do === 'lean') { this.jumpIn(a.x, a.z); return true; }
+    if (a) return true;
+    if (this.canReach) { const { at } = this.g.me, p = asGiant([lerp(NEST[0], at.x, 0.35), 0, lerp(NEST[2], at.z, 0.35)]); this.jumpIn(p[0], p[2]); return true; }
+    return false;
+  }
+  button(): GripLook | null {
+    const a = this.act;
+    if (a?.do === 'lean') return { label: W.blow, icon: 'tail', now: true, charge: a.hold ? a.puff : undefined };
+    if (a) return { label: '', icon: 'none' };
+    if (this.canBite) return { label: W.bite, icon: 'tail', now: true };
+    return this.canReach ? { label: W.reach, icon: 'tail', now: true } : null;
+  }
+  get jumpLabel(): string | null { const a = this.act; return a?.do === 'lean' || (!a && this.canReach) ? W.jumpIn : a?.do === 'up' && a.t > REEL.tug + 0.8 && a.t < REEL.tug + REEL.up ? W.letGo : null; }
+
+  private get canBite(): boolean { const { me, phase } = this.g; return phase === 'town' && !this.act && me.state === 'free' && !me.carrying && !me.leaf && !me.diving && this.near < THREAD.bite; }
+  private get canReach(): boolean { const { me } = this.g; return this.here && !this.act && !this.behind && me.state === 'free' && !me.inAir && fromNest(me.at.x, me.at.z) < HOLLOW + 0.82; }
+
+  /** What is offered here, or null if this is not my business. */
+  interests(): Interest[] | null {
+    if (this.leaning) return [{ id: 'nest-up', kind: 'seat', at: this.paw.clone(), r: 60, text: W.leaning(this.pointer.touch || matchMedia('(pointer: coarse)').matches), choices: [{ id: 'up', label: W.standUp }], pick: () => this.standUp() }];
+    if (this.act || this.behind) return [];
+    if (this.canBite) return [{ id: 'bait', kind: 'seat', at: this.bait.position.clone(), r: 3, weight: 2, text: W.bait, choices: [{ id: 'bite', label: W.bite }], pick: () => this.bite() }];
+    if (!this.here) return null;
+    return this.canReach ? [{ id: 'nest', kind: 'seat', at: new Vector3(NEST[0], PERCH_Y, NEST[2]), r: 9, text: W.nest, small: W.nestSmall, choices: [{ id: 'reach', label: W.reach }, { id: 'in', label: W.jumpIn, quiet: true }], pick: (c) => { if (c === 'reach') this.reachIn(); else this.jump(); } }] : [];
+  }
+
+  // ---- up
+
+  bite(): void {
+    const { me, ears } = this.g;
+    if (this.act) return;
+    this.g.dismiss();
+    this.act = { do: 'up', t: 0, from: this.bait.position.y, was: me.at.clone() };
+    this.mouthAt.copy(this.bait.position);
+    me.hold('hook');
+    ears.bell(this.g.p3(this.bait.position), 0.35); ears.thunk(this.g.p3(this.bait.position), 0.4); ears.voice(this.g.p3(me.at), 'huh');
+    this.g.note('bite'); this.g.done('bait');
+    this.nest.nan.feel('winding');
+  }
+  private letGo(): void {
+    const { me } = this.g, { x, y, z } = me.at, { nan } = this.nest;
+    this.act = null; nan.feel('fishing'); nan.tipTo = nan.look = null;
+    me.dropIn(x, y, z, me.yaw, 1); this.g.ears.voice([x, y, z], 'yelp');
+  }
+  /** Where the end of her thread is on the way up, in the nest's own metres. */
+  private threadEnd(t: number, from: number): Vector3 {
+    const y = reelAt(t, from), u = clamp((t - REEL.tug - REEL.up) / REEL.swing), nose = this.nest.nan.before(lerp(0.34, 0.24, smoothstep(0, 1, (t - REEL.tug - REEL.up - REEL.swing) / REEL.look)));
+    return this.end.set(...asSmall([THREAD.x, y, THREAD.z])).lerp(nose, smoothstep(0, 1, u));
+  }
+  private tipOver(e: Vector3): Vector3 { return this.over.copy(e).add(TIP_UP); }
+
+  private arrive(): void {
+    const { me, eye, ears } = this.g, { nan } = this.nest, a = nan.before(0.3), b = V(LANDING).setY(PERCH_Y + HANG + 0.24), at = this.g.p3(a);
+    this.act = { do: 'pop', t: 0, a, b };
+    me.place(LANDING[0], PERCH_Y, LANDING[2], nestAngle(LANDING[0], LANDING[2]) + Math.PI);
+    me.hold('hook'); this.size = 1 / SCALE;
+    nan.feel('startled'); this.g.moved();
+    eye.yaw = me.yaw; eye.pitch = 0.6; eye.cut();
+    ears.bell(at, 0.5); ears.heap(at); ears.voice(at, 'yelp');
+  }
+
+  // ---- reaching in
+
+  reachIn(): void {
+    const { me } = this.g;
+    if (!this.here) return;
+    this.g.dismiss();
+    const a = nestAngle(me.at.x, me.at.z), p = asGiant(nestPoint(a, HOLLOW * 0.62)), x = clamp(p[0], -320, 320), z = clamp(p[2], -40, 640);
+    this.act = { do: 'lean', t: 0, x, z, press: 0, puff: 0, hold: false, a, lean: 0, idle: 0, tx: x, tz: z, aimed: false };
+    me.hold('lean');
+    this.g.note('reach'); this.g.done('reached');
+  }
+  standUp(): void {
+    const { me } = this.g, a = this.leaning;
+    if (!a) return;
+    const at = nestPoint(a.a, HOLLOW + 0.5, PERCH.y);
+    this.act = null; this.g.sendReach(null);
+    me.place(at[0], PERCH_Y, at[2], a.a + Math.PI);
+    this.g.eye.yaw = me.yaw; this.g.dismiss(); this.g.dismissed.set('nest', this.g.clock + 5);
+  }
+  private blow(a: Lean): void {
+    const { ears, me } = this.g, power = clamp(a.puff), r = 0.35 + 0.35 * a.lean, mouth = asGiant([me.at.x - Math.sin(a.a) * r, 0, me.at.z - Math.cos(a.a) * r]);
+    const way = Math.atan2(a.x - mouth[0], a.z - mouth[2]);
+    a.puff = -power; this.gustFrom(mouth[0], mouth[2], way, power);
+    this.g.sendGust(mouth[0], mouth[2], way, power);
+    ears.cloud(this.g.p3(me.at)); ears.heap(this.g.p3(this.paw)); this.g.note('blow');
+  }
+  /** A breath begins, mine or somebody else's. */
+  gustFrom(x: number, z: number, a: number, power: number): void { this.gust = { x, z, a, t: 0, power }; }
+  /** Metres a second that a breath lifts whoever hangs under a leaf here. */
+  liftAt(x: number, z: number): number { const w = this.gust; return w ? breathLift(w, x, z) : 0; }
+
+  // ---- down
+
+  jumpIn(x: number, z: number): void {
+    const { me, ears } = this.g, from = me.at.clone(), yaw = nestAngle(from.x, from.z) + Math.PI;
+    this.g.dismiss(); this.g.sendReach(null);
+    this.act = { do: 'in', t: 0, from, x, z, yaw };
+    me.hold('air'); me.yaw = yaw;
+    ears.voice(this.g.p3(from), 'effort'); this.g.note('jump-in'); this.g.done('jumped-in');
+  }
+
+  // ---- every frame
+
+  before(dt: number, axis: { x: number; y: number }): void {
+    const { me, town, phase } = this.g, a = this.act;
+    // A biscuit on a thread, just out of the water, wherever the wave is.
+    this.bob += dt;
+    const jig = Math.max(0, Math.sin(this.bob * 0.9)) ** 9, water = town.pond?.surface(THREAD.x, THREAD.z) ?? 0.7;
+    this.bait.position.set(THREAD.x + 0.05 * Math.sin(this.bob * 0.8), lerp(THREAD.y, water + 0.5, 0.25) + 0.07 * Math.sin(this.bob * 1.7) + 0.24 * jig, THREAD.z + 0.05 * Math.cos(this.bob * 0.66));
+    this.bait.rotation.set(0.1 * Math.sin(this.bob * 1.3), this.bob * 0.35, 0.09 * Math.sin(this.bob * 1.1) + 0.3 * jig * Math.sin(this.bob * 19));
+    this.near = phase === 'town' ? Math.hypot(me.at.x - THREAD.x, me.at.z - THREAD.z, (me.at.y + 0.7 - this.bait.position.y) * 0.7) : 99;
+    // Swimming right into it is a yes.
+    if (this.canBite && this.near < 0.62 && me.speed > 0.8) this.bite();
+    if (!a) { this.stood = this.here ? this.stood + dt : 0; return; }
+    a.t += dt;
+    if (a.do === 'up') this.stepUp(a, dt);
+    else if (a.do === 'pop') this.stepPop(a);
+    else if (a.do === 'lean') this.stepLean(a, dt, axis);
+    else this.stepIn(a);
+  }
+
+  private stepUp(a: Up, dt: number): void {
+    const { me, eye, stage } = this.g, { nan } = this.nest, e = this.threadEnd(a.t, a.from), w = asGiant(this.g.p3(e)), was = me.at.clone(), first = smoothstep(0, 0.4, a.t), swing = REEL.tug + REEL.up;
+    me.at.set(lerp(a.was.x, w[0], first), lerp(a.was.y, w[1] - HANG, first), lerp(a.was.z, w[2], first));
+    me.vel.copy(me.at).sub(was).divideScalar(Math.max(dt, 1e-3)).clampLength(0, 6);
+    // First it looks where it came from, then at whoever has the other end.
+    const [nx, , nz] = asGiant(NAN_AT);
+    me.yaw = a.t < swing ? Math.PI * 0.86 + 0.5 * Math.sin(a.t * 0.55) : Math.atan2(nx - me.at.x, nz - me.at.z); me.mode = 'hook';
+    eye.carry(me.at.clone().sub(was));
+    stage.picture.grade.cloud = Math.max(smoothstep(swing - 0.55, swing + 0.05, a.t) * (1 - smoothstep(swing + 0.6, swing + 1.8, a.t)), smoothstep(REEL_TIME - 0.3, REEL_TIME, a.t));
+    if (a.t > swing - 0.2) nan.tipTo = this.tipOver(e);
+    nan.look = a.t > swing ? e : null;
+    if (a.t > REEL_TIME) this.arrive();
+  }
+
+  private stepPop(a: Pop): void {
+    const { me, stage, ears, eye, save } = this.g, { nan } = this.nest, t = a.t, grow = smoothstep(0, 0.42, t), back = 1 + 0.45 * Math.exp(-6 * t) * Math.sin(t * 17), set = smoothstep(2.1, 2.75, t), home = nestAngle(LANDING[0], LANDING[2]) + Math.PI;
+    this.size = Math.max(1 / SCALE, grow) * (t > 0.3 ? back : 1);
+    this.end.copy(a.a).lerp(a.b, smoothstep(0.02, 0.5, t));
+    this.end.y += 0.05 * Math.sin(t * 5) * Math.exp(-t) - set * 0.24;
+    me.at.set(this.end.x, this.end.y - HANG * this.size, this.end.z); me.mode = t < 2.5 ? 'hook' : 'stand';
+    const her = Math.atan2(NAN_AT[0] - a.b.x, NAN_AT[2] - a.b.z); me.yaw = her + wrap(home - her) * smoothstep(2.0, 2.9, t);
+    nan.tipTo = this.tipOver(this.end); nan.look = this.end.clone().setY(this.end.y - 0.1);
+    stage.picture.grade.cloud = 1 - smoothstep(0.05, 0.55, t);
+    if (t > 0.9 && !this.says) this.say(save.done.includes('met-nan') ? W.again : W.notAFish, 3.4);
+    if (t > 1.1 && nan.mood === 'startled') nan.feel('watching');
+    if (t < 3) return;
+    this.act = null; this.size = 1; nan.tipTo = nan.look = null; nan.feel('fishing');
+    me.place(LANDING[0], PERCH_Y, LANDING[2], home);
+    eye.yaw = home; eye.pitch = 0.62; ears.step(this.g.p3(me.at), 'wood', 1);
+    this.g.done('met-nan'); this.stood = 0;
+  }
+
+  /** Screen to valley: where the finger or the mouse touches the small land. */
+  private touch(): { x: number; z: number } | null {
+    const p = this.pointer, land = (x: number, z: number) => Math.max(-20, groundHeight(x, z));
+    this.ray.setFromCamera(SPOT.set((p.x / innerWidth) * 2 - 1, 1 - (p.y / innerHeight) * 2), this.g.stage.camera);
+    const o = asGiant(this.g.p3(this.ray.ray.origin)), d = this.ray.ray.direction;
+    if (d.y > -0.03) return null;
+    let t0 = 0, t = Math.max(0, (o[1] - 130) / -d.y);
+    for (let i = 0; i < 90; i++) {
+      if (o[1] + d.y * t < land(o[0] + d.x * t, o[2] + d.z * t)) {
+        for (let k = 0; k < 6; k++) { const m = (t0 + t) / 2; if (o[1] + d.y * m < land(o[0] + d.x * m, o[2] + d.z * m)) t = m; else t0 = m; }
+        return { x: o[0] + d.x * t, z: o[2] + d.z * t };
+      }
+      t0 = t; t += 7;
+    }
+    return null;
+  }
+
+  private stepLean(a: Lean, dt: number, axis: { x: number; y: number }): void {
+    const { me } = this.g, push = Math.hypot(axis.x, axis.y), x0 = a.x, z0 = a.z;
+    if (push > 0.05) {
+      a.aimed = false; a.idle = 0;
+      // Forward is away from the belly.
+      const fx = -Math.sin(a.a), fz = -Math.cos(a.a), v = 400 * dt;
+      a.tx = a.x + (fx * axis.y - fz * axis.x) * v; a.tz = a.z + (fz * axis.y + fx * axis.x) * v;
+    } else a.idle += dt;
+    const hit = a.aimed && (this.pointer.down || !this.pointer.touch) ? this.touch() : null;
+    if (hit) { a.tx = hit.x; a.tz = hit.z; }
+    a.tx = clamp(a.tx, -326, 326); a.tz = clamp(a.tz, -66, 640);
+    const k = 1 - Math.exp(-(a.aimed ? 9 : 7) * dt); a.x += (a.tx - a.x) * k; a.z += (a.tz - a.z) * k;
+    const want = a.hold ? 0 : a.aimed ? (this.pointer.down ? 1 : 0.12) : a.idle < 0.35 ? 1 : 0.2;
+    a.press += (want - a.press) * (1 - Math.exp(-11 * dt));
+    if (a.hold) a.puff = Math.min(1, Math.max(0, a.puff) + dt / 1.15); else if (a.puff < 0) a.puff = Math.min(0, a.puff + dt * 0.9);
+    // The rest of the beaver shuffles round after its paw. Round her, not through her.
+    const to = standFor(a.x, a.z, a.a), turn = wrap(to.a - a.a) * (1 - Math.exp(-5 * dt));
+    a.a = wrap(a.a + clamp(turn, -2.4 * dt, 2.4 * dt) * smoothstep(0.06, 0.3, fromNest(...asXZ(a.x, a.z))));
+    const gap = wrap(a.a - NAN_ANGLE); if (Math.abs(gap) < 0.3) a.a = NAN_ANGLE + 0.3 * (gap < 0 ? -1 : 1);
+    a.lean += (to.lean - a.lean) * (1 - Math.exp(-6 * dt));
+    const [px, , pz] = nestPoint(a.a, LIP.r + lerp(0.27, 0.13, a.lean)); me.at.set(px, PERCH_Y, pz); me.yaw = a.a + Math.PI; me.mode = 'lean';
+    this.paw.set(...asSmall([a.x, pawHeight(a.x, a.z, a.press), a.z]));
+    if (a.press > 0.4) {
+      this.strokes.draw(x0, z0, a.x, a.z, PAW_WIDE, (a.press - 0.4) / 0.6);
+      this.rubAt -= dt;
+      if (Math.hypot(a.x - x0, a.z - z0) > 1 && this.rubAt < 0) { this.rubAt = 0.17; this.g.ears.leafShut(this.g.p3(this.paw)); }
+    }
+    this.g.sendReach({ x: a.x, z: a.z, press: a.press, puff: a.puff, lean: a.lean });
+  }
+
+  private stepIn(a: In): void {
+    const { me, stage, eye, ears } = this.g, goal = V(asSmall([a.x, Math.max(0, groundHeight(a.x, a.z)) + 60, a.z])), u = clamp(a.t / 0.95);
+    me.at.lerpVectors(a.from, goal, smoothstep(0, 1, u)); me.at.y += 0.62 * Math.sin(Math.PI * Math.pow(u, 0.8)); me.vel.set(0, u < 0.45 ? 3 : -9, 0);
+    this.size = Math.max(1 / SCALE, 1 - smoothstep(0.12, 0.96, u) * (1 - 1 / SCALE)); me.mode = u < 0.4 ? 'air' : 'flail';
+    stage.picture.grade.cloud = smoothstep(0.66, 0.97, u);
+    if (a.t < 1.02) return;
+    const [x, y, z] = fallPoint(a.x, a.z);
+    this.act = null; this.size = 1; this.fallen = 0;
+    me.dropIn(x, y, z, a.yaw); this.g.moved();
+    eye.yaw = a.yaw; eye.pitch = 0.9; eye.cut(); ears.voice([x, y, z], 'yelp');
+  }
+
+  tick(dt: number, time: number): void {
+    const { me, stage, beaver, p3 } = this.g, { nan, line } = this.nest, a = this.act, riding = a?.do === 'up';
+    if (this.fallen !== null) { this.fallen += dt; stage.picture.grade.cloud = 1 - smoothstep(0.05, 0.9, this.fallen); if (!me.inAir && !me.leaf && this.fallen > 1) { this.fallen = null; stage.picture.grade.cloud = 0; } }
+    this.bait.visible = !riding;
+    beaver.group.scale.setScalar(this.size);
+    if (riding || a?.do === 'pop') this.hang();
+    // The thread runs from whatever has its end to the tip of a rod as long as a street.
+    this.string.a.copy(riding ? this.mouthAt : this.bait.position); if (!riding) this.string.a.y += 0.27;
+    this.string.b.set(...asGiant(p3(nan.tip))); this.string.tight.value = riding ? 0.05 + 0.4 * Math.exp(-a.t * 1.2) : 0; this.string.swing.value = riding ? 0.12 : 1.1;
+    if (a?.do === 'pop') line.b.copy(this.mouthAt); else if (riding) line.b.copy(this.end); else line.b.set(...asSmall([THREAD.x, this.bait.position.y, THREAD.z]));
+    this.paws(dt);
+    this.strokes.tick(dt);
+    if (this.gust) { const w = this.gust; w.t += dt; U.uGust.value.set(w.x, w.z, w.a, w.t * BREATH.speed); if (w.t > 5) { this.gust = null; U.uGust.value.w = -1; } }
+    if (this.says && this.says.until < time) this.says = null;
+    this.moments(dt);
+  }
+  /** The teeth have the thread, and the rest of the beaver hangs from them. */
+  private hang(): void {
+    const { beaver, p3 } = this.g, a = this.act;
+    if (a?.do !== 'up' && a?.do !== 'pop') return;
+    beaver.group.updateMatrixWorld(true);
+    const want = a.do === 'up' ? V(asGiant(p3(this.end))) : this.end.clone(), first = a.do === 'up' ? smoothstep(0, 0.35, a.t) : 1 - smoothstep(2.35, 2.6, a.t);
+    this.mouthAt.setFromMatrixPosition(beaver.mouth.matrixWorld);
+    beaver.group.position.addScaledVector(want.clone().sub(this.mouthAt), first); this.mouthAt.lerp(want, first);
+  }
+  /** Everybody's paw that is in the valley right now, for everything that grows there. */
+  private paws(dt: number): void {
+    const list = this.g.others.reaching(), a = this.leaning, k = 1 - Math.exp(-10 * dt); if (a) list.unshift(a);
+    U.uPaw.value.forEach((w, i) => { const p = list[i]; if (!p) { w.w *= 1 - k; return; } w.set(p.x, p.z, PAW_WIDE, w.w + (p.press - w.w) * k); });
+  }
+
+  /** What nobody should miss up here: who else is standing on the horizon. */
+  private moments(dt: number): void {
+    const { me, save, ears } = this.g, { nan } = this.nest, a = this.act;
+    if (!this.here || a?.do === 'pop' || a?.do === 'in' || save.done.includes('saw-myself')) { if (this.behind) nan.feel('fishing'); this.behind = 0; return; }
+    if (!this.behind && (a?.do === 'lean' ? a.t > 7 && !this.pointer.down && !a.hold : this.stood > 11)) {
+      this.standUp(); this.behind = 0.001; this.g.dismiss();
+      this.say(W.behind, 4.2); nan.feel('waving'); nan.look = null;
+    }
+    if (!this.behind) return;
+    const was = this.behind; this.behind += dt; me.sitting = false;
+    if (this.behind > 1.6 && was <= 1.6) ears.chord(0.5);
+    if (this.behind > 6.4) { this.behind = 0; nan.feel('fishing'); this.g.done('saw-myself'); }
+  }
+  private say(text: string, seconds: number): void { this.says = { text, until: this.g.clock + seconds }; }
+  tags(add: (id: string, at: Vector3, up: number, name: string, kind: Tag['kind'], says?: string) => void): void {
+    const at = this.nest.nan.beaver.group.position;
+    if (this.says) add('nan', at, 0.92, W.nan, 'town', this.says.text);
+    else if (this.here && !this.act && this.g.me.at.distanceTo(at) < 1.6) add('nan', at, 0.9, W.nan, 'town');
+  }
+  mode(m: Mode): Mode { return this.behind > 1.4 ? 'wave' : m; }
+  /** Extra words for the body: where the paw is and how much air is in the cheeks. */
+  get pose(): { paw: Vector3 | null; breath: number; charge?: number } { const a = this.leaning; return a ? { paw: this.paw, breath: a.puff, charge: a.lean } : { paw: null, breath: 0 }; }
+
+  // ---- the camera
+
+  /** The wheel comes closer while leaning in. Turning would only lose the place. */
+  turn(zoom: number): boolean { if (!this.leaning) return false; this.zoom = clamp(this.zoom + zoom * 0.3, -0.6, 1); return true; }
+
+  shot(dt: number, sinceLook: number): Shot | null {
+    const { me, eye, stage, p3 } = this.g, { nan } = this.nest, a = this.act, tall = stage.camera.aspect < 0.8;
+    if (a?.do === 'up') {
+      const swing = REEL.tug + REEL.up, m = this.mouthAt, way = V(asGiant(p3(nan.before(0)))).sub(m).normalize();
+      if (a.t < 1.15) return { at: new Vector3(m.x + 2.1, Math.max(1.25, m.y + 0.15), m.z + (tall ? 3.6 : 2.7)), to: new Vector3(m.x, m.y - 0.1 + 0.5 * a.t, m.z), hold: 6, wide: 2 };
+      if (a.t < swing + 0.25) {
+        // Looking down past its own belly: the feet, the pond, the town, the tree, the whole valley.
+        const spin = 0.7 + a.t * 0.16, far = lerp(1.35, 1.9, smoothstep(1, 5, a.t)) * (tall ? 1.25 : 1);
+        return { at: new Vector3(m.x + Math.sin(spin) * far * 0.8, m.y + far * 0.95, m.z + Math.cos(spin) * far * 0.8), to: new Vector3(m.x - Math.sin(spin) * 0.5, m.y - 2.6, m.z - Math.cos(spin) * 0.5), hold: 4.5, wide: 16 };
+      }
+      const near = smoothstep(swing + REEL.swing, REEL_TIME, a.t);
+      return { at: m.clone().addScaledVector(way, -lerp(4.6, 3.4, near)).add(new Vector3(0.5, -0.9, 0)), to: m.clone().addScaledVector(way, 30).add(new Vector3(0, 5, 0)), hold: a.t < swing + 0.4 ? 60 : 5, wide: tall ? 14 : 8 };
+    }
+    if (a?.do === 'pop') {
+      // From across the valley: her, whoever she has caught, and what they are standing over.
+      const m = V(LANDING).lerp(V(NAN_AT), 0.5), c = V(NEST).sub(m).setY(0).normalize(), k = smoothstep(1.4, 2.9, a.t);
+      return { at: m.clone().addScaledVector(c, lerp(1.55, 1.9, k) * (tall ? 1.35 : 1)).add(new Vector3(0.25, lerp(0.95, 1.25, k), 0)), to: m.clone().add(new Vector3(0, lerp(0.72, 0.5, k), 0)), hold: a.t < 0.05 ? 60 : 4, wide: tall ? 6 : 2 };
+    }
+    if (a?.do === 'lean') {
+      const out = new Vector3(Math.sin(a.a), 0, Math.cos(a.a)), z = this.zoom;
+      const at = me.at.clone().addScaledVector(out, 0.12 + 0.4 * z + (tall ? 0.42 : 0) - 0.42 * a.lean).add(new Vector3(0, 1.5 + 0.55 * z + (tall ? 0.42 : 0) - 0.1 * a.lean, 0));
+      return { at, to: this.paw.clone().lerp(V(NEST), 0.22).setY(NEST[1] + 0.02), hold: 3.4, wide: 2 + (a.puff > 0 ? -5 * a.puff : 7 * -a.puff) };
+    }
+    if (a?.do === 'in') {
+      const goal = V(asSmall([a.x, 40, a.z])), k = smoothstep(0.15, 1, a.t), s = Math.sin(a.yaw), c = Math.cos(a.yaw), from = me.at.clone().add(new Vector3(-s * 0.9, 0.85, -c * 0.9));
+      return { at: from.lerp(goal.clone().add(new Vector3(-s * 0.1, 0.16, -c * 0.1)), k), to: goal, hold: 9, wide: 18 * k };
+    }
+    if (this.behind) {
+      // From the far side of the nest, low: two at the edge, and the same two behind the mountains.
+      const m = V(LANDING).lerp(V(NAN_AT), 0.45), e = smoothstep(0, 5, this.behind);
+      return { at: new Vector3(NEST[0] + 0.35 - 0.5 * e, NEST[1] + 0.62, NEST[2] + (tall ? 0.75 : 0.05)), to: m.add(new Vector3(0, lerp(0.75, 1.02, smoothstep(0.8, 3, this.behind)), 0)), hold: 2.6, wide: tall ? 10 : 7 };
+    }
+    if (this.fallen !== null && me.inAir && !me.leaf && me.state === 'free' && me.above > 9) { const s = Math.sin(eye.yaw), c = Math.cos(eye.yaw); return { at: me.at.clone().add(new Vector3(-s * 2.6, 3.4, -c * 2.6)), to: me.at.clone().add(new Vector3(s * 1.2, -3.4, c * 1.2)), hold: 14, wide: 14, own: true }; }
+    if (!this.here) return null;
+    // Standing here, the valley is what you came to see. Turn round, and it is the horizon.
+    const inward = nestAngle(me.at.x, me.at.z) + Math.PI;
+    if (sinceLook > 4 && me.speed > 0.3) eye.settle(me.yaw, dt, 1.2, 0.62);
+    const facing = clamp(0.5 + 0.7 * Math.cos(wrap(eye.yaw - inward))), reach = (tall ? 3.3 : 2.75) * (eye.reach / 4.7), head = me.at.clone().setY(me.at.y + 0.95), dir = new Vector3(-Math.sin(eye.yaw) * Math.cos(eye.pitch), Math.sin(eye.pitch), -Math.cos(eye.yaw) * Math.cos(eye.pitch));
+    const to = head.clone().lerp(V(NEST), 0.52 * facing), at = head.addScaledVector(dir, reach);
+    at.y = Math.max(at.y, PERCH_Y + 0.3);
+    return { at, to, hold: 7, own: true };
+  }
+}

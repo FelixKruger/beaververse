@@ -28,6 +28,10 @@ export const U = {
   /** direction x, direction z, strength, gust phase */
   uWind: { value: new Vector4(0.8, 0.6, 0.5, 0) },
   uPlayer: { value: new Vector3(0, -999, 0) },
+  /** Paws of those who are bigger than the valley: x, z, how wide, and how hard they press. */
+  uPaw: { value: Array.from({ length: 3 }, () => new Vector4(0, 0, 1, 0)) },
+  /** Somebody up there is blowing: x and z of the mouth, which way (0 is south, positive east), and how far the front of the breath has come. Below 0 there is none. */
+  uGust: { value: new Vector4(0, 0, 0, -1) },
   uDetail: { value: null as DataTexture | null },
   /** Slopes of the detail texture: RG for soft noise, BA for brush strokes. */
   uDetailN: { value: null as DataTexture | null },
@@ -100,6 +104,22 @@ uniform vec4 uFog, uWind;
 uniform vec4 uLamp[LAMPS];
 uniform vec3 uLampCol[LAMPS];
 uniform sampler2D uDetail, uDetailN;
+uniform vec4 uPaw[3], uGust;
+// How anything rooted at p gives way to a paw or to a breath: sideways for every metre of its height, and in z how far it is pressed down.
+vec3 pressed(vec2 p) {
+  vec3 s = vec3(0.0);
+  for (int i = 0; i < 3; i++) {
+    vec4 w = uPaw[i]; if (w.w < 0.002) continue;
+    vec2 d = p - w.xy; float l = length(d), k = w.w * (1.0 - smoothstep(w.z * 0.3, w.z * 1.9, l));
+    s += vec3(d / max(l, 0.6) * k * 1.15, k);
+  }
+  if (uGust.w >= 0.0) {
+    vec2 d = p - uGust.xy; float l = length(d), aim = dot(d / max(l, 1.0), vec2(sin(uGust.z), cos(uGust.z))), off = l - uGust.w;
+    float wave = exp(-off * off / 2600.0) + 0.42 * smoothstep(0.0, -60.0, off) * (1.0 - smoothstep(-60.0, -340.0, off)) * (0.75 + 0.25 * sin(l * 0.09 - uTime * 9.0));
+    s.xy += d / max(l, 1.0) * wave * smoothstep(0.62, 0.9, aim) * 0.95;
+  }
+  return s;
+}
 
 vec3 skyColor(vec3 d) {
   float h = clamp(d.y, -0.08, 1.0);

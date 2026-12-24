@@ -133,7 +133,7 @@ export function weather() {
       void main(){gl_FragColor=vec4(ink,opacity*(1.-smoothstep(.13,1.,dot(st,st))));}`,
   });
   const mesh = new InstancedMesh(new PlaneGeometry(1,1,8),mat,tier==='low'?320:780);
-  mesh.frustumCulled=false; mesh.renderOrder=9;
+  mesh.frustumCulled=false; mesh.renderOrder=9; mesh.name='weather';
   return {mesh,focus(at:Vector3){
     mesh.visible = at.z>66;
     if(!mesh.visible) return;

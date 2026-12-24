@@ -31,6 +31,7 @@ import { wildWater } from '../../shared/wilds.ts';
 import type { Wilds } from '../wilds/wilds.ts';
 import type { Slings } from '../wilds/slings.ts';
 import type { Wind } from '../wilds/wind.ts';
+import type { Nest } from '../nest/nest.ts';
 
 const breath = () => new Promise<void>((ok) => { requestAnimationFrame(() => setTimeout(ok, 0)); });
 
@@ -70,6 +71,8 @@ export class Town implements Ground {
   private readonly close = new Group();
   slings: Slings | null = null;
   wind: Wind | null = null;
+  /** The nest in the treetop, with the valley in it. */
+  nest: Nest | null = null;
   private grew!: () => void;
   /** Settled once the valley can be walked in. */
   readonly grown = new Promise<void>((ok) => { this.grew = ok; });
@@ -153,6 +156,12 @@ export class Town implements Ground {
     this.wilds = wilds;
     valleyMaps.uValley.value = this.group.visible;
     this.wild.openSouth();
+    await breath();
+    const { Nest } = await import('../nest/nest.ts'), nest = new Nest(this);
+    await nest.build(this.stage, this.walk);
+    this.group.add(nest.group, nest.nan.group, nest.line.mesh);
+    this.stage.picture.also = (gl, scene, camera) => { if (this.group.visible) nest.sizes.draw(gl, scene, camera); };
+    this.nest = nest;
     this.grew();
   }
 
@@ -186,7 +195,7 @@ export class Town implements Ground {
       else this.close.removeFromParent();
     }
     if (near) for (const p of this.parts) p.tick?.(dt, time);
-    if (this.group.visible) this.wilds?.tick(this.stage.focus, dt, time);
+    if (this.group.visible) { this.wilds?.tick(this.stage.focus, dt, time); this.nest?.tick(dt); }
     if (this.built && near) this.pond.update(dt, beat);
   }
   /** One mirror a frame: whichever water is in front of you. */

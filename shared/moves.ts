@@ -9,6 +9,8 @@ export interface Pace { flat: number; up: number; down: number }
 const WALK: Pace = { flat: 12, up: 12, down: 24 }, FLY: Pace = { flat: 36, up: 24, down: 64 };
 const PACES: Partial<Record<Mode, Pace>> = {
   ride: { flat: 32, up: 32, down: 32 }, air: FLY, flail: FLY, flop: { ...FLY, flat: 24 }, roll: { flat: SLIDE_TOP + 4, up: 12, down: 40 },
+  /** On the old one's thread. She has no idea how fast that is for something so small. */
+  hook: { flat: 170, up: 90, down: 170 },
   slide: { flat: SLIDE_TOP + 4, up: 18, down: 64 }, glide: { flat: 36, up: 1.5, down: 64 },
 };
 /** A leaf goes up only where the wind does. */

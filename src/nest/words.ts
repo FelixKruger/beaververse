@@ -1,0 +1,10 @@
+// Every word that is said or shown at the nest. Plain, short and true.
+export const NEST_WORDS = {
+  nan: 'Nan',
+  bait: 'A biscuit on a thread. The thread goes up and up.', bite: 'Bite', letGo: 'Let go',
+  notAFish: 'Oh. You are not a fish.', again: 'You again. Mind the tea.',
+  nest: 'This is your valley. All of it.', nestSmall: 'What you do here happens down there.',
+  reach: 'Reach in', jumpIn: 'Jump in', blow: 'Blow', standUp: 'Stand up',
+  leaning: (touch: boolean) => (touch ? 'Stroke it with your finger. Hold the tail to blow.' : 'Stroke it with the mouse. Hold F to blow.'),
+  behind: 'Do not turn round too fast. There is somebody behind you.',
+};

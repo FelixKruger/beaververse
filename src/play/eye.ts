@@ -33,6 +33,8 @@ export class Eye {
   constructor(camera: PerspectiveCamera) { this.camera = camera; }
 
   cut(): void { this.fresh = true; }
+  /** Whatever is looked at has moved by this much, and the picture goes with it. */
+  carry(by: Vector3): void { this.at.add(by); this.to.add(by); }
   /** Where forward is on the screen right now. While the game frames the picture, the keys go by this, so that forward is always where you look. */
   heading = Math.PI;
 

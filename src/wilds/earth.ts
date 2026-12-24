@@ -63,6 +63,10 @@ function soil(): MeshLambertMaterial {
         vec3 path = mix(vec3(.54,.30,.122),vec3(.4,.52,.64),snow);
         c = mix(c,path*(.89+.48*rag+.2*fine.g),.92*trail);
         c *= 1. + map.w*.19*smoothstep(.42,.65,texture2D(uDetail,p*.0125-uWind.xy*uTime*.024).r);
+        // Stroked land shines like velvet: pale where it lies away from you, deep where it lies towards you.
+        vec4 nap = texture2D(uStroke,uvLand);
+        vec2 lay = nap.rg*2.-1., from = normalize(cameraPosition.xz-p+vec2(.01)+uSunDir.xz*60.);
+        c *= 1. + nap.b*(1.-rock)*(.10-.46*dot(lay,from));
         diffuseColor.rgb = c;
         slope.xz += (texture2D(uDetailN,brush).xy-.5)*.28;`)
       .replace('#include <normal_fragment_maps>', 'normal = normalize(mat3(viewMatrix)*slope);')

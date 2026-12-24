@@ -92,6 +92,8 @@ export class Me {
   outside = false;
   /** Metres of air under the feet. */
   above = 0;
+  /** Up in the treetop, or on the way down from there: the leaf opens here too, whatever Bramble says about wings in town. */
+  high = false;
   /** The sling or the cloud that has it, and for how long. */
   slung: { q: Throw; t: number } | null = null;
   drifting: { d: Drift; t: number } | null = null;
@@ -495,6 +497,11 @@ export class Me {
     this.at.set(x, y, z); this.vel.set(0, 0, 0); this.yaw = yaw; this.state = 'free'; this.grounded = true; this.swimming = false; this.flail = false; this.seek = null; this.speedAlong = 0;
   }
   climbOnto(s: Stump | null): void { this.seek = s; }
+  /** Out of the clouds, head first, with a leaf at the ready. */
+  dropIn(x: number, y: number, z: number, yaw: number, down = 16): void {
+    this.place(x, y, z, yaw);
+    this.vel.set(0, -down, 0); this.grounded = false; this.flail = true; this.high = true; this.top = y; this.above = y; this.mode = 'flail';
+  }
 
   carryOnHill(from: Hill, to: Hill, dt: number): void {
     if (this.state === 'slung' && this.vel.y < 0) {
@@ -518,7 +525,8 @@ export class Me {
     if (this.state === 'drift') { this.stepDrift(dt); return; }
     if (this.state !== 'free') { this.speedAlong = 0; this.turn = 0; return; }
     if (this.towed) return;
-    const out = ground.out?.here(this.at.x, this.at.z) ? ground.out : null;
+    this.high = this.at.y > 44 || (this.high && (this.inAir || this.leaf));
+    const out = ground.out && (this.high || ground.out.here(this.at.x, this.at.z)) ? ground.out : null;
     this.outside = !!out;
     if (out && inClouds(this.at.x, this.at.y, this.at.z)) { this.startDrift(); this.stepDrift(dt); return; }
     if (this.sliding) { this.slideMove(dt, axis, camYaw, ground, out); return; }
@@ -564,7 +572,7 @@ export class Me {
       else if (out) this.tread(dt, out, ground);
       if (this.sliding) { this.mode = 'slide'; return; }
     }
-    if (out && this.wedged(dt, push, heading)) { this.stepDrift(dt); return; }
+    if (out && !this.high && this.wedged(dt, push, heading)) { this.stepDrift(dt); return; }
 
     const { walk } = ground;
     let x = this.at.x + this.vel.x * dt, z = this.at.z + this.vel.z * dt;

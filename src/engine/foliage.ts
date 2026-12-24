@@ -249,6 +249,9 @@ vec4 cardPosition(out vec3 world, out vec3 worldN) {
   float f = sin(uTime * 2.1 + w.x * 0.8 + w.y * 0.9) * 0.5 + sin(uTime * 3.4 + w.z * 1.1) * 0.3;
   w.xyz += vec3(uWind.x, 0.25 * f, uWind.y) * (g * 0.7 + f * 0.22) * uWind.z * SWAY_M;
   w.xyz += vec3(sin(uTime * 23.0 + w.y * 1.7), 0.7 * sin(uTime * 29.0 + w.x * 1.3), sin(uTime * 26.0 + w.z * 1.5)) * uShake;
+  #ifdef BOW_M
+    vec3 bow = pressed(m[3].xz); float tall = max(0.0, w.y - m[3].y); w.xz += bow.xy * tall * BOW_M; w.y -= tall * (bow.z * 0.34 + 0.2 * min(1.0, length(bow.xy)));
+  #endif
   world = w.xyz; worldN = normalize(mat3(m) * normal);
   float cell = floor(aCard.z / 1048576.0), rest = aCard.z - cell * 1048576.0, v = floor(rest / 1024.0);
   vUv2 = vec3((rest - v * 1024.0) / 1023.0, v / 1023.0, cell);

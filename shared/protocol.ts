@@ -14,7 +14,9 @@ export const MODES = ['stand', 'walk', 'run', 'swim', 'air', 'flail', 'flop', 'r
   // Out in the valley: on the belly, slipping back down a face, rolling to a stop, under a leaf, sitting in a sling, thrown by one, carried by a cloud.
   'slide', 'slip', 'roll', 'glide', 'nest', 'fling', 'drift',
   // Sitting on a hole in the dam.
-  'plug'] as const;
+  'plug',
+  // Hanging from a thread by the teeth, and leaning over the valley in the nest with a paw in it.
+  'hook', 'lean'] as const;
 export type Mode = (typeof MODES)[number];
 /** Things you can say to strangers. Friends who came by your link can type. */
 export const PHRASES = ['Hello!', 'Come with me', 'Slap when I land', 'Again!', 'Look at this', 'Nice one', 'Thank you', 'Shall we make something?', 'I have to go. Bye!', 'Ha!'] as const;

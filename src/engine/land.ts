@@ -384,11 +384,14 @@ type Stand = 'blades' | 'meadow' | 'placed' | 'fronds';
 export const valleyMaps = {
   uRelief: { value: null as DataTexture | null }, uDye: { value: null as DataTexture | null },
   uValley: { value: false }, uLake: { value: OLD_LAKE.puddle as number },
+  /** Which way a big paw has stroked the land: direction in red and green, how firmly in blue. */
+  uStroke: { value: null as DataTexture | null },
 };
 export const VALLEY_GLSL = /* glsl */ `
 uniform sampler2D uRelief, uDye;
 uniform bool uValley;
 uniform float uLake;
+uniform sampler2D uStroke;
 bool inLake(vec2 p) {
   vec2 d = p - vec2(${OLD_LAKE.x}.0,${OLD_LAKE.z}.0);
   return p.y < ${OLD_DAM.z + OLD_DAM.radius}.0 && length(d*vec2(.86,d.y<0.?.78:1.)) < ${OLD_LAKE.r*1.3};
@@ -419,6 +422,9 @@ const WRAP = /* glsl */ `
     dye = texture2D(uDye,valleyUv(xz)).rgb;
     if(inLake(xz) && land.x < uLake) cv.r = 0.;
   }
+  // Where a big paw has been, the grass lies the way it was stroked. Where one is now, it lies flat.
+  vec3 lay = vec3(0.0);
+  if(valley) { vec4 nap = texture2D(uStroke, valleyUv(xz)); lay = vec3((nap.rg * 2.0 - 1.0) * nap.b * 1.5, nap.b * 0.62); vec3 now = pressed(xz); lay = vec3(lay.xy + now.xy * 1.7, clamp(lay.z + now.z * 0.85, 0.0, 0.9)); }
   float edge = 1.0 - smoothstep(0.38, 0.5, length(xz - ahead) / span);
   float patchy = texture2D(uDetail, xz * 0.05).r, dist = distance(xz, cameraPosition.xz);
   float damp = 1.0 - smoothstep(0.12, 0.75, land.x - uWaterY);
@@ -438,7 +444,7 @@ const STANDS: Record<Stand, string> = {
     vec2 side = vec2(cos(yaw), sin(yaw)), lean = vec2(-side.y, side.x) * (0.35 + 0.65 * aSeat.w);
     lean += uWind.xy * uWind.z * (gust * 1.5 + 0.20 * sin(uTime * 3.6 + aSeat.z * 30.0 + xz.x));
     vec2 away = xz - uPlayer.xz; float push = (1.0 - smoothstep(0.25, 1.05, length(away))) * step(abs(land.x - uPlayer.y), 1.2);
-    lean += normalize(away + 0.001) * push * 2.4;
+    lean += normalize(away + 0.001) * push * 2.4 + lay.xy; tall *= 1.0 - lay.z;
     float wide = (0.0100 + 0.007 * aSeat.w) * (1.0 + 0.05 * dist) * mix(1.5, 1.0, cv.r) * step(0.01, keep);
     transformed = vec3(xz.x, land.x, xz.y);
     plantBase = transformed;
@@ -468,7 +474,8 @@ const STANDS: Record<Stand, string> = {
     size *= (0.78 + 0.5 * aSeat.z) * vec2(1.0, grown) * keep * smoothstep(1.6, 3.2, dist) * (aSeat.w > SHARE ? 2.1 : 1.0);
     vec2 right = normalize(vec2(viewMatrix[0][0], viewMatrix[2][0])); float turn = (aSeat.z - 0.5) * 0.9; right = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * right;
     vec2 away = xz - uPlayer.xz; float push = (1.0 - smoothstep(0.3, 1.1, length(away))) * step(abs(land.x - uPlayer.y), 1.2);
-    vec2 lean = uWind.xy * uWind.z * (gust * 0.95 + 0.10 * sin(uTime * 2.9 + aSeat.z * 30.0 + xz.x)) + normalize(away + 0.001) * push * 1.4;
+    vec2 lean = uWind.xy * uWind.z * (gust * 0.95 + 0.10 * sin(uTime * 2.9 + aSeat.z * 30.0 + xz.x)) + normalize(away + 0.001) * push * 1.4 + lay.xy;
+    size.y *= 1.0 - lay.z;
     transformed = vec3(xz.x, land.x, xz.y);
     plantBase = transformed;
     transformed += vec3(right.x, -dot(up.xz, right) / max(up.y, 0.4), right.y) * position.x * size.x;
