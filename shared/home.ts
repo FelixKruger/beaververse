@@ -37,12 +37,17 @@ export const PIECES = {
   flume: ['Flume', 'Water', 'channel', 'v'],
   wheel: ['Wheel', 'Water', 'channel', 'O'],
   spout: ['Spout', 'Water', 'channel', ':'],
+  'boat-roof': ['Boat roof', 'Tops', 'top', 'U'],
+  'bark-wall': ['Hollow trunk', 'Walls', 'edge', 'B'],
+  bank: ['Grassy bank', 'Stand', 'ground', 'b'],
+  bridge: ['Rope bridge', 'Stand', 'top', 'H'],
+  pool: ['Mill pond', 'Water', 'ground', 'P'],
   ornament: ['Ornament', 'Home', 'flat', '$'],
 } as const satisfies Record<string, readonly [string, string, Socket, string]>;
 export type Piece = keyof typeof PIECES;
 export const PAINTS = ['#a97044', '#815031', '#c49a62', '#7c4435', '#8e8970', '#554338', '#597050', '#af785c', '#4d6b70', '#b9a35d', '#8b5972', '#e2caa2'] as const;
-export const WALLS: readonly Piece[] = ['log-wall', 'round-door', 'amber-window', 'woven-wall', 'stone-wall'];
-export const ROOFS: readonly Piece[] = ['stick-dome', 'shingle', 'turf'];
+export const WALLS: readonly Piece[] = ['log-wall', 'round-door', 'amber-window', 'woven-wall', 'stone-wall', 'bark-wall'];
+export const ROOFS: readonly Piece[] = ['stick-dome', 'shingle', 'turf', 'boat-roof'];
 export interface Placement { id: string; piece: Piece; at: Cell; turn: number; paint?: number; thing?: Thing }
 export interface HomePiece extends Placement { by: string; agent?: string; job?: string }
 export type HomeStep =
@@ -88,9 +93,12 @@ function inside(p: Placement): boolean {
 }
 export function supported(p: Placement, parts: readonly HomePiece[]): boolean {
   const [x, y, z] = p.at;
-  if (y === 0 || p.piece === 'deck' || p.piece === 'post' || p.piece === 'steps') return true;
+  if (y === 0 || p.piece === 'deck' || p.piece === 'post' || p.piece === 'steps' || p.piece === 'bridge') return true;
   return parts.some(q => {
-    if (q.id === p.id || q.at[1] >= y) return false;
+    if (q.id === p.id) return false;
+    // A deck is a floor at its own level. Its legs reach the ground independently.
+    if (q.piece === 'deck' && q.at[1] === y) return Math.abs(q.at[0] - x) <= 2 && Math.abs(q.at[2] - z) <= 2;
+    if (q.at[1] >= y) return false;
     const dx = Math.abs(q.at[0] - x), dz = Math.abs(q.at[2] - z), top = q.at[1] + tall(q.piece);
     if (p.piece === 'chimney' && ROOFS.includes(q.piece)) return dx <= 2 && dz <= 2 && y - q.at[1] <= 4;
     const reach = ROOFS.includes(p.piece) && WALLS.includes(q.piece) ? 6 : 2;
@@ -104,7 +112,7 @@ export function applyHomeSteps(before: readonly HomePiece[], steps: readonly Hom
     const id = step.do === 'place' ? step.part.id : step.id, old = parts.find(p => p.id === id);
     let why = '';
     const opening = step.do === 'place' && (step.part.piece === 'round-door' || step.part.piece === 'amber-window') ? step.part : null;
-    const wall = opening && parts.find(q => ['log-wall', 'woven-wall', 'stone-wall'].includes(q.piece) && sameCell(q.at, opening.at));
+    const wall = opening && parts.find(q => ['log-wall', 'woven-wall', 'stone-wall', 'bark-wall'].includes(q.piece) && sameCell(q.at, opening.at));
     const replace = wall && (!agent || wall.by === by && wall.agent === agent) ? wall.id : null;
     const next = step.do === 'place' ? { ...step.part, by, ...(agent ? { agent } : {}), ...(job ? { job } : {}) } :
       !old || step.do === 'remove' ? null : step.do === 'paint' ? { ...old, paint: step.paint } : { ...old, at: step.at, turn: step.turn };

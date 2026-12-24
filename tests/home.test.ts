@@ -7,7 +7,7 @@ import { KeyValueStore, MemoryStore, Room } from '../shared/room.ts';
 import type { Store } from '../shared/room.ts';
 import { HOME, applyHomeSteps, readHomeStep, showPlot } from '../shared/home.ts';
 import type { Cell, HomeStep, Piece } from '../shared/home.ts';
-import { roofPatch, starter } from '../shared/home-starters.ts';
+import { LODGES, STARTERS, roofPatch, sketchLodge, starter, type Lodge } from '../shared/home-starters.ts';
 import { cloudStore } from '../cloud/store.ts';
 import { sqliteStore } from '../server/store.ts';
 
@@ -30,15 +30,44 @@ function town(store: Store = new MemoryStore()) {
   return { room, homes: room.ledger.homes, inbox, household, fork: () => town(store), send, see, join, first, advance, now: () => clock };
 }
 
-test('three starter lodges stand within their six-second schedule and leave one valid roof piece', () => {
-  for (const style of [0, 1, 2] as const) {
+test('six starters and four more sketches stand in six seconds and leave one valid roof piece', () => {
+  assert.equal(STARTERS, 6);
+  assert.equal(LODGES.length, 10);
+  for (const [index, name] of LODGES.entries()) {
+    const style = index as Lodge;
+    assert.equal(sketchLodge(name), style, name);
+    const t = town(), a = t.join('a');
+    t.see('a');
+    assert.equal(t.send('a', 'starter', {style}), null);
+    assert.ok(t.homes.own(a.id)?.work);
+    t.advance(6010);
+    assert.equal(t.homes.own(a.id)?.work, undefined);
     const steps = starter(style);
+    assert.ok(steps.length + 1 <= HOME.job);
+    assert.ok(steps.every(s=>readHomeStep(s)));
     const trial = applyHomeSteps([], steps, 'owner');
+    assert.equal(t.homes.own(a.id)?.parts.length, steps.length);
     assert.deepEqual(trial.refused, []);
     assert.ok(trial.parts.some(p => p.piece === 'chimney'));
     const patch = applyHomeSteps(trial.parts, [{ do: 'place', part: roofPatch(style) }], 'owner');
     assert.equal(patch.parts.length, trial.parts.length + 1);
   }
+});
+
+test('a bad starter index cannot claim a plot', () => {
+  const t = town(), a = t.join('a');
+  t.see('a');
+  for (const style of [-1, 1.5, LODGES.length]) assert.ok(t.send('a','starter',{style}));
+  assert.equal(t.homes.own(a.id), null);
+});
+
+test('stilts hold a wall at deck level, even when cut for a door, but the last support must stay', () => {
+  const built = applyHomeSteps([], [put('deck',[2,4,2],'deck'),put('wood',[2,4,4],'bark-wall'),put('door',[2,4,4],'round-door')], 'paw');
+  assert.deepEqual(built.refused, []);
+  assert.deepEqual(built.parts.map(p=>p.id), ['deck','door']);
+  assert.ok(applyHomeSteps(built.parts,[{do:'remove',id:'deck'}],'paw').refused.length);
+  assert.ok(applyHomeSteps(built.parts,[put('far',[2,4,6],'bark-wall')],'paw').refused.length);
+  assert.deepEqual(applyHomeSteps([], [put('bridge',[2,4,2],'bridge')], 'paw').refused, []);
 });
 
 test('the shared reader bounds coordinates, materials and piece kinds and the rule stops blocking a socket or making it float', () => {

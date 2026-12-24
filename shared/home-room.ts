@@ -2,7 +2,7 @@
 import { LOTS } from './far-places.ts';
 import { HOME, applyHomeSteps, homeFields, integer, letters, readCell, readHomeStep, sameCell, showPlot, workCount } from './home.ts';
 import type { Cell, HomePiece, HomePlot, HomeStep, HomeWork } from './home.ts';
-import { starter } from './home-starters.ts';
+import { LODGES, starter } from './home-starters.ts';
 import type { Lodge } from './home-starters.ts';
 import { hasBadWords, hasLink, readLine } from './words.ts';
 
@@ -163,7 +163,7 @@ export class Homes {
     const row = shown !== undefined && this.cards(shown).length < LOTS.length ? shown : this.openRow(), lot = this.free(row);
     if (!lot) return 'The next row is still opening.';
     const r = this.newRecord(owner, name, row, lot), steps = starter(style);
-    r.plot.work = { id: 'starter-' + style, name: 'Your first lodge', steps, start: now, every: 6000 / steps.length };
+    r.plot.work = { id: 'starter-v2-' + style, name: 'Your first lodge', steps, start: now, every: 6000 / steps.length };
     const w = this.watchers.get(owner);
     if (w) w.row = row;
     this.put(r, now, [[rowKey(row), [...this.cards(row), { lot, owner }]], ['homes:rows', Math.max(this.count(), row + 1)]]);
@@ -295,7 +295,7 @@ export class Homes {
   }
   act(owner: string, name: string, raw: unknown, now: number, household: string): string | null {
     const m = homeFields(raw), id = m.plot;
-    if (m.action === 'starter' && integer(m.style, 0, 2)) { this.remember(owner, now); return this.claim(owner, name, m.style as Lodge, now); }
+    if (m.action === 'starter' && integer(m.style, 0, LODGES.length - 1)) { this.remember(owner, now); return this.claim(owner, name, m.style as Lodge, now); }
     if (m.action === 'answer') return this.answer(owner, m.id, m.yes, now);
     if (!hasId(id)) return 'Choose a plot.';
     const r = this.record(id), w = this.watchers.get(owner);

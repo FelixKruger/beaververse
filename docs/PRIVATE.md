@@ -1,5 +1,17 @@
 # Private memory and the agent door
 
+## Homes
+
+On a server, the town keeps the list of plots in each row and one record for each home, separate from the town snapshot and public export. Playing alone uses this browser’s local storage instead. Clearing it can lose a solo home. Choosing a row changes what you see. Anyone visiting that row can see a lodge unless it is hidden from them. Visitors can copy its pieces, except carved ornaments. A copy keeps the original builder’s name and a link to their beaver tag.
+
+A home keeps its owner’s tag and name, row and plot, changes in order, pieces and their makers, ornaments, marked gap, present and giver, and permission to build until revoked. A paw lent for one visit, a piece you point at and an unanswered building plan live in memory only. An unanswered plan lasts at most two minutes. An accepted job includes its name, steps, builder mark and timing. The town also keeps the daily job count, the last job’s changes and the history needed for undo and redo. There is no automatic expiry for home history. **Download my creations** includes the current home, saved changes and lasting invitations.
+
+Your invited AI can read your own plot, its pieces, a plan in letters and the piece you pointed to. It needs your yes for each job. No picture of the plot is sent. The moving water and position of a water gate are local to your view.
+
+For reports the town remembers when it first knew a beaver. It keeps the reporter’s tag, a salted hash of a network address group and whether the beaver was known for at least a day. Reporting hides that home from the reporter. Three qualifying reports from different groups put up a hedge for strangers. The desk can see the reported home and count, and its decision clears the reports. The decision stays with the home.
+
+**Forget me** removes your home and its versions, your reports and invitations on other plots, gifts you left and credits on copies. Copies remain. Work you did on other homes stays under their owners’ tags, including in their history. Words already carved into a piece and copies other people took may remain.
+
 ## Town chat
 
 In a live room, typed lines and quick phrases go to that copy of town or that friends' room. The server keeps the latest 30 room lines in memory for up to 20 minutes. A new arrival can see up to ten from the last ten minutes. Hidden beavers are filtered before delivery. Turning off **Show town chat** stops other people's typed lines in open rooms at the server, including speech bubbles. Quick phrases and friends' room chat still work. Private messages between two beavers holding paws never enter room history or report context. The browser saves the setting, hidden beaver tags and whether the first-use notice was read. It does not save the chat log. Chat is unavailable in solo play.

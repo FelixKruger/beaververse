@@ -593,3 +593,37 @@ body.shaping-earth #ui .low:not(:has(.note)) { bottom: calc(6rem + var(--sab)) !
 /* On a narrow phone the camera hangs under the other pegs, so that the lantern keeps its words. */
 @media (max-width: 480px) { #ui .pegs { flex-wrap: wrap; justify-content: flex-end; max-width: 15.6rem; } #ui .snap-peg { order: 9; } }
 @media (prefers-reduced-motion: reduce) { #ui .flash, #ui .photo figure { animation: none; } #ui .flash { opacity: 0; } }
+
+/* The lodge shelf shares the cut walnut and brass edges of the town pegs. */
+#ui .home-hud { position:absolute; inset:0; z-index:7; pointer-events:none; font:600 1rem/1.2 var(--plain); color:var(--cream); }
+#ui:not(.hud) .home-hud, #ui.reading .home-hud, #ui.composing .home-hud, #ui .home-pad:empty { display:none; }
+body.building-home #ui :is(#grip,.stick,.jump,.low) { display:none; }
+body.building-home #ui .light-target { z-index:6; }
+#ui .home-hud :is(button,input,select) { pointer-events:auto; font:inherit; min-height:44px; color:inherit; }
+#ui .home-go { position:absolute; left:max(.95rem,calc(var(--sal) + .5rem)); top:68px; padding:0 .95rem; isolation:isolate; }
+#ui .home-pad { position:absolute; right:max(12px,var(--sar)); bottom:max(12px,var(--sab)); width:min(384px,calc(100% - 24px)); max-height:48dvh; overflow:auto; padding:12px 14px; pointer-events:auto; background:repeating-linear-gradient(178deg,#f6b9630a 0 1px,transparent 2px 5px),linear-gradient(#754527,#41241a); border:3px ridge #ce9354; border-radius:5px 12px 5px 10px; box-shadow:inset 0 0 0 3px #371d11,0 5px #2f1b14,0 9px 20px #160e1180; }
+#ui .home-pad p { font:500 1rem/1.25 var(--plain); margin:5px 3px; }
+#ui .home-pad button { position:relative; isolation:isolate; padding:6px 12px; }
+#ui .home-hud button:hover > .cut { filter:brightness(1.24); }
+#ui .home-hud button:active { translate:0 2px; }
+#ui .home-pad :is(button[aria-pressed=true],.home-main) .grain { fill:url(#nl-plank); }
+#ui .home-pad :is(button[aria-pressed=true],.home-main) { color:#29150d; }
+#ui .home-controls, #ui .home-tabs { display:flex; flex-wrap:wrap; align-items:center; gap:4px; }
+#ui .home-tabs { flex-wrap:nowrap; margin-top:6px; gap:1px; }
+#ui .home-tabs button { flex:1; font-size:.91rem; padding:6px 7px; }
+#ui .home-shelf { display:grid; grid-auto-flow:column; grid-auto-columns:calc(100% / 6); overflow-x:auto; margin:6px -5px 1px; padding:4px 0 1px; background:linear-gradient(#271811,#472715 50%,#a36635 51%,#ce9557 60%,#67391c 61%,#381e15 65%); box-shadow:inset 0 3px 7px #1e1009; scrollbar-width:thin; }
+#ui .home-shelf button { display:flex; flex-direction:column; align-items:center; padding:0 1px 4px; font-size:.82rem; line-height:1; min-height:84px; }
+#ui .home-shelf button[aria-pressed=true] { color:#ffe39d; background:radial-gradient(ellipse at 50% 32%,#ffd58269,transparent 74%); box-shadow:inset 0 -3px #f9ce73; }
+#ui .home-shelf canvas { width:100%; max-width:64px; height:48px; object-fit:contain; margin-bottom:6px; filter:drop-shadow(1px 2px 1px #140b08); }
+#ui .home-pad input, #ui .home-pad select { width:100%; box-sizing:border-box; color:var(--ink); background:var(--cream); border-radius:5px; padding:6px 10px; margin-top:5px; }
+#ui .home-chalk { position:absolute; inset:0; pointer-events:none; }
+#ui .home-chalk button { position:absolute; width:46px; height:46px; transform:translate(-50%,-50%); border:1px solid #fff0bf; border-radius:50%; background:#48332199; color:#fff6db; font-size:24px; box-shadow:0 0 15px #ffe9ad88; touch-action:none; }
+#ui .home-notice { position:absolute; left:50%; top:13%; transform:translateX(-50%); background:#292019e8; border-radius:10px; padding:9px 15px; text-align:center; width:max-content; max-width:80%; }
+#ui .home-notice:empty { display:none; }
+@media(max-width:600px) {
+  #ui .home-pad { width:calc(100% - 12px); right:6px; padding:8px; }
+  #ui .home-pad button { padding:4px 9px; }
+  #ui .home-tabs button { font-size:.85rem; padding:4px; }
+  #ui .home-shelf button { padding:0 1px 4px; }
+  #ui .home-go { left:max(.55rem,var(--sal)); font-size:.93rem; }
+}

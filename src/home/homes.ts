@@ -2,17 +2,20 @@ import { Plane, Raycaster, Vector2, Vector3 } from 'three';
 import { HOME, PAINTS, PIECES, ROOFS, applyHomeSteps, showPlot, tall, workCount } from '../../shared/home.ts';
 import type { Cell, HomePlot, HomeStep, Piece, Placement } from '../../shared/home.ts';
 import type { HomeAction, HomeNotice, HomeOffer } from '../../shared/home-room.ts';
-import { LODGES, roofPatch, sketchLodge, starter } from '../../shared/home-starters.ts';
+import { LODGES, STARTERS, roofPatch, sketchLodge, starter } from '../../shared/home-starters.ts';
 import type { Lodge } from '../../shared/home-starters.ts';
 import { SCALE } from '../../shared/log.ts';
 import type { ToYou } from '../../shared/protocol.ts';
 import type { Stage } from '../engine/stage.ts';
 import type { Shot } from '../play/eye.ts';
+import { drawing } from '../ui/home-drawing.ts';
 import { HomePanel } from '../ui/home-panel.ts';
 import { HOME_WORDS as words } from '../ui/home-words.ts';
 import { HomeView, homeAt, homeCell, lotOf } from './view.ts';
 
-const trays = ['Stand', 'Walls', 'Tops', 'Home', 'Water'];
+const previews = LODGES.map((_,i)=>starter(i as Lodge).flatMap(s=>s.do==='place'?[s.part]:[]));
+const patches = LODGES.map((_,i)=>roofPatch(i as Lodge));
+const trays = [words.suggest, 'Stand', 'Walls', 'Tops', 'Home', 'Water'];
 const shelf = Object.keys(PIECES).filter(p => p !== 'ornament') as Piece[];
 interface Paws {
   send: (m: HomeAction, travel?: boolean) => void;
@@ -38,7 +41,8 @@ export class HomeController {
   plots: HomePlot[] = [];
   private ownLot: string | null = null;
   private canEdit = new Set<string>();
-  private piece: Piece = 'log-wall';
+  private piece: Piece = 'planter';
+  private tint?: number;
   private style: Lodge = 0;
   private preview = 0;
   private tray = 0;
@@ -47,9 +51,9 @@ export class HomeController {
   private mark: string | null = null;
   private offer: HomeOffer | null = null;
   private next = 1;
-  private orbit = .53;
-  private pitch = .68;
-  private zoom = 9.5;
+  private orbit = .34;
+  private pitch = .17;
+  private zoom = 9;
   private workNote = '';
   private tutorialFinished = false;
   private noticeUntil = 0;
@@ -72,7 +76,6 @@ export class HomeController {
     this.stage = stage;
     this.view = new HomeView(stage);
     this.paws = paws;
-    this.panel.go.textContent = words.go;
     this.panel.go.onclick = () => this.visit();
     canvas.addEventListener('contextmenu', e => { if (this.editing || this.founding) e.preventDefault(); });
     canvas.addEventListener('pointerdown', e => this.down(e), true);
@@ -92,6 +95,7 @@ export class HomeController {
     };
     addEventListener('pointerup', endUndo);
     addEventListener('pointercancel', endUndo);
+    addEventListener('blur', endUndo);
   }
   get current(): HomePlot | undefined { return this.plots.find(p => p.owner === this.selected); }
   get here(): boolean { return this.open && (this.editing || this.founding || !!this.offer || !!this.current?.work); }
@@ -103,6 +107,7 @@ export class HomeController {
   close(): void {
     this.open = this.founding = this.editing = false;
     this.mark = null;
+    this.view.cutaway.value = false;
     this.ghostKey = '';
     this.view.ghost(undefined, []);
     this.draw();
@@ -112,7 +117,7 @@ export class HomeController {
     if (m.t === 'home-line') { this.line(m.text); return; }
     if (m.t === 'home-offer') {
       this.offer = m.offer;
-      if (m.offer) { this.open = true; this.editing = false; this.selected = m.offer.plot; }
+      if (m.offer) { this.founding = false; this.open = true; this.editing = false; this.selected = m.offer.plot; }
     } else if (m.t === 'home-row') {
       this.row = m.row; this.rows = m.rows; this.lot = m.lot; this.plots = m.plots; this.ownLot = m.yours;
       this.canEdit = new Set(m.canEdit);
@@ -127,21 +132,35 @@ export class HomeController {
       if (m.owner === this.paws.me() && m.plot && !last) {
         this.selected = m.owner; this.lot = m.plot.lot; this.ownLot = m.plot.lot; this.founding = false; this.editing = true;
       }
-      if (m.owner === this.paws.me() && last && m.plot && last.parts.length > m.plot.parts.length) {
-        const l = lotOf(m.plot.lot);
-        if (l) this.paws.note(SCALE[(m.plot.parts.length * 5) % SCALE.length]!, homeAt(l, [0, 2, 0]).toArray());
+      if (m.owner === this.selected && m.plot && last && !last.work && !m.plot.work && m.plot.rev !== last.rev) {
+        const added = m.plot.parts.find(q=>!last.parts.some(a=>a.id===q.id));
+        const lifted = last.parts.find(q=>!m.plot!.parts.some(a=>a.id===q.id));
+        const piece = added ?? lifted, lot = lotOf(m.plot.lot);
+        if (piece && lot) this.landNote(lot,piece,m.plot.parts.length,!!lifted);
+        if (this.pending && added) { this.mark = added.id; this.tray = 0; }
       }
       if (m.owner === this.paws.me() && last && m.plot && !last.parts.some(p => p.id === 'roof-patch') && m.plot.parts.some(p => p.id === 'roof-patch')) {
         this.line(words.roofReady);
+        this.mark = null;
         if (!this.tutorialFinished) { this.editing = false; this.tutorialFinished = true; }
       }
       this.pending = false;
     }
+    this.view.stakeName = this.paws.name();
     this.view.plots(this.plots, this.selected, this.current ? '' : this.lot);
     this.ghostKey = '!';
     if (!this.undoLoop) this.draw();
   }
-  refused(why: string): void { this.pending = false; this.line(why); }
+  private landNote(lot: NonNullable<ReturnType<typeof lotOf>>, piece: Placement, count: number, back = false) {
+    const at = homeAt(lot,piece.at);
+    this.view.puff(at,this.paws.clock());
+    this.paws.note(SCALE[((count+(back?1:0))*5+3)%SCALE.length]!,at.toArray());
+  }
+  refused(why: string): void {
+    this.pending = false;
+    if (this.undoLoop) { clearInterval(this.undoLoop); this.undoLoop = 0; this.draw(); }
+    this.line(why);
+  }
   private line(text: string): void { this.panel.notice.textContent = text; this.noticeUntil = performance.now() + 5000; }
   private send(step: HomeAction): void { this.paws.send(step); }
   private change(...steps: HomeStep[]): void {
@@ -170,7 +189,7 @@ export class HomeController {
     if (this.founding) {
       ui.paragraph(words.choose);
       const picks = ui.controls();
-      LODGES.forEach((name, index) => ui.button(name, () => {
+      LODGES.slice(0,STARTERS).forEach((name, index) => ui.button(name, () => {
         this.style = index as Lodge;
         this.send({ action: 'starter', style: this.style });
       }, picks));
@@ -197,7 +216,7 @@ export class HomeController {
       return;
     }
     if (p) {
-      if (p.name) ui.paragraph(p.name + '’s lodge');
+      if (p.name && !this.editing) ui.paragraph(p.name + '’s lodge');
       if (p.from) ui.paragraph(words.from(p.from));
       if (p.work) {
         ui.paragraph(p.work.agent ? p.work.name : words.building);
@@ -209,6 +228,8 @@ export class HomeController {
         return;
       }
       if (!this.editing && !p.hedge) {
+        const gate = p.parts.find(q => q.piece === 'gate');
+        if (gate) ui.button(this.view.gateOpen(gate.id) ? words.closeGate : words.gate, () => { this.view.toggle(gate.id); this.draw(); }, top);
         const seat = p.parts.find(q => q.piece === 'stump' || q.piece === 'bed'), l = lotOf(p.lot);
         if (seat && l) ui.button(words.sit, () => {
           const [x, y, z] = seat.at;
@@ -257,17 +278,32 @@ export class HomeController {
     select.addEventListener('change', () => { back.hidden = !select.value; });
   }
   private builder(p: HomePlot): void {
-    const ui = this.panel, tools = ui.controls();
+    const ui = this.panel, tools = ui.pad.firstElementChild as HTMLDivElement;
     const patch = this.patch(p);
     ui.paragraph(patch ? words.patch : words.wood(HOME.pieces - p.parts.length));
-    const back = ui.button(words.back, () => this.send({ action: 'undo', plot: p.owner }), tools);
-    back.onpointerdown = () => {
-      this.undoWait = window.setTimeout(() => {
-        this.send({ action: 'undo', plot: p.owner });
-        this.undoLoop = window.setInterval(() => this.send({ action: 'undo', plot: p.owner }), 125);
-      }, 380);
-    };
-    ui.button(words.forward, () => this.send({ action: 'redo', plot: p.owner }), tools);
+    if (p.owner === this.paws.me()) {
+      let held = false, origin = 0, forward = false;
+      const back = ui.button(words.back, () => { if (!held) this.send({action:'undo',plot:p.owner}); }, tools);
+      back.style.touchAction = 'none';
+      back.onpointerdown = e => {
+        back.setPointerCapture(e.pointerId);
+        held = forward = false;
+        origin = e.clientX;
+        this.undoWait = window.setTimeout(() => {
+          held = true;
+          const frame = () => {
+            if (!this.editing || this.current?.owner !== p.owner || this.pending) return;
+            this.pending = true;
+            this.send({action:forward?'redo':'undo',plot:p.owner});
+          };
+          frame();
+          this.undoLoop = window.setInterval(frame,165);
+        },360);
+      };
+      back.onpointermove = e => { if (held) forward = e.clientX > origin + 42; };
+      back.oncontextmenu = e => e.preventDefault();
+      ui.button(words.forward, () => this.send({ action: 'redo', plot: p.owner }), tools);
+    }
     if (patch) return;
     ui.button(words.turn, () => this.rotate(), tools);
     if (p.owner === this.paws.me() && p.parts.some(q => q.agent)) ui.button(words.takeBack, () => this.send({ action: 'take-back', plot: p.owner }), tools);
@@ -275,26 +311,48 @@ export class HomeController {
     if (this.mark) {
       const selection = p.parts.find(q => q.id === this.mark);
       if (selection) {
+        if (!selection.thing) ui.button(words.copyPiece, () => this.copy(selection), tools);
+        if (selection.piece === 'gate') ui.button(this.view.gateOpen(selection.id) ? words.closeGate : words.gate, () => { this.view.toggle(selection.id); this.draw(); }, tools);
         ui.button(words.paint, () => this.change({ do: 'paint', id: selection.id, paint: ((selection.paint ?? -1) + 1) % PAINTS.length }), tools);
         ui.button(words.remove, () => this.change({ do: 'remove', id: selection.id }), tools);
         ui.button(words.mark, () => this.send({ action: 'gap', plot: p.owner, at: selection.at }), tools);
       }
     }
-    const tabs = ui.controls();
+    const tabs = ui.controls('home-tabs');
     trays.forEach((name, i) => ui.button(name, () => { this.tray = i; this.pickShelf(0); }, tabs).setAttribute('aria-pressed', String(this.tray === i)));
     const stock = ui.controls('home-shelf');
-    for (const item of this.stock()) ui.button(PIECES[item][0], () => { this.piece = item; this.mark = null; this.ghostKey = ''; this.draw(); }, stock).setAttribute('aria-pressed', String(this.piece === item));
+    for (const [index,item] of this.stock().entries()) {
+      const button = ui.button(PIECES[item][0], () => this.pickShelf(index), stock);
+      button.prepend(drawing(item));
+      button.setAttribute('aria-pressed', String(this.piece === item));
+    }
+    const chosen = stock.querySelector('button[aria-pressed=true]') as HTMLElement | null;
+    if (chosen) stock.scrollLeft = chosen.offsetLeft-stock.offsetLeft-stock.clientWidth/2+chosen.offsetWidth/2;
   }
-  private stock(): Piece[] { return shelf.filter(p => PIECES[p][1] === trays[this.tray]); }
+  private copy(p: Placement) {
+    if (p.thing) return;
+    this.piece = p.piece; this.tint = p.paint; this.turn = p.turn; this.mark = null;
+    this.tray = trays.indexOf(PIECES[p.piece][1]); this.ghostKey = ''; this.draw();
+  }
+  private stock(): Piece[] {
+    if (this.tray) return shelf.filter(p => PIECES[p][1] === trays[this.tray]);
+    const last = this.current?.parts.at(-1)?.piece;
+    if (last && PIECES[last][1] === 'Water') return ['pool','dam-log','gate','flume','wheel','spout'];
+    if (last && PIECES[last][1] === 'Walls') return ['stick-dome','shingle','turf','amber-window','round-door','chimney'];
+    if (!last || last==='footing' || last==='deck') return ['log-wall','round-door','amber-window','round-corner','steps','post'];
+    return ['planter','lantern','bed','stump','awning','rope'];
+  }
   private pickShelf(index: number): void {
     const item = this.stock()[index];
-    if (item) { this.piece = item; this.mark = null; this.ghostKey = ''; this.draw(); }
+    if (item) { this.piece = item; this.tint = undefined; this.mark = null; this.ghostKey = ''; this.draw(); }
   }
   private id(): string { return 'paw-' + Date.now().toString(36) + '-' + this.next++; }
   private patch(p: HomePlot): Placement | null {
     const starterId = p.parts.length > 0 && p.parts[0]?.job?.startsWith('starter-') ? p.parts[0].job : '';
     if (!starterId || p.work || p.parts.some(q => q.id === 'roof-patch')) return null;
-    return roofPatch(Number(starterId.slice(-1)) as Lodge);
+    const style = Number(starterId.slice(-1)) as Lodge;
+    if (!starterId.startsWith('starter-v2-')) return {id:'roof-patch',piece:'stick-dome',at:style===1?[0,4,4]:[2,4,2],turn:0};
+    return patches[style];
   }
   private rotate(direction = 1): void {
     const q = this.current?.parts.find(q => q.id === this.mark);
@@ -314,7 +372,7 @@ export class HomeController {
     if ((e.ctrlKey || e.metaKey) && (key === 'z' || key === 'y')) this.send({ action: key === 'y' || e.shiftKey ? 'redo' : 'undo', plot: p.owner });
     else if (key === 'r') this.rotate();
     else if (key === 'x' && this.mark) this.change({ do: 'remove', id: this.mark });
-    else if (key === 'q' && this.mark) { this.piece = p.parts.find(q => q.id === this.mark)?.piece ?? this.piece; this.mark = null; this.draw(); }
+    else if (key === 'q' && this.mark) { const q = p.parts.find(q => q.id === this.mark); if (q) this.copy(q); }
     else if (/^[1-6]$/.test(key)) this.pickShelf(Number(key) - 1);
     else used = false;
     if (used) { e.preventDefault(); e.stopImmediatePropagation(); }
@@ -407,6 +465,7 @@ export class HomeController {
   private nearest(x: number, y: number): Placement | undefined {
     let distance = 50, target: Placement | undefined;
     this.buttons.forEach((b, i) => {
+      if (b.hidden) return;
       const d = Math.hypot(parseFloat(b.style.left) - x, parseFloat(b.style.top) - y);
       if (d < distance) { target = this.targets[i]; distance = d; }
     });
@@ -415,7 +474,7 @@ export class HomeController {
   private sockets(p: HomePlot): Placement[] {
     const patch = this.patch(p);
     if (patch) return [patch];
-    const q = this.hover ?? [0, 0, 4], socket = PIECES[this.piece][2];
+    const q = this.hover ?? [0, 0, 8], socket = PIECES[this.piece][2];
     const out: Placement[] = [];
     const step = this.free ? 1 : 4;
     const x = Math.round(q[0] / step) * step, z = Math.round(q[2] / step) * step;
@@ -425,7 +484,7 @@ export class HomeController {
     const want = ROOFS.includes(this.piece) || this.piece === 'chimney' ? [...tries.map(([x, , z]): Cell => [x, this.piece === 'chimney' ? 7 : 4, z]), ...tries] : tries;
     for (const at of want) {
       if (out.length >= 6) break;
-      const part: Placement = { id: 'chalk', piece: this.piece, at: [...at], turn: this.turn };
+      const part: Placement = { id: 'chalk', piece: this.piece, at: [...at], turn: this.turn, paint:this.tint };
       if (!this.free && socket === 'edge') part.at[this.turn % 12 === 6 ? 0 : 2] += 2;
       if (applyHomeSteps(p.parts, [{ do: 'place', part }], p.owner).refused.length === 0) out.push(part);
     }
@@ -435,7 +494,8 @@ export class HomeController {
     this.panel.el.hidden = !visible;
     document.body.classList.toggle('building-home', visible && this.open);
     this.view.visible(visible);
-    this.view.chalk.visible = visible;
+    this.view.cutaway.value = false;
+    this.view.chalk.visible = visible && !!this.view.chalk.geometry.attributes.position;
     if (!visible) { this.view.rain(undefined); return; }
     const now = this.paws.clock(), p = this.current, lot = lotOf(p?.lot ?? this.lot);
     this.view.rain(lot, p && !p.work ? this.patch(p) : null);
@@ -444,23 +504,33 @@ export class HomeController {
     if (!this.here || !lot) { this.ghost(lot, [], []); return; }
     if (p?.work) {
       const count = workCount(p.work, now), key = p.work.id + ':' + p.work.start + ':' + count;
-      if (key !== this.workNote && count) { this.workNote = key; this.paws.note(SCALE[(count * 5 + 3) % SCALE.length]!, homeAt(lot, [0, 2, 0]).toArray()); }
+      if (key !== this.workNote && count) {
+        this.workNote = key;
+        const step = p.work.steps[count-1];
+        if (step.do === 'place') this.landNote(lot,step.part,count);
+      }
       if (p.work.agent && this.editing) { const sockets = this.sockets({ ...p, parts: showPlot(p, now) }); this.ghost(lot, sockets, sockets); }
       else this.ghost(lot, [], []);
     } else if (this.offer) {
       this.ghost(lot, this.offer.steps.flatMap(s => s.do === 'place' ? [s.part] : []), []);
     } else if (this.founding) {
-      const style = Math.floor((performance.now() - this.preview) / 2350) % 3 as Lodge;
-      this.ghost(lot, starter(style).flatMap(s => s.do === 'place' ? [s.part] : []), []);
+      const style = Math.floor((performance.now() - this.preview) / 2350) % STARTERS as Lodge;
+      this.ghost(lot, previews[style], []);
     } else if (p && this.editing && !this.drag?.lifted) {
       const sockets = this.sockets(p);
       this.ghost(lot, sockets, sockets);
+      const target = sockets[0];
+      if (target && Math.abs(target.at[2]) < 7 && !this.patch(p)) {
+        this.view.sight.value.copy(homeAt(lot,target.at)).y += .38;
+        this.view.cutaway.value = true;
+      }
     }
+    const pad = this.panel.pad.getBoundingClientRect();
     this.buttons.forEach((b, i) => {
       const part = this.targets[i];
       if (!part) return;
       const [x, y, z] = this.screen(homeAt(lot, [part.at[0], part.at[1] + .3, part.at[2]]));
-      b.hidden = z < -1 || z > 1 || x < 25 || x > innerWidth - 25 || y < 25 || y > innerHeight - this.panel.pad.offsetHeight - 14;
+      b.hidden = z < -1 || z > 1 || x < 25 || x > innerWidth - 25 || y < 25 || y > innerHeight - 25 || x > pad.left-26 && y > pad.top-26;
       b.style.left = x + 'px'; b.style.top = y + 'px';
     });
   }
@@ -468,7 +538,7 @@ export class HomeController {
     const key = JSON.stringify([lot?.id, chalk, targets.length]);
     if (key === this.ghostKey) return;
     this.ghostKey = key;
-    this.view.ghost(lot, chalk);
+    this.view.ghost(lot, chalk, this.founding);
     this.targets = targets;
     this.panel.chalk.replaceChildren();
     this.buttons = targets.map(p => {
@@ -481,9 +551,23 @@ export class HomeController {
     if (!this.open) return null;
     const lot = lotOf(this.current?.lot ?? this.lot);
     if (!lot) return null;
-    const to = homeAt(lot, this.stage.camera.aspect < .8 ? [0, 1, 2] : [0, 2, 1]), angle = lot.yaw + this.orbit;
-    const scale = this.stage.camera.aspect < .8 ? 1.25 : 1;
-    const reach = this.zoom * scale;
-    return { to, at: to.clone().add(new Vector3(Math.sin(angle) * reach, this.pitch * reach, Math.cos(angle) * reach)), hold: 9 };
+    const phone = this.stage.camera.aspect < .8, plot = this.current;
+    const work = plot?.work ?? this.offer;
+    const preview = this.founding ? previews[Math.floor((performance.now() - this.preview) / 2350)%STARTERS] : [];
+    const parts = work ? [...(plot?.parts ?? []),...work.steps.flatMap(s=>s.do==='place'?[s.part]:[])] : plot?.parts ?? preview;
+    const high = Math.max(7,...parts.map(p=>p.at[1]+tall(p.piece))) * .5;
+    const wide = Math.max(4,...parts.map(p=>Math.abs(p.at[0])*.5+1));
+    const patch = plot && this.editing && this.patch(plot);
+    const reach = Math.max(this.zoom,high*1.55,wide*1.88) * (phone ? 1.62 : 1);
+    const lift = phone ? this.panel.pad.offsetHeight / innerHeight * reach * .61 : 0;
+    const to = homeAt(lot,[0,high*.9-lift*2-(this.editing && !patch ? 1.45 : 0),1]), angle = lot.yaw+this.orbit;
+    // Keep the work beside the shelf on a wide screen and above it in portrait.
+    if (!phone) {
+      const offset = this.panel.pad.offsetWidth / innerHeight * reach * .39;
+      to.x += Math.cos(angle)*offset;
+      to.z -= Math.sin(angle)*offset;
+    }
+    const pitch = this.pitch + (patch || this.editing && !work ? .31 : 0) + lift/reach;
+    return { to, at: to.clone().add(new Vector3(Math.sin(angle) * reach, pitch * reach, Math.cos(angle) * reach)), hold: 9 };
   }
 }

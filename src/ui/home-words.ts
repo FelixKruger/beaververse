@@ -1,9 +1,10 @@
 export const HOME_WORDS = {
+  empty: 'Find my home', copyPiece: 'Copy', suggest: 'Next', gate: 'Lift gate', closeGate: 'Shut gate',
   stakeName: (name: string) => name + '’s plot',
   go: 'Find my home', done: 'Done', build: 'Build', stake: 'Your stake', choose: 'Pick a lodge',
   building: 'Your lodge is going up.', patch: 'Rain is coming through. Tap the chalk to close the roof.',
   chalk: 'Place here', back: 'Undo', forward: 'Redo', turn: 'Turn', free: 'Free paw', sketch: 'Sketch a lodge',
-  sketchHint: 'Try “a long lodge” or “a lodge for two”.', wood: (n: number) => n + ' pieces left',
+  sketchHint: 'Try mill, tree, crooked stack or orchard.', wood: (n: number) => n + ' pieces left',
   goAhead: 'Build it', decline: 'Not quite', stop: 'Hold on', takeBack: 'Take back this job',
   say: 'Say something', buildBeside: 'Build beside it', myRow: 'My row',
   previous: 'Previous row', next: 'Next row', paint: 'Stain', remove: 'Lift out',

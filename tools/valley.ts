@@ -188,6 +188,21 @@ export async function valley(page: Page, folder: string, phone: boolean, flags: 
         canvas.getContext('2d')!.drawImage(s.gl.domElement,0,0,canvas.width,canvas.height);
         const jpg=canvas.toDataURL('image/jpeg', .94);
         const total=s.gl.info.render.calls;
+        let damCalls=0;
+        if (name==='hole' || name==='wall' || name==='crestwalk') {
+          const pieces = ['dam-gap','repairs','old-bath','wet-clay'].map(n=>wilds.patches.group.getObjectByName(n)).filter(p=>!!p);
+          if (!pieces.some(p=>p.name==='dam-gap')) throw Error('Missing Old Dam');
+          const restore: (()=>void)[] = [];
+          for (const part of pieces) part.traverse(o=>{
+            const before=o.onBeforeRender, shadow=o.onBeforeShadow;
+            o.onBeforeRender=()=>{damCalls++;};
+            o.onBeforeShadow=()=>{damCalls++;};
+            restore.push(()=>{o.onBeforeRender=before; o.onBeforeShadow=shadow;});
+          });
+          draw(await frame(),0);
+          for (const fn of restore) fn();
+          if (location.search.includes('q=low') && (damCalls<1 || damCalls>6)) throw Error('Old Dam draws: '+damCalls);
+        }
         wilds.patches.group.visible=false;
         draw(await frame(),0);
         const patchCalls=total-s.gl.info.render.calls;
@@ -218,7 +233,7 @@ export async function valley(page: Page, folder: string, phone: boolean, flags: 
         s.before.splice(0, s.before.length, ...old);
         s.setHour = setHour;
         const pct = (a: number[], k: number) => +a.sort((a,b) => a-b)[Math.floor((a.length-1)*k)].toFixed(2);
-        return { jpg, strip, calls, patchCalls, valleyCalls, triangles, frames: times.length, submitMs: pct(times, .5), p95: pct(times, .95), worstMs: pct(times, 1), frameMs: pct(gaps, .5), gapMs: pct(gaps, 1) };
+        return { jpg, strip, calls, damCalls, patchCalls, valleyCalls, triangles, frames: times.length, submitMs: pct(times, .5), p95: pct(times, .95), worstMs: pct(times, 1), frameMs: pct(gaps, .5), gapMs: pct(gaps, 1) };
       }, { name, pos, hour, seconds, fill: Number(arg('fill') || 0) });
       const { jpg, strip, ...counts } = stats;
       if (strip) writeFileSync(join(out, name+'-walk.jpg'), Buffer.from(strip.split(',')[1], 'base64'));
