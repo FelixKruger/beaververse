@@ -1,0 +1,41 @@
+{
+  "v": 1,
+  "kind": "quest",
+  "id": "the-sofa",
+  "zone": "whitetooth",
+  "name": "The Sofa",
+  "who": "the-sofa",
+  "at": "sofa/giver",
+  "ask": [
+    "Forty years facing a wall. I want the view from Whitetooth Top.",
+    "Push or slap me up. Leave me when you tire; the next beaver helps."
+  ],
+  "do": "Get the sofa to Whitetooth Top, then ride it down.",
+  "steps": [
+    { "do": "carry", "what": "the-sofa", "to": "peak/land", "r": 10, "say": "Push, carry or slap the sofa up to the top." },
+    { "do": "show", "at": "peak/land", "r": 12, "what": "the-sofa", "beats": 10, "say": "Sit down on it. Look." },
+    { "do": "ride", "what": "the-sofa", "say": "Push off. All the way down." }
+  ],
+  "missed": [
+    "Slid back three metres! Brace behind my leg next time.",
+    "Rock caught my springs. Slap me sideways off it.",
+    "Flipped me on my back! Tip me upright first."
+  ],
+  "almost": "I see clouds! One last heave onto the flat top!",
+  "done": "Worth every creak. Hold tight — we are riding straight down!",
+  "gives": {
+    "souvenir": {
+      "name": "Green Sofa Button",
+      "line": "Popped off on the ride down. Your name stays under the cushion.",
+      "look": { "v": 1, "kind": "hat", "name": "Green Sofa Button", "habits": [], "parts": [
+        {"s": "rod", "p": [0, 0.09, 0], "z": [0.36, 0.1, 0.36], "c": "#61935c", "m": "cloth"},
+        {"s": "ring", "p": [0, 0.13, 0], "z": [0.34, 0.05, 0.34], "c": "#f2c25a", "m": "brass"},
+        {"s": "ball", "p": [-0.05, 0.15, 0.05], "z": [0.05, 0.03, 0.05], "c": "#24402f"},
+        {"s": "ball", "p": [0.05, 0.15, 0.05], "z": [0.05, 0.03, 0.05], "c": "#24402f"},
+        {"s": "ball", "p": [-0.05, 0.15, -0.05], "z": [0.05, 0.03, 0.05], "c": "#24402f"},
+        {"s": "ball", "p": [0.05, 0.15, -0.05], "z": [0.05, 0.03, 0.05], "c": "#24402f"}
+      ] }
+    },
+    "saying": "hauled a sofa up a peak"
+  }
+}

@@ -173,6 +173,8 @@ export class Town implements Ground {
     }
     this.group.visible = on; valleyMaps.uValley.value = on && !!this.wilds; this.wilds?.patches.lit(on); if (on) this.wild.land.use(); for (const l of this.parts.flatMap((p) => p.lamps ?? [])) { const i = this.stage.lamps.indexOf(l); if (on && i < 0) this.stage.lamps.push(l); if (!on && i >= 0) this.stage.lamps.splice(i, 1); } }
 
+  /** Set by whoever plays at the nest. */
+  breath?: (x: number, z: number) => number;
   water(x: number, z: number): number | null {
     if (inPond(x, z, -0.05)) return this.pond?.surface(x, z) ?? POND.water;
     const dx = x - DAM.x, dz = z - DAM.z, r = Math.hypot(dx, dz);

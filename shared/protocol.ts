@@ -13,6 +13,8 @@ export const PROTOCOL = 3;
 export const MODES = ['stand', 'walk', 'run', 'swim', 'air', 'flail', 'flop', 'ride', 'hold', 'rear', 'slap', 'sit', 'chew', 'carry', 'shove', 'wave', 'shake', 'dizzy',
   // Out in the valley: on the belly, slipping back down a face, rolling to a stop, under a leaf, sitting in a sling, thrown by one, carried by a cloud.
   'slide', 'slip', 'roll', 'glide', 'nest', 'fling', 'drift',
+  // Flat on the planks, and sitting on something that may go anywhere.
+  'lie', 'lounge',
   // Sitting on a hole in the dam.
   'plug',
   // Hanging from a thread by the teeth, and leaning over the valley in the nest with a paw in it.
@@ -42,6 +44,7 @@ export interface Offer { id: string; what: 'log' | 'thing' | 'hat' | 'isle'; slo
 export interface News { kind: 'answered' | 'raised' | 'changed' | 'hung' | 'thrown' | 'built' | 'visited'; at: number; text: string; go?: [number, number, number] }
 
 export type ToRoom =
+  | ({ t: 'quest' } & import('./quest-room.ts').QuestAct)
   | ({ t: 'home'; travel?: boolean } & import('./home-room.ts').HomeAction)
   | ({ t: 'leak' } & import('./leak-room.ts').LeakAction)
   | { t: 'chat-show'; yes: boolean }
@@ -57,6 +60,9 @@ export type ToRoom =
   | { t: 'wish-paw'; id: string }
   | { t: 'folk'; what: 'talk' | 'hide' | 'tag' | 'stop'; text?: string }
   | { t: 'hello'; v: number; key: string | null; name: string | null; coat: Coat | null; room: string | null; hidden?: string[]; chat?: boolean; /** The code of a "Come to me" link. */ come?: string | null }
+  /** A paw in the valley, from the nest. Without a place, it is out again. */
+  | { t: 'reach'; x?: number; z?: number; press?: number; puff?: number; lean?: number }
+  | { t: 'gust'; x: number; z: number; a: number; power: number }
   | { t: 'move'; at: [number, number, number]; yaw: number; mode: Mode; vy: number; pitch?: number }
   /** Several steps in one message, oldest first. `ms` is how long ago each one was. A message costs the town the same however many steps are in it. */
   | { t: 'path'; p: Step[] }
@@ -91,6 +97,7 @@ export type ToRoom =
   | { t: 'ping'; at: number };
 
 export type ToYou =
+  | ({ t: 'quest' } & import('./quest-room.ts').QuestNews)
   | import('./home-room.ts').HomeNotice
   | { t: 'home-land'; at: [number, number, number]; yaw: number }
   | import('./leak-room.ts').LeakNews
@@ -110,6 +117,10 @@ export type ToYou =
   | { t: 'join'; person: Person }
   | { t: 'leave'; id: string }
   /** `ago` is how old the step already was when it was sent, in milliseconds. */
+  /** Somebody at the nest has a paw in the valley. Without a place, it has been taken out. */
+  | { t: 'reach'; id: string; x?: number; z?: number; press?: number; puff?: number; lean?: number }
+  /** Somebody up there has blown. */
+  | { t: 'gust'; by: string; x: number; z: number; a: number; power: number }
   | { t: 'moves'; m: [id: string, x: number, y: number, z: number, yaw: number, mode: number, vy: number, pitch?: number, ago?: number][] }
   /** How often to send steps, in milliseconds: often beside others, seldom when nobody is near. */
   | { t: 'pace'; every: number }

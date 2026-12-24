@@ -9,6 +9,9 @@ import { agentFetch } from './http.ts';
 import { oauthPath } from '../server/oauth.ts';
 import seed from './seed.json';
 import charter from './charter.json';
+import quests from './quests.json';
+import { openBook } from '../shared/quest-room.ts';
+openBook(quests);
 interface Env { AI?: { run(model: string, request: import('../server/talk.ts').ModelRequest): Promise<unknown> }; FOLK_BRAIN?: string; FOLK_DAILY?: string; ARCHITECT_BRAIN?: string; ARCHITECT_DAILY?: string; TOWN: DurableObjectNamespace<Town>; ASSETS: Fetcher; ALLOWED_ORIGINS?: string; OWNER_KEY?: string; LOCAL?: string }
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...SECURITY, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 export default {

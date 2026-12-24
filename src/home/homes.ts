@@ -1,4 +1,5 @@
 import { Plane, Raycaster, Vector2, Vector3 } from 'three';
+import { LOTS } from '../../shared/far-places.ts';
 import { HOME, PAINTS, PIECES, ROOFS, applyHomeSteps, showPlot, tall, workCount } from '../../shared/home.ts';
 import type { Cell, HomePlot, HomeStep, Piece, Placement } from '../../shared/home.ts';
 import type { HomeAction, HomeNotice, HomeOffer } from '../../shared/home-room.ts';
@@ -97,6 +98,8 @@ export class HomeController {
     addEventListener('pointercancel', endUndo);
     addEventListener('blur', endUndo);
   }
+  /** Where your own plot lies, for the map. */
+  get mine(): readonly [number, number] | null { const l = LOTS.find(q => q.id === this.ownLot); return l ? [l.x, l.z] : null; }
   get current(): HomePlot | undefined { return this.plots.find(p => p.owner === this.selected); }
   get here(): boolean { return this.open && (this.editing || this.founding || !!this.offer || !!this.current?.work); }
   visit(owner?: string, row?: number): void {

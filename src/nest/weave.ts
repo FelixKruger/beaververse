@@ -29,7 +29,7 @@ const landEnd = (a: number, edge: number): number => { const x = HEART[0] + Math
 
 /** Sticks laid round and round, each a little askew, from the bottom of the cup to its brim. */
 function* cup(kit: Kit): Generator<void> {
-  kit.turned([[0.2, -0.98], [1.5, -0.95], [2.15, -0.7], [2.52, -0.34], [2.58, -0.16], [PERCH.to - 0.05, -0.12], [PERCH.from - 0.04, -0.125], [HOLLOW + 0.1, -0.02], [HOLLOW + 0.03, -0.06], [HOLLOW - 0.01, -0.3], [HOLLOW - 0.2, -0.44], [0.1, -0.46]], DARK, LOW ? 30 : 44);
+  kit.turned([[0.2, -0.98], [1.5, -0.95], [2.15, -0.7], [2.52, -0.38], [2.62, -0.24], [PERCH.to - 0.02, PERCH.y - 0.055], [PERCH.from - 0.02, PERCH.y - 0.055], [HOLLOW + 0.13, PERCH.y - 0.02], [HOLLOW + 0.1, -0.02], [HOLLOW + 0.03, -0.06], [HOLLOW - 0.01, -0.3], [HOLLOW - 0.2, -0.44], [0.1, -0.46]], DARK, LOW ? 30 : 44);
   const n = LOW ? 120 : 250;
   for (let i = 0; i < n; i++) {
     const u = kit.r(), low = Math.pow(u, 0.8), y0 = lerp(-0.86, 0.0, low), r0 = lerp(1.85, PERCH.to + 0.06, Math.pow(low, 0.62)) + kit.r(-0.05, 0.12), a0 = kit.r(0, TAU), long = kit.r(0.42, 1.12), rise = kit.r(-0.11, 0.13), out = kit.r(-0.09, 0.14), w = kit.r(0.012, 0.034), pts: V3[] = [];
@@ -90,15 +90,25 @@ function moss(kit: Kit): void {
   }
   for (let j = 0; j <= out; j++) for (let m = 0; m < 3; m++) { const p = j * row * 3 + m, q = (j * row + around) * 3 + m, v = nrm[p]! + nrm[q]!; nrm[p] = v; nrm[q] = v; }
   for (let i = 0; i < nrm.length; i += 3) { const l = Math.hypot(nrm[i]!, nrm[i + 1]!, nrm[i + 2]!) || 1; nrm[i]! /= l; nrm[i + 1]! /= l; nrm[i + 2]! /= l; }
-  kit.tris(pos, nrm, uv, idx, { color: '#ffffff', kind: 'leaf' }, col);
+  kit.tris(pos, nrm, uv, idx, { color: '#ffffff', kind: 'plain', moss: 0.42 }, col);
+  // Down: white, soft and piled up where the river falls. From the valley it is the sea of cloud under the end of the world.
+  for (let i = 0; i < (LOW ? 34 : 78); i++) { const a = kit.r(-0.98, 0.98), edge = landEdge(a), r = lerp(edge + 0.02, HOLLOW + 0.02, Math.pow(kit.r(), 0.8)), s = kit.r(0.045, 0.125), y = lerp(-0.3, -0.12, smoothstep(edge, HOLLOW, r)); kit.rock(Math.sin(a) * r, y, Math.cos(a) * r, s * 1.15, s * 0.72, s, { color: mixHex('#f6efe2', '#f3d9cf', kit.r(0, 0.7)).map((v) => v * 1.45) as V3, kind: 'plain', vary: 0.03 }, LOW ? 5 : 7); }
+  // And small green things that grow in moss.
+  for (let i = 0; i < (LOW ? 110 : 330); i++) {
+    const side = kit.r() < 0.5 ? 1 : -1, a = side * kit.r(1.02, 2.45), edge = landEdge(a), u = kit.r(0.06, 0.94), r = lerp(edge, HOLLOW + 0.1, u), k = Math.min(around - 1, Math.max(0, Math.round(((a + Math.PI) / TAU) * around))), j = Math.round(u * out), y = pos[(j * row + k) * 3 + 1]!;
+    if (r - edge < 0.01) continue;
+    const x = Math.sin(a) * r, z = Math.cos(a) * r, tall = kit.r(0.025, 0.075), c = mixHex('#5f7f2c', '#b4a83f', kit.r());
+    for (let b = 0; b < 3; b++) { const q = kit.r(0, TAU), l = tall * kit.r(0.6, 1), w = 0.0055, dx = Math.cos(q), dz = Math.sin(q); kit.tris([x - dz * w, y - 0.004, z + dx * w, x + dz * w, y - 0.004, z - dx * w, x + dx * l * 0.45, y + l, z + dz * l * 0.45], [0, 1, 0, 0, 1, 0, 0, 1, 0], [0, 0, 1, 0, 0.5, 1], [0, 1, 2], { color: c, kind: 'leaf', vary: 0.12 }); }
+  }
 }
 /** One small curled feather, lying wherever it landed. */
 function feather(kit: Kit, x: number, y: number, z: number, yaw: number, s: number, tilt: number): void {
   kit.at(x, y, z, yaw, () => {
     const pos: number[] = [], nrm: number[] = [], uv: number[] = [], idx: number[] = [], n = 7;
     for (let i = 0; i <= n; i++) { const t = i / n, w = 0.24 * Math.sin(Math.PI * Math.pow(t, 0.7)) + 0.012, up = 0.34 * t * t; for (const k of [-1, 0, 1]) { pos.push(k * w, up + Math.abs(k) * 0.05, t); nrm.push(-k * 0.3, 0.95, -0.4 * t); uv.push(t, k); } }
-    for (let i = 0; i < n; i++) for (const k of [0, 1]) { const o = i * 3 + k; idx.push(o, o + 3, o + 1, o + 1, o + 3, o + 4, o, o + 1, o + 3, o + 1, o + 4, o + 3); }
-    kit.tris(pos, nrm, uv, idx, { color: DOWN, kind: 'cloth', vary: 0.07 });
+    for (let i = 0; i < n; i++) for (const k of [0, 1]) { const o = i * 3 + k; idx.push(o, o + 3, o + 1, o + 1, o + 3, o + 4); }
+    kit.tris(pos, nrm, uv, idx, { color: DOWN, kind: 'cloth', vary: 0.05 });
+    kit.tube([[0, 0.004, -0.16], [0, 0.012, 0.1], [0, 0.35 * 0.36 + 0.012, 0.6], [0, 0.345, 0.97]], (t) => 0.014 * (1.1 - t), { color: '#d8cbb2', kind: 'skin' }, 4, false);
   }, tilt, 0, s);
 }
 function feathers(kit: Kit): void {
@@ -132,16 +142,16 @@ export function things(kit: Kit): void {
   for (const [dx, dz, y] of [[0.03, 0.02, 0.055], [-0.04, 0.03, 0.06], [0.0, -0.045, 0.075], [0.045, -0.03, 0.09]] as const) biscuit(kit, [tin[0] + dx, tin[1] + y, tin[2] + dz], 0.052, 1.45, 0.4 + dx * 20);
   kit.at(tin[0] - 0.13, tin[1] + 0.055, tin[2] + 0.1, 0.8, () => { kit.turned([[0, 0.012], [0.134, 0.01], [0.136, -0.012], [0.128, -0.012], [0.126, 0.002], [0, 0.002]], { color: '#4e6f86', kind: 'brass', vary: 0.03 }, 18); }, 1.15);
   // A crooked stick with a lantern, so that she can see what she is doing at night.
-  const post = by(-0.13, PERCH.to - 0.12), top: V3 = [post[0] * 0.93, PERCH.y + 1.16, post[2] * 0.93];
+  const post = by(0.46, PERCH.to - 0.12), top: V3 = [post[0] * 0.93, PERCH.y + 1.16, post[2] * 0.93];
   kit.tube(curve([post, [post[0] * 1.03, PERCH.y + 0.6, post[2] * 1.03], [post[0] * 0.99, PERCH.y + 1.12, post[2] * 0.99], top], 4), (t) => 0.028 - 0.012 * t, STICKS[1]!, 6);
   kit.tube([top, [top[0], top[1] - 0.09, top[2]]], 0.006, { color: '#4a3a2c' }, 4, false);
   kit.lantern(top[0], top[1] - 0.08, top[2], 0.46, 0.05, '#ffbf62', 6);
   // A bunting she once started and never finished.
-  const b = by(-0.62, PERCH.to - 0.1);
+  const b = by(-0.78, PERCH.to - 0.06);
   kit.log(b, [b[0], b[1] + 0.8, b[2]], 0.02, 0.014, STICKS[3]!, 5);
-  const line = sag([post[0] * 0.995, PERCH.y + 1.02, post[2] * 0.995], [b[0], b[1] + 0.78, b[2]], 0.12, 10);
+  const line = sag([post[0] * 0.995, PERCH.y + 1.02, post[2] * 0.995], [b[0], b[1] + 0.78, b[2]], 0.2, 15);
   kit.tube(line, 0.005, { color: '#d9c9a5' }, 4, false);
-  line.slice(1, 8).forEach((p, i) => { const q = line[i + 2]!, m: V3 = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2], c = ['#c4513a', '#e0b04a', '#5f8a7d', '#e9dcc2'][i % 4]!; kit.tris([p[0], p[1], p[2], q[0], q[1], q[2], m[0], m[1] - 0.12, m[2]], [0, 0, 1, 0, 0, 1, 0, 0, 1], [0, 0, 1, 0, 0.5, 1], [0, 1, 2, 0, 2, 1], { color: c, kind: 'cloth', vary: 0.06 }); });
+  line.slice(1, 13).forEach((p, i) => { const q = line[i + 2]!, m: V3 = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2], c = ['#c4513a', '#e0b04a', '#5f8a7d', '#e9dcc2'][i % 4]!; kit.tris([p[0], p[1], p[2], q[0], q[1], q[2], m[0], m[1] - 0.12, m[2]], [0, 0, 1, 0, 0, 1, 0, 0, 1], [0, 0, 1, 0, 0.5, 1], [0, 1, 2, 0, 2, 1], { color: c, kind: 'cloth', vary: 0.06 }); });
 }
 /** Round, golden, a hole in the middle, eight holes from a fork. */
 export function biscuit(kit: Kit, p: V3, r: number, pitch = 0, yaw = 0): void {
@@ -169,7 +179,7 @@ function* plait(kit: Kit): Generator<void> {
     if (k % 3 === 2) yield;
   }
   // Moss cushions, and flowers that came with the moss.
-  const petal = (p: V3, s: number, c: string) => { const yaw = kit.r(0, TAU), tilt = kit.r(-0.5, 0.5); kit.at(p[0], p[1], p[2], yaw, () => { for (let i = 0; i < 5; i++) { const a = (i / 5) * TAU, b = a + 0.42, d = a - 0.42; kit.tris([0, 0, 0, Math.sin(d) * s, 0.25 * s, Math.cos(d) * s, Math.sin(a) * s * 1.35, 0.32 * s, Math.cos(a) * s * 1.35, Math.sin(b) * s, 0.25 * s, Math.cos(b) * s], [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], [0, 0, 0, 1, 1, 1, 1, 0], [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2], { color: c, kind: 'cloth', vary: 0.03 }); } kit.rock(0, 0.012, 0, s * 0.3, s * 0.22, s * 0.3, { color: '#e2b03a', kind: 'skin' }, 3); }, tilt, tilt * 0.6); };
+  const petal = (p: V3, s: number, c: string) => { const yaw = kit.r(0, TAU), tilt = kit.r(-0.5, 0.5); kit.at(p[0], p[1], p[2], yaw, () => { for (let i = 0; i < 5; i++) { const a = (i / 5) * TAU, b = a + 0.42, d = a - 0.42; kit.tris([0, 0, 0, Math.sin(d) * s, 0.25 * s, Math.cos(d) * s, Math.sin(a) * s * 1.35, 0.32 * s, Math.cos(a) * s * 1.35, Math.sin(b) * s, 0.25 * s, Math.cos(b) * s], [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], [0, 0, 0, 1, 1, 1, 1, 0], [0, 1, 2, 0, 2, 3], { color: c, kind: 'cloth', vary: 0.03 }); } kit.rock(0, 0.012, 0, s * 0.3, s * 0.22, s * 0.3, { color: '#e2b03a', kind: 'skin' }, 3); }, tilt, tilt * 0.6); };
   for (let i = 0; i < (LOW ? 16 : 30); i++) {
     const inner = i % 3 === 0, a = kit.r(0, TAU);
     if (Math.abs(Math.atan2(Math.sin(a - NAN.a), Math.cos(a - NAN.a))) < 0.75 && inner) continue;

@@ -27,6 +27,8 @@ export interface Ground {
   inside(x: number, z: number): boolean;
   gravity: number;
   springs?: boolean;
+  /** Extra lift here from somebody who is blowing, in metres a second. */
+  breath?(x: number, z: number): number;
   /** The far valley, where slopes are steep, snow slides, water runs and wind rises. */
   out?: Outside;
 }
@@ -79,6 +81,8 @@ export class Me {
   /** gate: holding the lake back. ride: on the flume. free: anywhere. held: a scene has you, such as chewing. nest and slung: a sling has you. drift: a cloud has you. */
   state: 'gate' | 'ride' | 'free' | 'held' | 'nest' | 'slung' | 'drift' = 'gate';
   carrying = false;
+  /** Metres a second with whatever it has hold of, if that is not a log. */
+  pace = 0;
   sitting = false;
   /** Seconds the button has been down, or null. */
   holding: number | null = null;
@@ -94,6 +98,8 @@ export class Me {
   above = 0;
   /** Up in the treetop, or on the way down from there: the leaf opens here too, whatever Bramble says about wings in town. */
   high = false;
+  /** How briskly it walks here. In a small place full of teacups nobody runs. */
+  brisk = 1;
   /** The sling or the cloud that has it, and for how long. */
   slung: { q: Throw; t: number } | null = null;
   drifting: { d: Drift; t: number } | null = null;
@@ -404,6 +410,7 @@ export class Me {
     const dir = now > 0.5 ? turnTo(Math.atan2(this.vel.x, this.vel.z), this.yaw, 1 - Math.exp(-3.4 * dt)) : this.yaw;
     this.vel.x = Math.sin(dir) * v; this.vel.z = Math.cos(dir) * v;
     let sink = -(LEAF.sink + LEAF.dive * Math.max(0, along) + Math.abs(side) * 0.5);
+    sink += ground.breath?.(this.at.x, this.at.z) ?? 0;
     if (wind) { sink += wind.up; this.at.x += wind.x * 2.4 * dt; this.at.z += wind.z * 2.4 * dt; }
     this.vel.y += (sink - this.vel.y) * (1 - Math.exp(-(this.vel.y < sink ? 4.2 : 2.6) * dt));
     let [x, z] = walk.slide(this.at.x + this.vel.x * dt, this.at.z + this.vel.z * dt, this.at.y);
@@ -497,6 +504,12 @@ export class Me {
     this.at.set(x, y, z); this.vel.set(0, 0, 0); this.yaw = yaw; this.state = 'free'; this.grounded = true; this.swimming = false; this.flail = false; this.seek = null; this.speedAlong = 0;
   }
   climbOnto(s: Stump | null): void { this.seek = s; }
+  /** Somebody or something else moves it for a while. */
+  hold(mode: Mode): void {
+    if (this.sliding) this.on.slide?.(false);
+    this.place(this.at.x, this.at.y, this.at.z, this.yaw);
+    this.state = 'held'; this.mode = mode; this.sitting = false; this.holding = null;
+  }
   /** Out of the clouds, head first, with a leaf at the ready. */
   dropIn(x: number, y: number, z: number, yaw: number, down = 16): void {
     this.place(x, y, z, yaw);
@@ -550,7 +563,7 @@ export class Me {
     const rooted = this.holding !== null || this.slapping > 0.12 || this.dizzy > 0 || this.sitting;
     if ((rooted && !this.swimming) || this.rolling > 0) push = 0;
     this.rolling = Math.max(0, this.rolling - dt);
-    const top = this.swimming ? SWIM : this.carrying ? CARRY : RUN;
+    const top = (this.swimming ? SWIM : this.pace || (this.carrying ? CARRY : RUN)) * this.brisk;
     const target = push * top, was = this.yaw;
     if (push > 0.05 && !this.diving) this.yaw = turnTo(this.yaw, heading, 1 - Math.exp(-(this.inAir ? 4 : 12) * dt));
     // Standing on a stump, a beaver faces whoever it is playing with.

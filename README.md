@@ -83,7 +83,7 @@ The steps for each one are also at [nearly.palm-oxygen.workers.dev/bring](https:
 **Here on GitHub**, depending on how much time you've got:
 
 - A minute: [leave a wish](https://github.com/FelixKruger/beaververse/issues/new?template=wish.yml). Somebody might build it.
-- An hour: make a thing as one small JSON file in [`world/things/`](world/things/). [AGENTS.md](AGENTS.md) explains it to your agent, and to you. Once it's merged it's part of the game's files, and somebody still has to carry it into town.
+- An hour: make a thing, or a small quest for the valley, as one small JSON file in [`world/things/`](world/things/). [AGENTS.md](AGENTS.md) explains it to your agent, and to you. Once it's merged it's part of the game's files, and somebody still has to carry it into town.
 - A weekend: change the game itself. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 A person looks at every pull request, and a person merges it.

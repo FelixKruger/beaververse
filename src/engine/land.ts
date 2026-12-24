@@ -140,10 +140,10 @@ function groundMaterial(waterY: number, cells: number): MeshLambertMaterial {
   const m = new MeshLambertMaterial();
   m.defines = { ...(m.defines ?? {}), LAMPS: quality.lamps, WATER_Y: waterY.toFixed(3), ...landDefines(cells) };
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, U, landUniforms);
+    Object.assign(s.uniforms, U, landUniforms, { uDye: valleyMaps.uDye, uValley: valleyMaps.uValley });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos, vWN;').replace('#include <project_vertex>', 'vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normal;\n#include <project_vertex>');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\n${GLSL_WORLD}\n${GROUND_GLSL}\nvarying vec3 vWPos, vWN; vec3 gN; float gWet = 0.0;
+      .replace('#include <common>', `#include <common>\n${GLSL_WORLD}\n${GROUND_GLSL}\nvarying vec3 vWPos, vWN; vec3 gN; float gWet = 0.0; uniform sampler2D uDye; uniform bool uValley;
         vec2 hash2(vec2 p) { vec3 a = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); a += dot(a, a.yzx + 33.33); return fract((a.xx + a.yz) * a.zy); }
         // Hand-laid flags. Each stone asks the cover map at its own centre whether it is there, so paving
         // breaks up into whole stones instead of fading out. Returns lie of the stone: rim distance, then its id.
@@ -179,6 +179,8 @@ function groundMaterial(waterY: number, cells: number): MeshLambertMaterial {
           vec3 floorTone = mix(vec3(0.115, 0.085, 0.045), vec3(0.150, 0.170, 0.055), smoothstep(0.38, 0.60, big.r)) * (0.75 + 0.5 * grit.r);
           floorTone = mix(floorTone, mix(vec3(0.42, 0.17, 0.05), vec3(0.48, 0.30, 0.08), grit.g), smoothstep(0.30, 0.50, grit.b) * step(0.55, texture2D(uDetail, p * 0.29 + 0.6).r) * near);
           c = mix(c, floorTone, leafy * 0.85);
+          // Towards the edge of town the ground takes the colour of the valley it runs out into.
+          if (uValley) { float out_ = smoothstep(56.0, 95.0, max(abs(p.x), abs(p.y)) + (big.r - 0.5) * 30.0) * step(-62.0, p.y); c = mix(c, texture2D(uDye, (p + vec2(384.5, 64.5)) / 769.0).rgb * (0.82 + 0.5 * fine.r + 0.4 * rag), out_); }
           float path = smoothstep(0.34, 0.56, cv.g + rag * 0.55);
           c = mix(c, mix(tone * 0.7, earth, smoothstep(0.0, 0.7, path)), path);
           vec2 tilt = (texture2D(uDetailN, p * 0.21).xy - 0.5) * 0.9 + (texture2D(uDetailN, p * 0.83).xy - 0.5) * 0.55 * path;

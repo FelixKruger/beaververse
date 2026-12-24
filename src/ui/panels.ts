@@ -37,6 +37,11 @@ export class Panels {
   readonly chat: ChatView;
   readonly bring: AgentPanel;
   private notebookView: NotebookUI | null = null;
+  /** Sheets whose makers arrive after the town. */
+  readonly later: Partial<Record<PanelKind, () => Node[]>> = {};
+  journal(): Node[] { return this.later.journal?.() ?? [words(COMMON.soon, 'lead')]; }
+  map(): Node[] { return this.later.map?.() ?? [words(COMMON.soon, 'lead')]; }
+  redraw(): void { if (this.kind && this.later[this.kind]) { this.sig = ' '; this.refresh(); } }
   notebook(): Node[] { return [(this.notebookView ??= new NotebookUI()).open()]; }
   readonly el = h('section', { class: 'sheet late', role: 'dialog', 'aria-modal': 'true' });
   kind: PanelKind | null = null;
@@ -120,7 +125,7 @@ export class Panels {
     if (!kind || !data) return;
     if (data.guessing !== undefined) this.guessing = data.guessing;
     if (kind === 'say' && this.sig === String(this.chat.live)) return;
-    if(kind === 'notebook' && this.sig)return;
+    if((kind === 'notebook' || kind === 'journal' || kind === 'map') && this.sig.length > 1)return;
     const { left, ...agent } = data.agent, sig = JSON.stringify([kind, kind === 'menu' ? [agent.state, agent.name, agent.door, agent.waiting] : kind === 'agent' ? [agent, leftWords(left), this.bring.state] : kind === 'say' ? [agent.state, agent.name] : 0, this.guessing, this.deleting, kind === 'menu' ? { ...data, agent: 0 } : kind === 'agent' ? 0 : { ...data, agent: 0 }]);
     if (sig === this.sig) return;
     const again = this.sig !== '', active = this.body.contains(document.activeElement) ? document.activeElement : null, k = active?.getAttribute('data-k') ?? null, top = this.body.scrollTop;
@@ -170,6 +175,7 @@ export class Panels {
     const row = (kind: PanelKind, art: IconName, sub = '') => h('button', { type: 'button', class: 'row', 'data-k': kind, onclick: () => this.ask(kind) }, icon(art, 22), h('span', {}, h('b', {}, PANEL[kind]), sub ? h('small', {}, sub) : null));
     return [
       row('build', 'leaf'),
+      h('div', { class: 'rows two' }, row('journal', 'bite'), row('map', 'isle')),
       words(company, 'company'),
       h('div', { class: 'rows' }, big('agent', 'light', mood, 'indigo'), big('isle', 'isle', isle.islands.length ? ISLE.all : MENU.isleNone), big('lake', 'boat', MENU.lake(isles.length))),
       h('div', { class: 'rows two' }, row('say', 'speech'), row('wishes', 'leaf'), row('news', 'bell', news.length ? MENU.news(news.length) : ''), row('beads', 'thread'), row('me', 'paw'), row('settings', 'cog'), row('about', 'bite')),

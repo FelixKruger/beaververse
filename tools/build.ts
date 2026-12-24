@@ -3,6 +3,7 @@ import { build } from 'esbuild';
 import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { bringPage } from '../src/bring/page.ts';
+import { questFiles } from '../server/quest-files.ts';
 
 const root = resolve(import.meta.dirname, '..');
 
@@ -21,6 +22,7 @@ export async function bundle({ dev = false, out = join(root, 'dist'), only = '' 
   });
   if (existsSync(join(root, 'public'))) cpSync(join(root, 'public'), out, { recursive: true });
   writeFileSync(join(out, 'bring.html'), bringPage());
+  writeFileSync(join(out, 'quests.json'), JSON.stringify(questFiles(join(root, 'world/quests'))));
   if (process.env.BEAVER_PAGE) {
     const url = new URL('card.jpg', process.env.BEAVER_PAGE);
     if (!['https:', 'http:'].includes(url.protocol)) throw new Error('BEAVER_PAGE needs http or https.');

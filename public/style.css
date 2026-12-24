@@ -627,3 +627,6 @@ body.building-home #ui .light-target { z-index:6; }
   #ui .home-shelf button { padding:0 1px 4px; }
   #ui .home-go { left:max(.55rem,var(--sal)); font-size:.93rem; }
 }
+/* A moment to look at. What is said stays, and the one thing that can be done. */
+#ui > * { transition: opacity .3s; }
+#ui.still > :not(.tags, .jump.says, .glass) { opacity: 0 !important; pointer-events: none; }

@@ -66,7 +66,8 @@ function soil(): MeshLambertMaterial {
         // Stroked land shines like velvet: pale where it lies away from you, deep where it lies towards you.
         vec4 nap = texture2D(uStroke,uvLand);
         vec2 lay = nap.rg*2.-1., from = normalize(cameraPosition.xz-p+vec2(.01)+uSunDir.xz*60.);
-        c *= 1. + nap.b*(1.-rock)*(.10-.46*dot(lay,from));
+        float shine = .46-.8*dot(lay,from), firm = nap.b*(1.-.7*rock);
+        c = mix(c, c*1.75+vec3(.055,.062,.022), firm*smoothstep(-.05,.9,shine)); c *= 1.-.52*firm*smoothstep(.05,.9,-shine);
         diffuseColor.rgb = c;
         slope.xz += (texture2D(uDetailN,brush).xy-.5)*.28;`)
       .replace('#include <normal_fragment_maps>', 'normal = normalize(mat3(viewMatrix)*slope);')

@@ -1,0 +1,33 @@
+{
+  "v": 1,
+  "kind": "quest",
+  "id": "scarecrow",
+  "zone": "longgrass",
+  "name": "Somebody Has to Be the Scarecrow",
+  "who": "scarecrow",
+  "at": "scarecrow",
+  "ask": ["Achoo! Take my bucket and hold the post while I blow my nose."],
+  "do": "Put the bucket on and stand still for 24 beats.",
+  "steps": [
+    { "do": "pose", "at": "scarecrow-field/land", "r": 3.2, "beats": 24, "as": "still", "wear": "bucket", "say": "Stand still with the bucket on until the crows trust you." }
+  ],
+  "missed": [
+    "You twitched! The crows hopped back to the fence.",
+    "Somebody made you laugh? Put the bucket back on.",
+    "One paw moved. Crows see everything. Try again."
+  ],
+  "almost": "Hold still. Two crows just landed on your bucket.",
+  "done": "Three crows stayed put. Bless you. My nose feels clearer already.",
+  "gives": {
+    "souvenir": {
+      "name": "Crow-Feather Bucket",
+      "line": "One shiny feather in the rim. Smells faintly of straw.",
+      "look": { "v": 1, "kind": "hat", "name": "Crow-Feather Bucket", "habits": [], "parts": [
+        {"s": "cup", "p": [0, 0.16, 0], "z": [0.52, 0.34, 0.52], "c": "#6d7686", "m": "brass", "r": [180, 0, 0]},
+        {"s": "ring", "p": [0, 0.03, 0], "z": [0.56, 0.05, 0.56], "c": "#f2c25a", "m": "brass"},
+        {"s": "leaf", "p": [0.2, 0.4, 0], "z": [0.12, 0.42, 0.05], "c": "#23222e", "m": "leaf", "r": [0, 0, -24]}
+      ] }
+    },
+    "saying": "sat still for a crow"
+  }
+}

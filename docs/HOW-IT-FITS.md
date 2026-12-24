@@ -30,6 +30,8 @@ No framework, no engine you have to learn, no art files. TypeScript that Node 24
 - `thing.ts` and `isle.ts`: what people and agents may make. Data with limits, never code.
 - `leak.ts`: One Leak Too Many, the event on the dam. Where holes can open, what stops one, and when the dam plays its chord. `leak-room.ts` is when it starts and what stays afterwards.
 - `room.ts`: what you may do, and what is remembered.
+- `quest.ts`: the small stories of the valley. What a file may say, and how each kind of step is judged. `props.ts`: how a thing somebody slaps, drops or rides moves; it carries its whole way with it, so nothing is sent while it flies. `quest-room.ts`: the town's one sofa and everybody's own valley book. `quest-visits.ts`: the places with a will of their own.
+- `src/quest/`: what the browser shows of it. It arrives with the valley, after the town. Files are in `world/quests/`.
 
 ## How it remembers
 

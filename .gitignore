@@ -23,4 +23,5 @@ cloud/.dev.vars
 cloud/worker-configuration.d.ts
 cloud/seed.json
 cloud/charter.json
+cloud/quests.json
 cloud/artifacts/

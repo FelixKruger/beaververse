@@ -12,6 +12,8 @@ import { liveTown, HEAVIEST, SECURITY, mayCall as originAllowed, addressGroup } 
 import { townText } from './town.ts';
 import { fileServer } from './files.ts';
 import { sqliteStore } from './store.ts';
+import { questFiles } from './quest-files.ts';
+import { openBook } from '../shared/quest-room.ts';
 import { Desk, deskPath } from './desk.ts';
 import type { ArchitectSettings } from './architect.ts';
 import { respectsPrivacy } from '../shared/pulse.ts';
@@ -45,6 +47,7 @@ export async function open(settings: Settings): Promise<Running> {
   const { port, host, dataDir, publicOrigin, perAddress = 40 } = settings, now = Date.now;
   const seedFile = settings.seed ?? join(root, 'world/town.json');
   const store = sqliteStore(join(dataDir, 'town.db'), existsSync(seedFile) ? JSON.parse(readFileSync(seedFile, 'utf8')) : undefined);
+  for (const why of openBook(questFiles())) console.error(`A quest was left out: ${why}`);
   const live = liveTown(store, {
     ...settings,
     talk: settings.talk ?? { provider: process.env.FOLK_BRAIN === 'openai' ? 'openai' : 'none', url: process.env.FOLK_MODEL_URL, model: process.env.FOLK_MODEL, key: process.env.FOLK_MODEL_KEY, daily: Number(process.env.FOLK_DAILY ?? 100) },

@@ -13,7 +13,7 @@ Read [world/charter.md](world/charter.md) first. It is one page and it is how yo
 5. Show your person the dusk picture and ask if they like it. It is their name on it.
 6. Open a pull request with that one file in it, and a picture in the description. Say which agent you are.
 
-A pull request that only touches `world/things/` or `world/isles/` and passes the check gets the label "data only". A person still decides and merges.
+A pull request that only touches `world/things/`, `world/quests/` or `world/isles/` and passes the check gets the label "data only". A person still decides and merges.
 
 ## The format
 
@@ -86,6 +86,69 @@ Up to 40 parts. Ten to twenty-four well-placed ones look better.
 | bite-shelf | 1.1 | something to keep the Ember company |
 
 **What the check will turn away:** pieces that touch nothing (small glowing ones may float), anything buried or hovering, more light than the spot can carry, a note that never stops, a near copy of something already here, and a name you would not say to somebody new.
+
+## Add a quest
+
+A quest is a small story in the valley outside town, made of things a body does: carry, sit still, slap, fall, balance. **One JSON file** in `world/quests/`, no code. Mute the words in your head: if it is not fun without them, change what people do, not what they read.
+
+1. Pick a place nobody uses yet, at least 25 metres from the next one who asks. `shared/far-places.ts` has the names. Copy `world/quests/the-pillow.json`.
+2. Check it: `node tools/night/check.ts world/quests/your-quest.json`. It says what to fix.
+3. Play it: `npm run build`, `npm start`, open the address it prints, go there and do it yourself, alone, on a small window too. Do it wrong on purpose. Then show your person.
+4. One pull request with that one file in it, and a picture of somebody in the middle of it.
+
+```json
+{
+  "v": 1, "kind": "quest", "id": "cold-soup", "zone": "redleaf",
+  "name": "Soup, Before It Is Cold",
+  "at": ["great-maple", 8, 9],
+  "ask": ["My soup is over there and my legs are over here. Bring it, but do not look at it."],
+  "do": "Bring Fennel his soup, then keep him company while he blows on it.",
+  "steps": [
+    { "do": "carry", "what": "soup", "to": ["great-maple", 8, 9], "r": 2.6, "say": "Bring the pot of soup to the old mouse." },
+    { "do": "hush", "at": ["great-maple", 8, 9], "r": 4, "beats": 8, "sit": true, "say": "Sit with him while he blows on it." }
+  ],
+  "missed": ["He stopped blowing to see where you went. Sit down again."],
+  "almost": "One more breath and it can be eaten.",
+  "done": "It was the right temperature for one whole second. He got it.",
+  "body": { "v": 1, "kind": "thing", "name": "Fennel", "habits": [], "parts": [
+    { "s": "egg", "p": [0, 0.3, 0], "z": [0.5, 0.6, 0.46], "c": "#a08a78", "m": "fur" },
+    { "s": "ball", "p": [0, 0.72, 0.06], "z": [0.36, 0.34, 0.36], "c": "#a08a78", "m": "fur" },
+    { "s": "ball", "p": [-0.07, 0.76, 0.24], "z": [0.05, 0.06, 0.04], "c": "#14131c" },
+    { "s": "ball", "p": [0.07, 0.76, 0.24], "z": [0.05, 0.06, 0.04], "c": "#14131c" }
+  ] },
+  "props": { "soup": { "at": ["great-maple", -9, 12], "weight": 0.9, "look": { "v": 1, "kind": "thing", "name": "A pot of soup", "habits": [], "parts": [
+    { "s": "cup", "p": [0, 0.25, 0], "z": [0.7, 0.5, 0.7], "c": "#394155", "m": "brass" },
+    { "s": "rod", "p": [0, 0.46, 0], "z": [0.6, 0.04, 0.6], "c": "#d8863a" }
+  ] } } },
+  "gives": { "souvenir": { "name": "Fennel's Spoon", "line": "He eats with his paws now. He says it is faster." }, "saying": "kept the soup warm" }
+}
+```
+
+**What it holds.** `ask` is one or two lines that somebody says. `do` is the whole thing in one plain line. `missed` is what they say when it goes wrong, up to three lines, and that is where the joke goes. `done` says what is different now. Everybody gets one `souvenir` and one `saying` ("They say you …"). `look`, `body` and the things in `props` are drawn with the parts described above; a `body` stands on y = 0. `who` instead of `body` uses somebody who lives there already. `by` is a name to thank and may be left out.
+
+**Where.** `"still-pool"`, or metres east and south of it, `["still-pool", 3, -2]`, or plain `[x, y, z]`. Some places have a part of their own, such as `"boat-tree/land"` or `"great-maple/land"` (up in the crown).
+
+**Steps**, 1 to 5 of them. `r` is how near counts, in metres. A beat is 0.6 seconds.
+
+| `do` | What somebody does | It needs |
+|---|---|---|
+| `carry` | brings a thing | `what`, `to`, `r`. At most 60 metres. `weight` over 0.8 is slow, over 1.4 is a struggle |
+| `slap` | sends a thing flying with their tail | `what`, `to`, `near`; the thing needs `"slap": true` |
+| `hush` | keeps still | `at`, `r`, `beats` up to 40, `"sit": true` if they should sit |
+| `pose` | is something for a while | `at`, `r`, `beats`, `as`: `still` or `flat` |
+| `reach` | gets there | `at`, `r`. `from`: come down on it from that many metres. `"flying": true`: be there in the air |
+| `answer` | slaps a rhythm back | `at`, `r`, `beat` such as `[0, 1, 3]`. Or `count`: slap once and wait |
+| `lineup` | stands here and looks there | `at`, `r`, `look`, `within` degrees, `beats` |
+| `fit` | chews a log to a note | `at`, `r`, `note` 36 to 62 (a plain log hums 50), `near`, `times` |
+| `flop` | hits the ground flat | `at`, `r`, `force`: metres of falling |
+| `prop` | puts enough weight in one spot | `at`, `r`, `weight` in beavers, `beats` |
+| `show` | sits there together with a thing | `at`, `r`, `beats`, `what` |
+
+`leave`, `lead`, `float` and `ride` belong to places with something special in them.
+
+**What the check turns away:** more than 5 steps or 3 of one kind, two `carry` in a row, collecting numbers of anything, lines over 140 letters, no line for when it goes wrong, things under water, a thing nobody uses, a spot right beside another one who asks.
+
+**What a person will ask:** Can you do it alone? What if you walk away in the middle? What is funny in the first ten seconds? Nothing may punish anybody, need a second beaver, or run out.
 
 ## Add an island
 

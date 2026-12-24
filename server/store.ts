@@ -38,7 +38,7 @@ export function sqliteStore(file: string, seed?: unknown): SqliteStore {
     },
     erase(world, owner) {
       db.exec('BEGIN IMMEDIATE');
-      try { db.exec('DELETE FROM events; DELETE FROM snapshot;'); keep.run(0, JSON.stringify(world)); for (const row of ['notes', 'light']) db.prepare('DELETE FROM private WHERE key = ?').run(`${row}:${owner}`); db.exec('COMMIT'); }
+      try { db.exec('DELETE FROM events; DELETE FROM snapshot;'); keep.run(0, JSON.stringify(world)); for (const row of ['notes', 'light', 'quest']) db.prepare('DELETE FROM private WHERE key = ?').run(`${row}:${owner}`); db.exec('COMMIT'); }
       catch (error) { db.exec('ROLLBACK'); throw error; }
       seen = 0; db.exec('PRAGMA wal_checkpoint(TRUNCATE); VACUUM; PRAGMA wal_checkpoint(TRUNCATE);');
     },

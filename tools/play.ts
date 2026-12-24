@@ -25,6 +25,7 @@ import { FEET, feetScene } from './feet-scene.ts';
 import { deskScene, DESK_FIXTURE_KEY } from './desk-scene.ts';
 import { doorScene } from './door-scene.ts';
 import { homeScene } from './home-scene.ts';
+import { questScene } from './quest-scene.ts';
 import { leakScene } from './leak-scene.ts';
 
 const root = resolve(import.meta.dirname, '..'), [scene = 'first', ...flags] = process.argv.slice(2), phone = flags.includes('--phone');
@@ -42,7 +43,7 @@ const port = await new Promise<number>((ok, fail) => {
     if (match) ok(Number(match[1]));
   });
 });
-const launch = () => chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=user-gesture-required'] });
+const launch = () => chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', ...(scene === 'quests' ? ['--disable-audio-output'] : []), '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=user-gesture-required'] });
 const browser = await launch();
 let twoWave = false, twoArrival = false;
 const problems: string[] = [], later: (() => void)[] = [];
@@ -187,6 +188,7 @@ try {
     console.log('invited, knocking and here light routes passed');
     await privateScene(a,`http://127.0.0.1:${port}`,scene,snap);
   }
+  if (scene === 'quests') await questScene(a, out, phone, flags, () => quiet(a), join_, snap);
   if (FEET.includes(scene)) await feetScene(scene, a, out, phone, quiet, join_, snap);
   if (scene === 'dam') await damScene(a, out, phone, query => join_('b', query), snap);
   if (scene === 'log') {

@@ -38,7 +38,7 @@ export interface Settings { sound: boolean; quietPond: boolean; steady: boolean;
 export type IsleAction = 'start' | 'select' | 'list' | 'change' | 'rename' | 'copy' | 'delete' | 'restore' | 'go' | 'door-me' | 'door-link' | 'door-open' | 'save-file' | 'open-file' | 'link' | 'leave';
 export interface MyIsle { islands: (import('../../shared/protocol.ts').OwnIsle & { pending?: boolean })[]; removed: import('../../shared/protocol.ts').RemovedIsle | null; selected: string | null; here: string | null; fresh: boolean; exists: boolean; name: string; door: 'me' | 'link' | 'open'; repo: string | null; json: string | null }
 
-export type PanelKind = 'invite' | 'build' | 'people' | 'menu' | 'agent' | 'notebook' | 'isle' | 'lake' | 'beads' | 'me' | 'settings' | 'news' | 'say' | 'about' | 'wishes';
+export type PanelKind = 'invite' | 'build' | 'people' | 'menu' | 'agent' | 'notebook' | 'isle' | 'lake' | 'beads' | 'me' | 'settings' | 'news' | 'say' | 'about' | 'wishes' | 'journal' | 'map';
 export interface PanelData {
   agent: AgentCard;
   beads: Bead[];
@@ -93,6 +93,12 @@ export interface UiEvents {
 }
 
 export interface Ui {
+  /** What goes on a sheet that is drawn by a part of the game that arrives later. */
+  sheet(kind: PanelKind, draw: () => Node[]): void;
+  /** Draw the open sheet again. */
+  redraw(): void;
+  /** Out in the valley the map is within reach. */
+  outside(yes: boolean): void;
   chat: import('./chat.ts').ChatView;
   bring: import('./agent-panel.ts').AgentPanel;
   /** The tail button, or the gate action before arriving. `label` changes with what a press would do; `charge` fills its ring; null hides it. */
@@ -121,5 +127,7 @@ export interface Ui {
   /** True while typing or in a panel, so keys do not move the beaver. */
   readonly busy: boolean;
   hud(on: boolean): void;
+  /** A moment to look at: everything steps back except what people say and what can be done. */
+  still(on: boolean): void;
 }
 export type CreateUi = (root: HTMLElement, on: UiEvents) => Ui;

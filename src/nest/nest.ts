@@ -10,7 +10,7 @@ import { sliced } from '../engine/slices.ts';
 import type { Lamp, Stage } from '../engine/stage.ts';
 import type { Walk } from '../engine/walk.ts';
 import type { Town } from '../game/town.ts';
-import { asSmall, HOLLOW, NEST, PERCH, PERCH_Y, SCALE, THREAD } from '../../shared/nest.ts';
+import { asSmall, HOLLOW, NAN, NEST, PERCH, PERCH_Y, SCALE, THREAD } from '../../shared/nest.ts';
 import type { P3 } from '../../shared/plan.ts';
 import type { Deck, Solid } from '../../shared/walk.ts';
 import { Nan } from './nan.ts';
@@ -21,6 +21,10 @@ import { smallLake, weave } from './weave.ts';
 /** Where feet can go up here, from the same numbers the server uses. */
 const WALKWAY: Deck = { kind: 'ribbon', width: PERCH.to - PERCH.from, points: Array.from({ length: 41 }, (_, i): P3 => { const a = (i / 40) * Math.PI * 2, r = (PERCH.from + PERCH.to) / 2; return [NEST[0] + Math.sin(a) * r, PERCH_Y, NEST[2] + Math.cos(a) * r]; }) };
 const HEDGE: Solid = { x: NEST[0], z: NEST[2], r: HOLLOW + 0.02, y0: PERCH_Y - 0.4, y1: PERCH_Y + 0.55 };
+/** A low wall of branches round the outside. You can jump over it, but you have to mean it. */
+const WALL: Solid[] = Array.from({ length: 28 }, (_, i) => { const a = (i / 28) * Math.PI * 2, r = PERCH.to + 0.14; return { x: NEST[0] + Math.sin(a) * r, z: NEST[2] + Math.cos(a) * r, y0: PERCH_Y - 0.4, y1: PERCH_Y + 0.42, r: 0, hw: 0.34, hd: 0.06, yaw: a }; });
+
+const FINE = 4;
 
 export class Nest {
   readonly group = new Group();
@@ -50,15 +54,18 @@ export class Nest {
   }
 
   async build(stage: Stage, walk: Walk): Promise<void> {
-    const mesh = new Mesh(await sliced(weave()), paint({ doubleSided: true }));
+    const shape = await sliced(weave()), uv = shape.getAttribute('uv');
+    // Looked at from half a metre, its wood and moss have to be painted four times as fine as a house.
+    shape.scale(FINE, FINE, FINE); for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * FINE * 0.7, uv.getY(i) * FINE * 0.7);
+    const mesh = new Mesh(shape, paint({ local: true, doubleSided: true })); mesh.scale.setScalar(1 / FINE);
     mesh.castShadow = mesh.receiveShadow = true; mesh.name = 'nest';
     this.group.add(mesh, leaves());
     this.group.position.set(...NEST);
     this.line.b.set(...asSmall([THREAD.x, 0.7, THREAD.z]));
-    walk.add([WALKWAY], [HEDGE]);
+    walk.add([WALKWAY], [HEDGE, ...WALL]);
     await stage.prepare(this.group);
     await stage.prepare(this.nan.group);
-    stage.lamps.push({ x: NEST[0] - 0.62, y: NEST[1] + 1.0, z: NEST[2] - 2.1, radius: 5, color: [1, 0.62, 0.26], phase: 0.05 });
+    stage.lamps.push({ x: NEST[0] + Math.sin(NAN.a + 0.46) * 2.3, y: NEST[1] + 0.85, z: NEST[2] + Math.cos(NAN.a + 0.46) * 2.3, radius: 5, color: [1, 0.62, 0.26], phase: 0.05 });
     this.feet = new Vector3();
     // The small valley ends where the nest begins.
     const edge = HOLLOW * SCALE + 14, far = this.town.group.getObjectByName('far') as Mesh | undefined, lake = this.town.group.getObjectByName('lake') as Mesh | undefined;

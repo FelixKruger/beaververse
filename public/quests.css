@@ -1,0 +1,83 @@
+/* The valley's small stories: one line at the top, the name of a place, the valley book and the map on paper. Fetched with them. */
+#ui .guide { position: absolute; isolation: isolate; z-index: 5; left: 50%; top: max(.8rem, calc(var(--sat) + .4rem)); transform: translateX(-50%); width: max-content; max-width: min(30rem, 100vw - 26rem); padding: .5rem 1.1rem .6rem; color: var(--cream); text-align: center; pointer-events: none; animation: come .3s ease-out; }
+#ui .guide p { font: 400 1.125rem/1.25 var(--speak); text-wrap: balance; }
+#ui .guide.quiet p { display: none; }
+#ui .guide .meter { position: relative; display: flex; justify-content: center; align-items: center; gap: .45rem; min-height: 1rem; margin-top: .35rem; }
+#ui .guide.quiet .meter { margin-top: .1rem; }
+#ui .guide .meter i { width: .8rem; height: .8rem; border: 2px solid #e8cf9a; border-radius: 50%; background: transparent; }
+#ui .guide .meter i.on { background: var(--amber); border-color: #ffe0a4; }
+#ui .guide .meter[data-k=beat] { width: 13rem; height: 1.5rem; margin-inline: auto; }
+#ui .guide .meter[data-k=beat]::before { content: ""; position: absolute; left: 4%; right: 4%; top: 50%; border-top: 2px dashed #8a7552; }
+#ui .guide .meter[data-k=beat] i { position: absolute; top: 50%; width: 1.05rem; height: 1.05rem; transform: translate(-50%, -50%); background: #2b1a12; transition: transform .08s; }
+#ui .guide .meter[data-k=beat] i.now { transform: translate(-50%, -50%) scale(1.5); border-color: #fff; background: #6a4a26; }
+#ui .guide .meter[data-k=beat] i.on { background: var(--amber); }
+#ui .guide .meter span { position: relative; display: block; width: 11rem; height: .7rem; background: #2b1a12; border: 2px solid #e8cf9a; }
+#ui .guide .meter span em { position: absolute; top: 0; bottom: 0; background: #7fc46a; }
+#ui .guide .meter[data-k=bar] span em { background: #66c4ea; transition: width .3s; }
+#ui .guide .meter[data-k=dial] span i { position: absolute; top: -.35rem; width: .55rem; height: 1.3rem; border-radius: 0; transform: translateX(-50%); background: var(--cream); border-color: #2b1a12; transition: left .09s; }
+#ui .guide .meter[data-k=dial] span i.on { background: var(--amber); }
+#ui .guide .meter small { font: 500 .86rem/1 var(--plain); color: #e0cda4; }
+#ui.reading .guide, #ui.composing .guide { visibility: hidden; }
+
+#ui .zone-name { position: absolute; z-index: 4; left: 0; right: 0; top: 21%; display: grid; justify-items: center; gap: .3rem; text-align: center; color: #fff3d8; pointer-events: none; text-shadow: 0 2px 0 #2a170e, 0 0 26px rgba(20, 10, 4, .75); opacity: 0; }
+#ui .zone-name.come { opacity: 1; transition: opacity 1.1s; }
+#ui .zone-name.gone { opacity: 0; transition: opacity 1.3s; }
+#ui .zone-name b { font: 600 clamp(2.6rem, 9vw, 5.2rem)/1 var(--speak); letter-spacing: -.01em; }
+#ui .zone-name span { font: 400 clamp(1.05rem, 2.6vw, 1.4rem)/1.3 var(--speak); padding: 0 1rem; }
+
+#ui .journal-tabs { display: flex; gap: .2rem; border-bottom: 2px solid #a98753; margin: 0 -.3rem; }
+#ui .journal-tabs .tab { flex: 1; min-height: max(44px, 2.75rem); padding: .3rem .2rem; font: 600 1rem/1.1 var(--plain); color: var(--ink-soft); border-bottom: 4px solid transparent; }
+#ui .journal-tabs .tab[aria-selected=true] { color: var(--ink); border-color: var(--indigo); }
+#ui .journal-tabs small { margin-left: .3em; font-size: .85rem; color: var(--indigo); }
+#ui .journal { display: grid; gap: .9rem; }
+#ui .tasks, #ui .pocket { display: grid; gap: .7rem; }
+#ui .tasks li, #ui .pocket li { position: relative; isolation: isolate; display: grid; gap: .3rem; padding: .8rem 1rem .9rem; }
+#ui .tasks b, #ui .pocket b { font: 600 1.1875rem/1.2 var(--speak); }
+#ui .tasks p { font: 400 1.0625rem/1.35 var(--speak); }
+#ui .tasks small, #ui .pocket small { font-size: .95rem; color: var(--ink-soft); }
+#ui .tasks .aside { opacity: .78; }
+#ui .tasks .following { min-height: 44px; display: inline-flex; align-items: center; font: 600 1rem/1.2 var(--plain); color: var(--indigo); }
+#ui .pocket li { grid-template-columns: 4.5rem minmax(0, 1fr); gap: .3rem .9rem; align-items: center; }
+#ui .pocket img { width: 4.5rem; height: 4.5rem; }
+#ui .pocket .knick { width: 3.6rem; height: 3.6rem; border: 2px dashed #a98753; border-radius: 50%; justify-self: center; }
+#ui .pocket .choices { grid-column: 1 / -1; }
+#ui .journal .places { display: flex; flex-wrap: wrap; gap: .35rem; }
+#ui .journal .places span { padding: .15rem .6rem .2rem; border: 1.5px solid #c9ab74; color: #8a7452; }
+#ui .journal .places .seen { background: #fbf1da; color: var(--ink); border-color: #a98753; }
+
+#ui .sheet[data-kind=map]:not(.cut) { width: min(58rem, 100vw + 14px); height: calc(100% - 1.8rem - var(--sat) - var(--sab)); }
+#ui .sheet[data-kind=map] .body { flex: 1; min-height: 0; padding: .2rem 1rem .9rem 1.5rem; overflow: hidden; grid-template-rows: minmax(0, 1fr); grid-auto-rows: auto; align-content: stretch; }
+#ui .map-box { position: relative; height: 100%; min-height: 0; overflow: hidden; border: 2px solid #7a5a34; background: #e7d3a4; touch-action: none; cursor: grab; }
+#ui .map-box:active { cursor: grabbing; }
+#ui .map-box .chart { position: absolute; inset: 0; width: 100%; height: 100%; }
+#ui .map-box .pins, #ui .map-box .zone-names { position: absolute; inset: 0; pointer-events: none; }
+#ui .zone-names span { position: absolute; transform: translate(-50%, -50%) rotate(-4deg); font: 600 1.35rem/1 var(--speak); letter-spacing: .06em; color: #4a2c18; opacity: .8; white-space: nowrap; text-shadow: 0 0 6px #f3e3bb, 0 0 3px #f3e3bb; }
+#ui .zone-names .far { opacity: .38; }
+#ui .pin { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; display: grid; place-items: center; pointer-events: auto; }
+#ui .pin i { width: 14px; height: 14px; border-radius: 50%; background: #f7e8c2; border: 2.5px solid #4a2c18; }
+#ui .pin.place[data-name="?"] i { width: 9px; height: 9px; opacity: .6; }
+#ui .pin.done i { background: #6f9a4b; }
+#ui .pin.ask i { width: 20px; height: 20px; background: var(--amber); animation: call 1.6s ease-in-out infinite; }
+#ui .pin.todo { z-index: 3; } #ui .pin.todo i { width: 22px; height: 22px; border-radius: 0; background: var(--indigo); border-color: #fff3d8; transform: rotate(45deg); }
+#ui .pin.lead.todo i { background: #c8442c; }
+#ui .pin.sling i { width: 0; height: 0; border-radius: 0; background: none; border: 7px solid transparent; border-bottom: 13px solid #7a4423; border-top: 0; }
+#ui .pin.home i { width: 17px; height: 17px; border-radius: 2px; background: #c8442c; } #ui .pin.town i { width: 20px; height: 20px; background: #6ab0c4; }
+#ui .pin.friend i { background: #e07ba0; } #ui .pin.friend, #ui .pin.you { z-index: 4; }
+#ui .pin.you i { width: 0; height: 0; border-radius: 0; background: none; border: 9px solid transparent; border-bottom: 22px solid #b3261a; border-top: 0; transform: rotate(var(--yaw)); filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 2px #fff); }
+#ui .pin.picked i { outline: 3px solid var(--indigo); outline-offset: 3px; }
+#ui .pin.named::after, #ui .pin.picked::after, #ui .pin:hover::after { content: attr(data-name); position: absolute; top: 34px; white-space: nowrap; font: 600 .9rem/1 var(--speak); color: #3a2214; text-shadow: 0 0 4px #f3e3bb, 0 0 4px #f3e3bb, 0 0 2px #f3e3bb; }
+@keyframes call { 50% { transform: scale(1.35); } }
+#ui .map-zoom { position: absolute; z-index: 5; right: .6rem; bottom: 6.6rem; display: grid; gap: .45rem; }
+#ui .map-zoom .slip { width: 46px; min-height: 46px; padding: 0; font-size: 1.4rem; }
+#ui .map-card { position: absolute; z-index: 5; left: 0; right: 0; bottom: 0; min-height: 5.4rem; display: flex; align-items: center; justify-content: space-between; gap: .8rem; padding: .7rem 1rem .8rem; background: #f3e3bbf2; border-top: 2px solid #7a5a34; color: var(--ink); }
+#ui .map-card b { font: 600 1.1875rem/1.2 var(--speak); } #ui .map-card p { font: 400 1.0625rem/1.3 var(--speak); }
+#ui .map-card .peg { flex: none; }
+
+@media (max-width: 760px) {
+  #ui .guide { top: calc(max(.8rem, var(--sat) + .4rem) + 3.7rem); max-width: calc(100vw - 2rem); padding: .4rem .95rem .5rem; }
+  #ui .guide p { font-size: 1.0625rem; }
+  #ui.outside .wave-peg { display: none; }
+  #ui .zone-name { top: 24%; }
+  #ui .sheet[data-kind=map] .body { padding-inline: .5rem; padding-left: 1rem; }
+}
+@media (prefers-reduced-motion: reduce) { #ui .pin.ask i { animation: none; } #ui .zone-name.come, #ui .zone-name.gone { transition: none; } }

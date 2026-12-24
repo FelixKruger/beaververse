@@ -91,6 +91,8 @@ export const PANEL: Record<PanelKind, string> = {
   about: 'About Nearly',
   wishes: 'Wishes',
   notebook: 'Notebook',
+  journal: 'Valley book',
+  map: 'Valley map',
 };
 export const BUILD = {
   leave: 'Make something here. It stays after you leave.', what: 'What I made', empty: 'Empty spots', go: 'Take me there',
@@ -132,7 +134,7 @@ export const PEOPLE = {
   pond: 'at the pond', workshop: 'by the workshop', fire: 'by the fire', high: 'up the mushrooms',
   dam: 'on the dam', flume: 'in the flume', town: 'in town', island: 'on an island', on: (name: string) => `on ${name}`,
 };
-export const COMMON = { close: 'Close', back: 'Back to Pockets', copied: 'Copied', copyByHand: 'Your browser blocked copying. Copy this by hand:' };
+export const COMMON = { close: 'Close', back: 'Back to Pockets', copied: 'Copied', copyByHand: 'Your browser blocked copying. Copy this by hand:', soon: 'The valley is still growing. One moment.' };
 
 /* ---------- The menu ---------- */
 export const MENU = {

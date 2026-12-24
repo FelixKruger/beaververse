@@ -41,7 +41,7 @@ jobs:
           if [ -z "$pr" ]; then echo "No open pull request at this commit."; exit 0; fi
           # Fetch first, count second. If the list cannot be read, or is empty, nothing here is known to be data.
           files=$(gh api --paginate "repos/$REPO/pulls/$pr/files" --jq '.[] | .filename, (.previous_filename // empty)') || files=
-          if [ -n "$files" ]; then other=$(printf '%s\n' "$files" | grep -Evc '^world/(things|isles)/[a-z0-9-]+\.json$' || true); else other=unknown; fi
+          if [ -n "$files" ]; then other=$(printf '%s\n' "$files" | grep -Evc '^world/(things|isles|quests)/[a-z0-9-]+\.json$' || true); else other=unknown; fi
           gh label create "data only" --repo "$REPO" --color C9803A --description "Only things or islands. The world check passed." 2>/dev/null || true
           if [ "$PASSED" = "true" ] && [ "$other" = "0" ]; then
             gh api -X POST "repos/$REPO/issues/$pr/labels" -f "labels[]=data only" --silent

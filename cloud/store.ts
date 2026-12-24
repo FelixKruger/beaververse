@@ -22,8 +22,8 @@ export function cloudStore(storage: Storage, seed?: unknown): Store {
         // Equal-byte overwrites scrub freed payload cells too. DELETE alone leaves private text on SQLite free pages.
         sql.exec("UPDATE events SET body = printf('%*s', length(CAST(body AS BLOB)), '')");
         sql.exec("UPDATE picture SET body = printf('%*s', length(CAST(body AS BLOB)), '')");
-        for (const row of ['notes', 'light']) sql.exec("UPDATE private SET body = printf('%*s', length(CAST(body AS BLOB)), '') WHERE key = ?", `${row}:${owner}`);
-        sql.exec('DELETE FROM events'); sql.exec('DELETE FROM picture'); for (const row of ['notes', 'light']) sql.exec("UPDATE private SET key = printf('%*s', length(key) + ?, '') WHERE key = ?", row === 'light' ? 1 : 0, `${row}:${owner}`); sql.exec("DELETE FROM private WHERE key LIKE ' %'");
+        for (const row of ['notes', 'light', 'quest']) sql.exec("UPDATE private SET body = printf('%*s', length(CAST(body AS BLOB)), '') WHERE key = ?", `${row}:${owner}`);
+        sql.exec('DELETE FROM events'); sql.exec('DELETE FROM picture'); for (const row of ['notes', 'light', 'quest']) sql.exec("UPDATE private SET key = printf('%*s', length(key) + ?, '') WHERE key = ?", ['notes', 'light', 'quest'].indexOf(row), `${row}:${owner}`); sql.exec("DELETE FROM private WHERE key LIKE ' %'");
         const body = JSON.stringify(world);
         for (let at = 0, part = 0; at < body.length; part++) { let end = Math.min(body.length, at + 128_000); const c = body.charCodeAt(end - 1); if (end < body.length && c >= 0xd800 && c <= 0xdbff) end--; sql.exec('INSERT INTO picture VALUES (?,0,?)', part, body.slice(at, end)); at = end; }
       });

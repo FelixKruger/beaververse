@@ -110,6 +110,11 @@ export class Others {
       o.light?.update(poseDt, { home: o.at.clone().add(new Vector3(Math.cos(o.yaw) * -0.62, 1.5, Math.sin(o.yaw) * 0.62)), look: null, mood: o.says ? 'talk' : 'rest' });
     }
   }
+  /** Somebody has a paw in the valley, or has taken it out again. */
+  reach(m: Extract<ToYou, { t: 'reach' }>, now: number): void {
+    const o = this.all.get(m.id);
+    if (o) o.reach = m.x === undefined ? null : { x: m.x, z: m.z!, press: m.press!, puff: m.puff!, lean: m.lean!, at: now };
+  }
   /** Everybody who stands at the nest right now. */
   atNest(): Group[] { const out: Group[] = []; for (const o of this.all.values()) if (o.beaver.group.visible && atNest(o.at.x, o.at.y, o.at.z)) out.push(o.beaver.group); return out; }
   /** Paws in the valley that are not mine. */

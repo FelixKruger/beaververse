@@ -10,7 +10,7 @@ const heart = new Vector3(...HEART), nest = new Vector3(...NEST);
 
 /** The camera that sees with the same eyes, `k` times as big, standing where a body of that size would stand. */
 class Eye extends PerspectiveCamera {
-  constructor() { super(); this.matrixAutoUpdate = false; this.matrixWorldAutoUpdate = false; }
+  constructor() { super(); this.matrixAutoUpdate = false; this.matrixWorldAutoUpdate = false; this.userData.other = true; }
   /** Same look, same picture, other metres: the lens reaches `k` times as far, so near and far fall on the same depths as in the main picture. */
   as(camera: PerspectiveCamera, at: Vector3, k: number): this {
     this.position.copy(at); this.quaternion.copy(camera.quaternion);

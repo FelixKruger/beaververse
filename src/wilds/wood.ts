@@ -4,6 +4,7 @@ import { forest, type Species, type ValleyTree } from '../../shared/wilds.ts';
 import { canopy, canopyGeometry, CARD_VERT, leafAtlas, type Puff } from '../engine/foliage.ts';
 import { Kit } from '../engine/kit.ts';
 import { makePaint } from '../engine/paint.ts';
+import { valleyMaps } from '../engine/land.ts';
 import { quality, tier } from '../engine/quality.ts';
 import { sliced } from '../engine/slices.ts';
 import { U, GLSL_WORLD } from '../engine/uniforms.ts';
@@ -140,9 +141,9 @@ const fade = `float grain = fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.067
 function* farWood(trees: ValleyTree[], atlas: Awaited<ReturnType<typeof portraits>>) {
   const g=new PlaneGeometry(1,1), labels=new Float32Array(trees.length*2);
   const mat = new ShaderMaterial({
-    uniforms:{...U,atlas:{value:atlas}},defines:{LAMPS:quality.lamps},alphaToCoverage:true,
+    uniforms:{...U,uStroke:valleyMaps.uStroke,atlas:{value:atlas}},defines:{LAMPS:quality.lamps},alphaToCoverage:true,
     vertexShader:`${GLSL_WORLD}
-      attribute vec2 label; varying vec2 st,root; varying vec3 pos,dye,right;
+      attribute vec2 label; varying vec2 st,root; varying vec3 pos,dye,right; uniform sampler2D uStroke;
       void main(){
         vec3 base=instanceMatrix[3].xyz;
         root=base.xz; dye=instanceColor;
@@ -154,6 +155,9 @@ function* farWood(trees: ValleyTree[], atlas: Awaited<ReturnType<typeof portrait
         float size=length(instanceMatrix[0].xyz);
         pos=base+size*(position.x*16.*right+vec3(0.,uv.y*16.-1.,0.));
         vec3 bow=pressed(root); float tall=max(0.,pos.y-base.y);
+        // A wood that has been stroked stays combed for a while.
+        vec4 nap=texture2D(uStroke,(root+vec2(384.5,64.5))/769.); vec2 lay=(nap.rg*2.-1.)*nap.b;
+        bow.xy+=lay*.62; bow.z+=nap.b*.16; dye*=1.+nap.b*.26-.42*dot(lay,normalize(cameraPosition.xz-root));
         pos.xz+=bow.xy*tall*.62; pos.y-=tall*(bow.z*.34+.2*min(1.,length(bow.xy)));
         gl_Position=projectionMatrix*viewMatrix*vec4(pos,1.);
         if(distance(root,uPlayer.xz)<38.)gl_Position=vec4(2.,2.,2.,1.);

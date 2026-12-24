@@ -1,0 +1,31 @@
+{
+  "v": 1,
+  "kind": "quest",
+  "id": "ear-to-the-tree",
+  "zone": "town",
+  "name": "Everyone. One Bite Each.",
+  "at": "great-tree",
+  "ask": ["You know enough now. Put your ear to the great tree."],
+  "do": "Put your ear to the great tree and hold still.",
+  "steps": [
+    { "do": "hush", "at": "great-tree", "r": 4, "beats": 10, "say": "Put your ear to the great tree and hold still." }
+  ],
+  "missed": ["You moved. It is very quiet in there. Hold still."],
+  "almost": "Hush. Lean right against the bark and listen.",
+  "done": "No leak. The tree was drinking. Nobody has to hide anymore.",
+  "gives": {
+    "souvenir": {
+      "name": "Shared Prop Peg",
+      "line": "Smooth from many paws holding one beam together.",
+      "look": { "v": 1, "kind": "hat", "name": "Shared Prop Peg", "habits": [], "parts": [
+        {"s": "rod", "p": [0, 0.2, 0], "z": [0.1, 0.56, 0.1], "c": "#b57a42", "m": "wood", "r": [0, 0, 12]},
+        {"s": "ring", "p": [0.02, 0.3, 0], "z": [0.14, 0.05, 0.14], "c": "#d69e58", "m": "cloth", "r": [0, 0, 12]},
+        {"s": "ring", "p": [-0.03, 0.08, 0], "z": [0.15, 0.05, 0.15], "c": "#d69e58", "m": "cloth", "r": [0, 0, 12]}
+      ] }
+    },
+    "saying": "heard the tree drinking",
+    "know": "ear"
+  },
+  "story": true,
+  "needs": 5
+}

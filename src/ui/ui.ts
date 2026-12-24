@@ -18,7 +18,7 @@ import { BRING } from './agent-words.ts';
 export const createUi: CreateUi = (root, on) => {
   const glass = new Glass(), tags = new Tags(), stick = new Stick(), notes = new Notes(on), composer = new Composer(on), panels = new Panels(on);
   const dot = h('i', { class: 'dot', hidden: true });
-  const peg = (name: 'pack' | 'speech', label: string, kind: PanelKind) => cut(h('button', { type: 'button', class: `peg round-peg ${kind}`, 'aria-label': label, title: label, onclick: (e: MouseEvent) => { panels.ask(kind); if (e.detail) (e.currentTarget as HTMLElement).blur(); } }, icon(name, 24)), 'board', { bite: 9, seed: kind.length });
+  const peg = (name: 'pack' | 'speech' | 'isle', label: string, kind: PanelKind) => cut(h('button', { type: 'button', class: `peg round-peg ${kind}`, 'aria-label': label, title: label, onclick: (e: MouseEvent) => { panels.ask(kind); if (e.detail) (e.currentTarget as HTMLElement).blur(); } }, icon(name, 24)), 'board', { bite: 9, seed: kind.length });
   const menu = peg('pack', HUD.menu, 'menu'), say = peg('speech', HUD.say, 'say');
   menu.append(dot);
   const count = h('span', {}, PEOPLE.peg(null));
@@ -26,8 +26,9 @@ export const createUi: CreateUi = (root, on) => {
   const wave = cut(h('button', { type: 'button', class: 'peg round-peg wave-peg', 'aria-label': PEOPLE.wave, title: PEOPLE.waveKey, onclick: () => on.meet('wave') }, icon('paw', 22)), 'board');
   const cards = h('div', { class: 'meet-cards', hidden: true, 'aria-label': PEOPLE.card },
     ...Array.from({ length: 10 }, (_, i) => h('button', { type: 'button', class: 'slip', onclick: () => on.meet('card', String(i + 1)) }, String(i + 1))));
+  const map = peg('isle', PANEL.map, 'map'); map.hidden = true;
   const snap = cut(h('button', { type: 'button', class: 'peg round-peg snap-peg', 'aria-label': HUD.picture, title: HUD.pictureKey, onclick: (e: MouseEvent) => { on.photo(); if (e.detail) (e.currentTarget as HTMLElement).blur(); } }, icon('camera', 22)), 'board');
-  const pegs = h('nav', { class: 'pegs late', hidden: true }, people, wave, say, snap, menu);
+  const pegs = h('nav', { class: 'pegs late', hidden: true }, map, people, wave, say, snap, menu);
   // A lantern in the other corner. It says that an AI can come along, and later how things stand with it.
   const told = h('span'), lamp = cut(h('button', { type: 'button', class: 'lamp-peg late', hidden: true, onclick: (e: MouseEvent) => { if (asks && seen) on.agent('see'); else panels.ask('agent'); if (e.detail) (e.currentTarget as HTMLElement).blur(); } }, h('i', { class: 'lantern' }), told), 'cloth', { bite: 9, seed: 5 });
   let asks = false, seen = false;
@@ -102,6 +103,7 @@ export const createUi: CreateUi = (root, on) => {
     if (busy()) return;
     if (e.key === 'Enter' && playing && panels.chat.live && !e.repeat && (at === document.body || at === null || at instanceof HTMLCanvasElement)) { used(e); panels.ask('say'); return; }
     if (e.key === 'Tab' && !e.shiftKey && notes.ghostText && (at === document.body || at === null || at instanceof HTMLCanvasElement)) { used(e); notes.take(true); return; }
+    if ((e.code === 'KeyM' || e.code === 'KeyJ') && playing && !e.repeat) { used(e); panels.ask(e.code === 'KeyM' ? 'map' : 'journal'); return; }
     if (e.code === 'KeyP' && playing && !e.repeat) { used(e); on.photo(); return; }
     if (e.code === 'KeyV' && playing && !e.repeat) { used(e); on.meet('wave'); return; }
     if (!cards.hidden && /^Digit[0-9]$/.test(e.code) && !e.repeat) { used(e); on.meet('card', String(Number(e.code[5]) || 10)); return; }
@@ -144,6 +146,9 @@ export const createUi: CreateUi = (root, on) => {
 
   const ui: Ui = {
     chat: panels.chat,
+    sheet(kind, draw) { panels.later[kind] = draw; panels.redraw(); },
+    redraw() { panels.redraw(); },
+    outside(yes) { if (map.hidden === !yes) return; map.hidden = !yes; root.classList.toggle('outside', yes); measure(); },
     bring: panels.bring,
     jump(label) { if (label === jumpNow) return; jumpNow = label; jump.classList.toggle('says', !!label); jump.setAttribute('aria-label', label ?? CONTROLS.jump); jump.querySelector('.now')!.textContent = label ?? ''; },
     cards(show) { cards.hidden = !show; },
@@ -169,6 +174,7 @@ export const createUi: CreateUi = (root, on) => {
     veil: (amount, tone) => glass.veil(amount, tone),
     stick,
     get busy() { return busy(); },
+    still(on) { root.classList.toggle('still', on); if (on) stick.drop(); },
     hud(show) {
       playing = show;
       jump.hidden = !show;

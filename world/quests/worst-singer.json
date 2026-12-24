@@ -1,0 +1,37 @@
+{
+  "v": 1,
+  "kind": "quest",
+  "id": "worst-singer",
+  "zone": "sogwood",
+  "name": "The Worst Singer in the Marsh",
+  "who": "flat-frog",
+  "at": "flat-frog/land",
+  "ask": [
+    "Burt sings flat and loves it. Do not tell him.",
+    "Chew two logs flat to match him and set them beside his pool."
+  ],
+  "do": "Chew two logs flat to match Burt and stand them by him.",
+  "steps": [
+    { "do": "fit", "at": "flat-frog/land", "r": 9, "note": 44.6, "near": 0.9, "times": 2, "say": "Chew two logs until they hum just like Burt, and stand them beside him." }
+  ],
+  "missed": [
+    "Too high. Now Burt sticks out even more. Chew the middle thinner.",
+    "Too low. Chew the ends a bit to bring it up.",
+    "Very close. Burt gives it a long look. A little more."
+  ],
+  "almost": "One log fits! Chew a second to finish the chord.",
+  "done": "Burt sings and your logs answer. The whole pool lights up. He bows twice.",
+  "gives": {
+    "souvenir": {
+      "name": "Burt's Flat Reed",
+      "line": "Plays slightly below C. Proudly.",
+      "look": { "v": 1, "kind": "hat", "name": "Burt's Flat Reed", "habits": [], "parts": [
+        {"s": "rod", "p": [0, 0.2, 0], "z": [0.1, 0.52, 0.1], "c": "#86b83a", "m": "leaf"},
+        {"s": "rod", "p": [0, 0.36, 0.045], "z": [0.05, 0.05, 0.05], "c": "#2a3a12"},
+        {"s": "rod", "p": [0, 0.24, 0.045], "z": [0.05, 0.05, 0.05], "c": "#2a3a12"},
+        {"s": "ring", "p": [0, 0.1, 0], "z": [0.14, 0.05, 0.14], "c": "#c23727", "m": "cloth"}
+      ] }
+    },
+    "saying": "backed up the flat frog"
+  }
+}

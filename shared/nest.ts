@@ -39,7 +39,7 @@ export const LANDING: P3 = nestPoint(Math.PI - 0.2, HOLLOW + 0.44, PERCH.y);
 // ---- the thread ----------------------------------------------------------------------------------------------------
 
 /** It hangs over the pond, because that is where one fishes. */
-export const THREAD = { x: -1.9, z: 2.6, y: POND.water + 0.62, bite: 1.35 } as const;
+export const THREAD = { x: -1.9, z: 2.6, y: POND.water + 0.62, bite: 1.7 } as const;
 /** The tip of her rod, seen from the pond: straight above it, higher than any cloud. */
 export const ROD_TIP: P3 = asSmall([THREAD.x, 236, THREAD.z]);
 /** Seconds: the tug, the way up, and how high it goes before the cloud closes. */
@@ -56,15 +56,15 @@ export function reelAt(t: number, from: number): number {
 /** The land that can be touched: all of it, up to the edge of the world. */
 export const inReach = (x: number, z: number): boolean => x > WORLD.west + 12 && x < WORLD.east - 12 && z > -70 && z < WORLD.drop - 6;
 /** Somebody at the nest who has a paw in the valley. `x` and `z` are where, in the valley. `press` 0 is hovering, 1 is lying on the land. `puff` is a breath being held. */
-export interface Reach { x: number; z: number; press: number; puff: number }
+export interface Reach { x: number; z: number; press: number; puff: number; /** How far it leans over the edge for that, 0 to 1. */ lean: number }
 export const PAW_WIDE = 30;
 /** The paw's height over the land for this much press, in the valley's metres. */
 export const pawHeight = (x: number, z: number, press: number): number => Math.max(groundHeight(x, z), -12) + lerp(64, 5, smoothstep(0, 1, press));
 
-/** Where a beaver has to stand to reach a place, and how far it has to lean. */
-export function standFor(x: number, z: number, now: number): { a: number; lean: number } {
-  const [nx, , nz] = asSmall([x, 0, z]), r = fromNest(nx, nz), a = r > 0.12 ? nestAngle(nx, nz) : now;
-  return { a, lean: clamp((HOLLOW - r) / HOLLOW) };
+/** How far somebody who stands at this side of the nest has to lean over for that, 0 to 1. */
+export function standFor(x: number, z: number, side: number): number {
+  const [nx, , nz] = asSmall([x, 0, z]), along = LIP.r - ((nx - NEST[0]) * Math.sin(side) + (nz - NEST[2]) * Math.cos(side));
+  return clamp((along - 0.3) / 1.35);
 }
 
 // ---- falling in ----------------------------------------------------------------------------------------------------
@@ -72,3 +72,15 @@ export function standFor(x: number, z: number, now: number): { a: number; lean: 
 /** How high above the land somebody comes out who has jumped in. */
 export const FALL_FROM = 168;
 export const fallPoint = (x: number, z: number): P3 => [clamp(x, WORLD.west + 24, WORLD.east - 24), FALL_FROM, clamp(z, -40, WORLD.drop - 14)];
+
+// ---- a breath ------------------------------------------------------------------------------------------------------
+
+/** Metres a second its front runs through the valley, and how long it can still be felt after that. */
+export const BREATH = { speed: 185, lasts: 3.6, lift: 11 } as const;
+/** Somebody up there has blown: from `x`, `z`, this way, `t` seconds ago, with this much in the cheeks. */
+export interface Breath { x: number; z: number; a: number; t: number; power: number }
+/** How fast it carries up whoever hangs under a leaf at this place. */
+export function breathLift(b: Breath, x: number, z: number): number {
+  const l = Math.hypot(x - b.x, z - b.z), aim = ((x - b.x) * Math.sin(b.a) + (z - b.z) * Math.cos(b.a)) / Math.max(1, l), front = b.t * BREATH.speed;
+  return smoothstep(0.62, 0.86, aim) * smoothstep(front + 30, front - 40, l) * smoothstep(BREATH.lasts, 1.2, b.t - l / BREATH.speed) * BREATH.lift * (0.4 + 0.6 * b.power);
+}

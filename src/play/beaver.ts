@@ -689,16 +689,23 @@ vec3 beaverSurface(vec3 code) {
 }
 `;
 
-interface Dye { uCoat: { value: Color }; uCoatDark: { value: Color }; uBelly: { value: Color }; uScarf: { value: Color }; uWet: { value: number }; uMud: { value: number }; uWooden: { value: number } }
+interface Dye { uCoat: { value: Color }; uCoatDark: { value: Color }; uBelly: { value: Color }; uScarf: { value: Color }; uWet: { value: number }; uMud: { value: number }; uWooden: { value: number }; /** 1 draws nothing but the right arm. */ uArm: { value: number } }
 
 function coatMaterial(): { material: MeshLambertMaterial; dye: Dye } {
-  const dye: Dye = { uCoat: { value: new Color() }, uCoatDark: { value: new Color() }, uBelly: { value: new Color() }, uScarf: { value: new Color() }, uWet: { value: 0 }, uMud: { value: 0 }, uWooden: { value: 0 } };
+  const dye: Dye = { uCoat: { value: new Color() }, uCoatDark: { value: new Color() }, uBelly: { value: new Color() }, uScarf: { value: new Color() }, uWet: { value: 0 }, uMud: { value: 0 }, uWooden: { value: 0 }, uArm: { value: 0 } };
   const material = makePaint({ local: true, gobo: 0.45 }), shared = material.onBeforeCompile;
   material.onBeforeCompile = (s, gl) => {
     shared.call(material, s, gl);
     Object.assign(s.uniforms, dye);
     s.vertexShader = s.vertexShader
-      .replace('void main() {', 'varying vec3 vRestN, vFlow;\nvoid main() {')
+      .replace('void main() {', 'varying vec3 vRestN, vFlow; varying float vKeep; uniform float uArm;\nvoid main() {')
+      .replace('#include <fog_vertex>', `#include <fog_vertex>
+        #ifdef USE_SKINNING
+          // Bent over the edge of the nest, it sees its own arm and not the back of its own head.
+          vKeep = uArm > 0.5 && (skinIndex.x < ${joint('armR')}.0 - 0.5 || skinIndex.x > ${joint('thumbR')}.0 + 0.5) ? 0.0 : 1.0;
+        #else
+          vKeep = 1.0;
+        #endif`)
       .replace('#include <skinnormal_vertex>', `#include <skinnormal_vertex>
         vRestN = normal;
         vec3 lie = vec3(position.x * 0.8, position.y > 0.96 ? -0.3 : -1.0, position.y > 0.96 ? -1.0 : -0.32);
@@ -708,7 +715,7 @@ function coatMaterial(): { material: MeshLambertMaterial; dye: Dye } {
         #endif
         vFlow = mat3(modelMatrix) * lie;`);
     s.fragmentShader = s.fragmentShader
-      .replace('void main() {', `${COAT_GLSL}\nvoid main() {`)
+      .replace('void main() {', `${COAT_GLSL}\nvarying float vKeep;\nvoid main() { if (vKeep < 0.97) discard;`)
       .replace('diffuseColor.rgb = paintSurface(diffuseColor.rgb);', 'diffuseColor.rgb = beaverSurface(diffuseColor.rgb);');
   };
   material.customProgramCacheKey = () => 'beaver';
@@ -1217,12 +1224,13 @@ const hook: Act = (f, m) => {
 /** On tiptoe with its belly on the moss, one paw holding on and the other one in another world. The deeper it reaches, the more of it leaves the ground. */
 const lean: Act = (f, m) => {
   const q = clamp(m.charge), s = m.clock, breath = m.breath, puff = clamp(breath), blow = clamp(-breath), careful = wave(s * 0.23) * 0.5, tremble = Math.sin(s * 9) * 0.004 * q;
-  f.pitch = (24 + 50 * q - 7 * puff + 9 * blow) * RAD; f.bend = (9 + 8 * q - 8 * puff) * RAD; f.z = 0.05 + 0.2 * q; f.y = 0.02 + 0.13 * q + tremble; f.stretch = 1 + 0.07 * q + 0.03 * puff; f.twist = -0.12 - 0.1 * q; f.roll = 0.03 * careful;
-  f.headPitch = (24 + 10 * q - 20 * puff + 2 * careful) * RAD; f.headYaw = -0.12; f.headRoll = 0.06 * careful; f.gaze = 0.35;
+  f.pitch = (20 + 25 * q - 7 * puff + 9 * blow) * RAD; f.bend = (8 + 10 * q - 8 * puff) * RAD; f.z = 0.05 + 0.1 * q; f.y = 0.02 + 0.07 * q + tremble; f.stretch = 1 + 0.07 * q + 0.03 * puff; f.twist = -0.12 - 0.1 * q; f.roll = 0.03 * careful;
+  f.headPitch = (30 + 6 * q - 20 * puff + 2 * careful) * RAD; f.headYaw = -0.12; f.headRoll = 0.06 * careful; f.gaze = 0.35;
   reach(f, 'L', [0.27, 0.36 + 0.05 * q, 0.42 + 0.06 * q], [0.2, -0.2, 1], [0, -1, 0.15], 0.55, 1, 0.5);
   if (m.paw) {
     const [x, y, z] = m.paw, l = Math.hypot(x + 0.16, y - 0.6, z) || 1;
-    reach(f, 'R', [-x, y + 0.05, z - 0.07], [-(x + 0.16) / l * 0.6, -0.12, 1], [0, -1, 0.12], 0.06, 1, 0.55);
+    // Fingers spread and pointing on, palm down on the treetops.
+    reach(f, 'R', [-x + (0.075 * (x + 0.16)) / l, y + 0.055, z - (0.075 * z) / l], [-(x + 0.16) / l, -0.1, z / l], [0, -1, 0.1], -0.12, 1, 0.2);
   } else reach(f, 'R', [0.27, 0.36 + 0.05 * q, 0.42 + 0.06 * q], [0.2, -0.2, 1], [0, -1, 0.15], 0.55, 1, 0.5);
   for (const [side, x] of SIDES) { const kick = wave(s * 0.7 + (x > 0 ? 0 : 0.5)) * q; step(f, side, [0.17, 0.062 + 0.04 * q + 0.05 * clamp(kick), -0.03 - 0.12 * q], (22 + 38 * q) * RAD, 0.2, -0.3 * q, q > 0.55 ? smoothstep(0.55, 0.9, q) : 0); }
   f.tail = (6 + 26 * q + 6 * wave(s * 0.4)) * RAD; f.tailYaw = 0.2 * wave(s * 0.19);
@@ -1249,11 +1257,11 @@ function treadWater(f: Figure, clock: number): void {
 
 /** A run below galloping speed is a brisk walk, and a long stand becomes a sit. */
 type Doing = Mode | 'gallop' | 'dig' | 'fish';
-const ACTS: Record<Doing, Act> = { stand, walk, run: walk, gallop, swim, air, flail, flop, ride, hold, rear, slap, sit, dig, chew, carry, shove, wave: greet, shake, dizzy, slide, slip, roll, glide, nest, fling, drift, plug, hook, lean, fish };
+const ACTS: Record<Doing, Act> = { stand, walk, run: walk, gallop, swim, air, flail, flop, ride, hold, rear, slap, sit, dig, chew, carry, shove, wave: greet, shake, dizzy, slide, slip, roll, glide, nest, fling, drift, lie: slide, lounge: sit, plug, hook, lean, fish };
 /** Seconds to melt from the last pose into this one. */
 /** Things that can be done in deep water without having left it. */
 const AFLOAT: ReadonlySet<Mode> = new Set<Mode>(['swim', 'rear', 'slap', 'flop', 'dizzy']);
-const MELT: Partial<Record<Doing, number>> = { slap: 0.02, flop: 0.035, rear: 0.09, flail: 0.09, air: 0.11, shake: 0.06, sit: 0.2, gallop: 0.1, stand: 0.14, slide: 0.08, slip: 0.09, roll: 0.05, glide: 0.08, nest: 0.2, fling: 0.03, drift: 0.4 };
+const MELT: Partial<Record<Doing, number>> = { slap: 0.02, flop: 0.035, rear: 0.09, flail: 0.09, air: 0.11, shake: 0.06, sit: 0.2, gallop: 0.1, stand: 0.14, slide: 0.08, slip: 0.09, roll: 0.05, glide: 0.08, nest: 0.2, fling: 0.03, drift: 0.4, lie: 0.16, lounge: 0.2 };
 
 // ---------------------------------------------------------------- the living thing
 
@@ -1337,6 +1345,8 @@ export class Beaver {
   /** Radius of what is held, so the paws close on it. Null takes the usual size for the pose. */
   gripRadius: number | null = null;
   onStep?: (foot: 'left' | 'right') => void;
+  /** Seen from its own eyes: only the arm is drawn. Whoever looks with other eyes still sees all of it. */
+  mine = false;
 
   private readonly mesh: SkinnedMesh;
   private readonly bones: Joint[];
@@ -1386,6 +1396,7 @@ export class Beaver {
     const plain = shapeOf('low'), best = tier === 'high' ? shapeOf('high') : plain;
     this.mesh = new SkinnedMesh(best, material);
     this.mesh.onBeforeRender = (_gl, _scene, camera) => {
+      this.dye.uArm.value = this.mine && !camera.userData.other ? 1 : 0;
       const e = this.mesh.matrixWorld.elements, c = camera.matrixWorld.elements, d = Math.hypot(e[12]! - c[12]!, e[13]! - c[13]!, e[14]! - c[14]!);
       if (d > FAR) this.mesh.geometry = plain; else if (d < FAR - 2.5) this.mesh.geometry = best;
     };

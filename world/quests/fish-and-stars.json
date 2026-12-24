@@ -1,0 +1,38 @@
+{
+  "v": 1,
+  "kind": "quest",
+  "id": "fish-and-stars",
+  "zone": "windysteps",
+  "name": "The Fish Who Wants to See the Stars",
+  "who": "bowl-fish",
+  "at": "fish-bowl/start",
+  "ask": [
+    "Carry my bowl up the Windy Steps. I want to see the stars.",
+    "Walk level. Spill me and you stop at a spring."
+  ],
+  "do": "Carry Mina's bowl to the Highest Step without spilling.",
+  "steps": [
+    { "do": "carry", "what": "fish-bowl", "to": "hat-wind/land", "r": 10, "level": 0.35, "say": "Carry Mina to the highest step. When the water swings, stop for a moment." },
+    { "do": "hush", "at": "hat-wind/land", "r": 11, "beats": 9, "say": "Set her down and be quiet for a while." }
+  ],
+  "missed": [
+    "Stop running! My pond went over your ear. Find a spring.",
+    "Hard landing! Half my water is gone. Top me up.",
+    "Tilted again. Walk like you have knees, please."
+  ],
+  "almost": "Last updraft! Keep me flat and set me on the edge.",
+  "done": "She stares up a long moment. 'Same as ours,' she says. 'But dry.'",
+  "gives": {
+    "souvenir": {
+      "name": "Framed Walk Review",
+      "line": "Mina's verdict: 'Mostly level. Could be smoother.'",
+      "look": { "v": 1, "kind": "hat", "name": "Framed Walk Review", "habits": [], "parts": [
+        {"s": "block", "p": [0, 0.24, 0], "z": [0.52, 0.42, 0.05], "c": "#b57a42", "m": "wood"},
+        {"s": "block", "p": [0, 0.24, 0.02], "z": [0.42, 0.32, 0.03], "c": "#fbf1da", "m": "cloth"},
+        {"s": "egg", "p": [-0.04, 0.26, 0.045], "z": [0.2, 0.12, 0.03], "c": "#ff8034"},
+        {"s": "star", "p": [0.12, 0.32, 0.045], "z": [0.08, 0.08, 0.03], "c": "#f2c25a"}
+      ] }
+    },
+    "saying": "showed a fish the stars"
+  }
+}

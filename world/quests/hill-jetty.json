@@ -1,0 +1,34 @@
+{
+  "v": 1,
+  "kind": "quest",
+  "id": "hill-jetty",
+  "zone": "redleaf",
+  "name": "The Jetty on the Hill",
+  "at": "hill-jetty/land",
+  "ask": ["A wooden jetty sticks into dry leaves. One fishing rod is still set."],
+  "do": "Sit and fish on the dry jetty. Watch the trunks around you.",
+  "steps": [
+    { "do": "hush", "at": "hill-jetty/land", "r": 3, "beats": 14, "sit": true, "say": "Sit down at the end of the jetty and fish." },
+    { "do": "lineup", "at": "hill-jetty/land", "r": 4, "look": "hill-jetty/look", "within": 30, "beats": 3, "say": "Look along the old trunks, at your own height." }
+  ],
+  "missed": [
+    "Too fidgety. Sit back down and let your eyes settle.",
+    "Nothing bites in dry leaves. Look at the trunks instead.",
+    "Look sideways along the hill, level with the jetty."
+  ],
+  "almost": "Pale shells stuck to the bark, all in one straight line.",
+  "done": "Every old trunk wears shells at the exact height of this jetty.",
+  "gives": {
+    "souvenir": {
+      "name": "Hillside Shell",
+      "line": "River mussel shell picked off dry bark.",
+      "look": { "v": 1, "kind": "hat", "name": "Hillside Shell", "habits": [], "parts": [
+        {"s": "egg", "p": [0, 0.08, 0], "z": [0.24, 0.12, 0.42], "c": "#3f3a5c", "m": "stone"},
+        {"s": "egg", "p": [0, 0.13, 0.03], "z": [0.15, 0.07, 0.28], "c": "#e9f4ff", "m": "clay"}
+      ] }
+    },
+    "saying": "fished in dry red leaves",
+    "know": "jetty"
+  },
+  "story": true
+}

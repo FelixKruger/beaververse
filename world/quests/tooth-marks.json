@@ -1,0 +1,35 @@
+{
+  "v": 1,
+  "kind": "quest",
+  "id": "tooth-marks",
+  "zone": "olddam",
+  "name": "Tooth Marks",
+  "at": "wet-clay/giver",
+  "ask": [
+    "Press your teeth into the wet clay at the Old Dam.",
+    "Carry the print to the bite in the great tree and hold it up."
+  ],
+  "do": "Bite the wet clay and hold it up to the great tree's bite.",
+  "steps": [
+    { "do": "fit", "at": "wet-clay/giver", "r": 5, "press": true, "say": "Press your teeth into the wet clay." },
+    { "do": "carry", "what": "clay", "to": [2.2, 18, -17.9], "r": 4.6, "level": 0.5, "say": "Take the print to the bite in the great tree. Keep it dry." },
+    { "do": "lineup", "at": [2.2, 18, -17.9], "r": 4.6, "look": [2.2, 17, -23], "within": 40, "beats": 4, "say": "Hold it beside the marks and look." }
+  ],
+  "missed": ["The water washed your teeth out of it. Get dry and press them in again."],
+  "almost": "Hold it right to the wood. Compare two marks side by side.",
+  "done": "Ordinary beaver teeth. Every mark is a different mouth. Not one giant.",
+  "gives": {
+    "souvenir": {
+      "name": "Clay Tooth Print",
+      "line": "Sun-baked proof your teeth are ordinary size.",
+      "look": { "v": 1, "kind": "hat", "name": "Clay Tooth Print", "habits": [], "parts": [
+        {"s": "egg", "p": [0, 0.06, 0], "z": [0.46, 0.14, 0.34], "c": "#c16840", "m": "clay"},
+        {"s": "block", "p": [-0.07, 0.125, 0], "z": [0.1, 0.03, 0.2], "c": "#7c3f28", "m": "clay"},
+        {"s": "block", "p": [0.07, 0.125, 0], "z": [0.1, 0.03, 0.2], "c": "#7c3f28", "m": "clay"}
+      ] }
+    },
+    "saying": "checked the bite marks",
+    "know": "teeth"
+  },
+  "story": true
+}
