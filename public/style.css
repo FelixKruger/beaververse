@@ -581,3 +581,15 @@ body.shaping-earth #ui .low:not(:has(.note)) { bottom: calc(6rem + var(--sab)) !
   #ui .compose.plain { padding-top: .8rem; }
 }
 @media (prefers-reduced-motion: reduce) { #ui .lantern, #ui .coming { animation: none !important; } }
+
+/* A picture, developed on paper */
+#ui .flash { position: absolute; inset: 0; z-index: 30; background: #fff8e6; pointer-events: none; animation: flash .4s ease-out forwards; }
+@keyframes flash { from { opacity: .85; } to { opacity: 0; } }
+#ui .photo { position: absolute; inset: 0; z-index: 20; pointer-events: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.1rem; padding: calc(var(--sat) + 1rem) 1rem calc(var(--sab) + 1rem); background: rgba(20, 12, 8, .46); }
+#ui .photo figure { position: relative; margin: 0; rotate: -1.2deg; animation: rise .3s cubic-bezier(.2, .9, .3, 1); }
+#ui .photo img { display: block; max-width: min(92vw, 78rem); max-height: calc(100dvh - 11rem - var(--sat) - var(--sab)); box-shadow: 0 12px 34px rgba(0, 0, 0, .5); user-select: auto; -webkit-user-select: auto; -webkit-touch-callout: default; pointer-events: auto; }
+#ui .photo .round { position: absolute; top: -14px; right: -14px; background: #f4e5c4; border-radius: 50%; box-shadow: 0 3px 10px rgba(0, 0, 0, .4); }
+#ui .photo .choices { display: flex; flex-wrap: wrap; justify-content: center; gap: .7rem; }
+/* On a narrow phone the camera hangs under the other pegs, so that the lantern keeps its words. */
+@media (max-width: 480px) { #ui .pegs { flex-wrap: wrap; justify-content: flex-end; max-width: 15.6rem; } #ui .snap-peg { order: 9; } }
+@media (prefers-reduced-motion: reduce) { #ui .flash, #ui .photo figure { animation: none; } #ui .flash { opacity: 0; } }

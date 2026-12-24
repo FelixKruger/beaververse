@@ -124,6 +124,20 @@ export class Stage {
     this.picture.render(this.scene, this.camera);
   }
 
+  /** One picture of what the camera sees now, sharper than the screen when the screen is small. */
+  still(longest = 2048): HTMLCanvasElement {
+    const w = innerWidth, h = innerHeight, ratio = Math.min(3, Math.max(this.gl.getPixelRatio(), longest / Math.max(w, h)));
+    this.gl.setPixelRatio(ratio); this.gl.setSize(w, h);
+    this.picture.resize(Math.floor(w * ratio), Math.floor(h * ratio));
+    for (const fn of this.before) fn(0);
+    this.picture.render(this.scene, this.camera);
+    const from = this.gl.domElement, c = document.createElement('canvas');
+    c.width = from.width; c.height = from.height; c.getContext('2d')!.drawImage(from, 0, 0);
+    this.resize();
+    this.picture.render(this.scene, this.camera);
+    return c;
+  }
+
   /** Trade sharpness for smoothness when a device cannot keep up. */
   private tune(dt: number): void {
     this.frameMs += (dt * 1000 - this.frameMs) * 0.04;

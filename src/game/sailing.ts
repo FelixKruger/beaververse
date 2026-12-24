@@ -38,7 +38,7 @@ export class Sailing implements Ground {
   private view: ReturnType<typeof buildIsle> | null = null;
   private isle: Isle | null = null;
   private mine = false;
-  private title = '';
+  title = '';
   private repo: string | null = null;
   private going = false;
   private packed: Thing[] = [];

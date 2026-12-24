@@ -31,6 +31,7 @@ export const DOOR = {
   quiet: 'Skip the ride',
 };
 export const HUD = {
+  picture: 'Take a picture', pictureKey: 'Take a picture (P)',
   menu: 'Pockets',
   people: 'People',
   say: 'Say something',

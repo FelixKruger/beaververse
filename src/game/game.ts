@@ -25,6 +25,7 @@ import { LIGHT } from '../ui/agent-words.ts';
 import { Contributions } from './contributions.ts';
 import { Feet } from './feet.ts';
 import { Meeting } from './meeting.ts';
+import { Photo } from './photo.ts';
 import { Others } from '../play/others.ts';
 import { POST } from '../town/friends.ts';
 import type { Other } from '../play/others.ts';
@@ -91,6 +92,7 @@ export class Game {
   readonly ears = new Sound();
   readonly others = new Others();
   readonly meeting = new Meeting(this);
+  readonly photo: Photo;
   readonly contributions = new Contributions(this);
   /** Slides, leaves, slings and clouds, out in the valley. */
   readonly feet = new Feet(this);
@@ -201,7 +203,9 @@ export class Game {
     this.beaver.onStep = () => { if (this.me.speed > 0.4 && !this.me.inAir) this.ears.step(this.p3(this.me.at), this.me.inWater ? 'water' : this.me.outside && this.me.snow > 0.5 ? 'snow' : this.town.walk.floor(this.me.at.x, this.me.at.z, this.me.at.y).on, this.me.speed); };
 
     performance.measure('opening-beaver-light', {start:buildAt,end:performance.now()}); buildAt=performance.now();
+    this.photo = new Photo(this, root);
     this.ui = createUi(root, {
+      photo: () => void this.photo.take(),
       swap: (n) => { const other = this.save.others?.[n]; if (other) this.become(other.key); },
       build: (what, id) => this.contributions.act(what, id),
       meet: (what, id, text) => this.meeting.act(what, id, text),
@@ -1380,6 +1384,8 @@ export class Game {
   p3(v: Vector3): [number, number, number] { return [v.x, v.y, v.z]; }
   get dock(): [number, number, number] { return damPoint(PLACES.dock.angle, 42.8, DAM.crest); }
   get islesOut(): Extract<ToYou, { t: 'isles' }>['isles'] { return this.isles; }
+  /** Seconds since this page began, the clock every pose runs on. */
+  get now(): number { return this.time; }
   get stillFor(): number { return this.still; }
 }
 const me_ride = (me: Me): number => (me.state === 'ride' ? me.ride : RIDE_LENGTH);

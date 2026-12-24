@@ -60,6 +60,14 @@ export class Meeting {
     this.game.ui.line(VALLEY_WORDS.called(m.name, spotWords(m.spot), m.here), 60);
     if (this.game.phase === 'town') this.arrived();
   }
+  /** Words and a link for this spot, for something that is about to be shared. No link while the town is out of reach. */
+  linkHere(): { text: string; url: string | null } {
+    const g = this.game, { at } = g.me, text = VALLEY_WORDS.comeText(spotWords(spotOf(at.x, at.y, at.z)));
+    if (g.link.state !== 'live' || g.phase !== 'town') return { text, url: null };
+    const code = newId('c');
+    g.link.send({ t: 'come-here', code });
+    return { text, url: g.comeLink(code) };
+  }
   /** One tap: a link that ends where you stand. The code is made here, so that it can be shared before the town has answered. */
   comeHere(): void {
     const g = this.game;
@@ -110,6 +118,8 @@ export class Meeting {
     if (friend) g.ui.line(PEOPLE.met(friend.person.name), 4); else if (gone) g.ui.line(VALLEY_WORDS.gone(gone), 6);
   }
 
+  /** Wave at nobody in particular, for a picture. */
+  waveFor(seconds: number, time: number): void { this.waveUntil = time + seconds; }
   pose(time: number, fallback: import('../../shared/protocol.ts').Mode): import('../../shared/protocol.ts').Mode {
     return this.cardUntil > time ? 'carry' : this.waveUntil > time ? 'wave' : fallback;
   }

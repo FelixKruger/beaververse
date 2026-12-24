@@ -62,6 +62,8 @@ export interface UiEvents {
   /** Be another of the beavers this browser knows. */
   swap(n: number): void;
   meet(what: 'invite' | 'come' | 'watch' | 'wave' | 'go' | 'card' | 'paw' | 'release' | 'hide' | 'report' | 'whisper', id?: string, text?: string): void;
+  /** A picture of what the camera sees. */
+  photo(): void;
   jump(): void;
   jumpRelease(): void;
   use(): void;
