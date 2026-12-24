@@ -196,7 +196,7 @@ function nearWood(group: Group, bark: BufferGeometry, leaves?: BufferGeometry) {
   const capacity=640, material=makePaint(), old=material.onBeforeCompile.bind(material);
   material.onBeforeCompile=(s,r)=>{
     old(s,r);
-    s.vertexShader='varying vec2 root;\n'+s.vertexShader.replace('#include <common>',`#include <common>\n${BOW}`).replace('#include <begin_vertex>','#include <begin_vertex>\nroot=instanceMatrix[3].xz;')
+    s.vertexShader='varying vec2 root;\n'+s.vertexShader.replace('uniform vec4 uWind;',`uniform vec4 uWind;\n${BOW}`).replace('#include <begin_vertex>','#include <begin_vertex>\nroot=instanceMatrix[3].xz;')
       .replace('#include <project_vertex>', `vec4 stood=instanceMatrix*vec4(transformed,1.); vec3 bow=pressed(root); float tall=max(0.,stood.y-instanceMatrix[3].y);
         stood.xz+=bow.xy*tall*.62; stood.y-=tall*(bow.z*.34+.2*min(1.,length(bow.xy))); vWPos=stood.xyz;
         vec4 mvPosition=viewMatrix*stood; gl_Position=projectionMatrix*mvPosition;`);
