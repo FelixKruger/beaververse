@@ -34,6 +34,8 @@ export class Nest {
   guests: () => Object3D[] = () => [];
   /** Things of the game that never belong into the small valley. */
   private: () => (Object3D | null | undefined)[] = () => [];
+  /** Things only the small valley has. */
+  only: () => Object3D[] = () => [];
   readonly nan = new Nan();
   /** The thread as it hangs up here, from the tip of the rod to a pond the size of a coin. */
   readonly line = new Thread(0.0022, 1.35);
@@ -43,7 +45,7 @@ export class Nest {
     this.town = town;
     this.group.name = 'nest';
     const wilds = () => this.town.wilds!.group.children.filter((c) => ['ridges', 'clouds', 'weather'].includes(c.name));
-    this.sizes = new Sizes({ skip: () => [...this.outside, ...wilds(), this.group, this.line.mesh, ...this.private()], giants: () => [this.group, this.nan.group, ...this.guests()] });
+    this.sizes = new Sizes({ skip: () => [...this.outside, ...wilds(), this.group, this.line.mesh, ...this.private()], only: () => this.only(), giants: () => [this.group, this.nan.group, ...this.guests()] });
   }
   private outside: Object3D[] = [];
   feet = new Vector3();

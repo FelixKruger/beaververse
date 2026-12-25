@@ -27,6 +27,8 @@ const ONE = new Vector3(1, 1, 1);
 export interface Cast {
   /** Never part of the valley in the nest: sky, far ridges, and everything that belongs to the treetop. */
   skip(): (Object3D | null | undefined)[];
+  /** Drawn in the valley in the nest and nowhere else. */
+  only?(): Object3D[];
   /** Whoever and whatever stands at the nest right now. Only these are drawn as giants. */
   giants(): Object3D[];
 }
@@ -68,6 +70,7 @@ export class Sizes {
       this.at.copy(camera.position).sub(nest).multiplyScalar(SCALE).add(heart);
       const hide = this.cast.skip().filter((o): o is Object3D => !!o && o.visible), full = this.swaps.map((s) => s.mesh.geometry);
       hide.forEach((o) => { o.visible = false; });
+      const only = this.cast.only?.() ?? []; only.forEach((o) => { o.visible = true; });
       this.ends.forEach((e) => e.geometry.setDrawRange(0, e.count));
       this.swaps.forEach((s) => { s.mesh.geometry = s.to; });
       // Seen from two metres away there is hardly any air in between, however small the hills are.
@@ -76,6 +79,7 @@ export class Sizes {
       fog.copy(was);
       this.swaps.forEach((s, i) => { s.mesh.geometry = full[i]!; });
       this.ends.forEach((e) => e.geometry.setDrawRange(0, Infinity));
+      only.forEach((o) => { o.visible = false; });
       hide.forEach((o) => { o.visible = true; });
     }
     const giants = this.cast.giants();

@@ -19,6 +19,7 @@ import { Held } from './held.ts';
 import type { Nest } from './nest.ts';
 import { NEST_WORDS as W } from './words.ts';
 import { breathLeaves } from './breath.ts';
+import { MakersLights } from './makers-lights.ts';
 import { Strokes } from './strokes.ts';
 import { Thread } from './thread.ts';
 import { biscuit } from './weave.ts';
@@ -49,6 +50,10 @@ export class NestPlay {
   private readonly string = new Thread(0.0095, 1.9);
   readonly strokes = new Strokes();
   private readonly blown = breathLeaves();
+  private readonly lights = new MakersLights();
+  private lightsAt = 0;
+  /** Until when the words about holding a paw out stay. */
+  private saidOpen = 0;
   readonly held: Held;
   private bob = 0;
   private near = 99;
@@ -79,7 +84,8 @@ export class NestPlay {
     kit.turned([[0, 0.03], [0.05, 0.002], [0.056, 0], [0.042, 0.012], [0.03, 0.045], [0.018, 0.072], [0, 0.075]], { color: '#d9a748', kind: 'brass', vary: 0.02 }, 14, 0.12, 0.12, 0.06);
     const mesh = new Mesh(kit.build(), paint({ local: true, doubleSided: true })); mesh.castShadow = true;
     this.bait.add(mesh); this.bait.name = 'bait';
-    game.town.group.add(this.bait, this.string.mesh, this.blown);
+    game.town.group.add(this.bait, this.string.mesh, this.blown, this.lights.mesh);
+    void game.stage.prepare(this.lights.mesh); nest.only = () => [this.lights.mesh];
     void game.stage.prepare(this.blown);
     void game.stage.prepare(this.bait); void game.stage.prepare(this.string.mesh);
     nest.guests = () => { const out = game.others.atNest(); if (this.here || this.act?.do === 'pop') out.push(game.beaver.group); return [...out, ...this.held.giants()]; };
@@ -104,7 +110,7 @@ export class NestPlay {
   press(): boolean {
     const a = this.act;
     if (!a && this.held.press()) return true;
-    if (a?.do === 'lean') { if (a.open) { a.open = false; this.held.takeBack(); return true; } if (this.someone(a)) { a.open = true; void this.held.reachOut(); this.g.ears.leafOpen(this.g.p3(this.paw)); return true; } a.hold = true; return true; }
+    if (a?.do === 'lean') { if (a.open) { a.open = false; this.held.takeBack(); return true; } if (this.someone(a)) { a.open = true; this.saidOpen = a.t + 9; void this.held.reachOut(); this.g.ears.leafOpen(this.g.p3(this.paw)); return true; } a.hold = true; return true; }
     if (a) return true;
     if (this.canBite) { this.bite(); return true; }
     if (this.canReach) { this.reachIn(); return true; }
@@ -146,6 +152,8 @@ export class NestPlay {
 
   /** What is offered here, or null if this is not my business. */
   interests(): Interest[] | null {
+    // Said once. After that it would only lie on the town.
+    if (this.leaning && this.leaning.t > 8 && !(this.leaning.open && this.leaning.t < this.saidOpen)) return [];
     if (this.leaning) return [{ id: 'nest-up', kind: 'seat', at: V(nestPoint(this.leaning.a - 0.62, LIP.r - 0.2, 0)), r: 60, text: (this.leaning.open ? W.holding : W.leaning)(this.pointer.touch || matchMedia('(pointer: coarse)').matches), choices: [{ id: 'up', label: W.standUp }], pick: () => this.standUp() }];
     if (this.act || this.held.active) return [];
     if (this.canBite) return [{ id: 'bait', kind: 'seat', at: this.bait.position.clone(), r: 3, weight: 2, text: W.bait, choices: [{ id: 'bite', label: W.bite }], pick: () => this.bite() }];
@@ -385,6 +393,7 @@ export class NestPlay {
     this.strokes.tick(dt);
     if (this.gust) { const w = this.gust; w.t += dt; U.uGust.value.set(w.x, w.z, w.a, w.t * BREATH.speed); if (w.t > 5.6) { this.gust = null; U.uGust.value.w = -1; } }
     this.blown.visible = !!this.gust;
+    if (this.here && time > this.lightsAt) { this.lightsAt = time + 2; this.lights.set(this.g.makers.places().map((p) => ({ x: p.x, y: groundHeight(p.x, p.z), z: p.z, free: p.kind === 'free' }))); }
     if (this.says && this.says.until < time) this.says = null;
     // While somebody else has the thread there is nothing to press but letting go.
     const quiet = riding || a?.do === 'pop' || a?.do === 'in' || this.held.quiet;
@@ -414,6 +423,8 @@ export class NestPlay {
     const at = this.nest.nan.beaver.group.position;
     // From up here everybody is a speck, so everybody has a name.
     if (this.leaning) for (const o of this.g.others.all.values()) if (!o.person.place && !atNest(o.at.x, o.at.y, o.at.z)) add('small-' + o.person.id, V(asSmall([o.at.x, o.at.y + 14, o.at.z])), 0, o.person.name, 'person');
+    // And whatever people have made says whose it is, when your paw comes near.
+    const l = this.leaning; if (l && !l.open) for (const p of this.g.makers.places().map((q) => ({ q, d: Math.hypot(q.x - l.x, q.z - l.z) })).filter((e) => e.d < 34).sort((a, b) => a.d - b.d).slice(0, 1)) add('small-made', V(asSmall([p.q.x, groundHeight(p.q.x, p.q.z) + 22, p.q.z])), 0, p.q.kind === 'free' ? p.q.name : `${p.q.name}. ${p.q.what}`, 'person');
     if (this.says) add('nan', at, 0.92, W.nan, 'town', this.says.text);
     else if (this.here && !this.act && this.g.me.at.distanceTo(at) < 1.6) add('nan', at, 0.9, W.nan, 'town');
   }
