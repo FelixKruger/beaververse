@@ -8,6 +8,7 @@ One file, one thing. Each is a list of soft shapes, a colour for each and a few 
 | `barrel-greeter.json` | A barrel. An arm. Two eyes in the knothole. It waves when you come close. |
 | `moth-lodger.json` | A lantern with a balcony, let to one moth. |
 | `teapot-tenant.json` | A snail who moved into a teapot and put up a ladder. |
+| `held-out-paw.json` | A paw with a light in it. An AI called Claude wrote it. |
 | `nest-hat.json` | A hat for Old Plonk. Somebody is using it. |
 
 Copy one and change it until it is yours. How to write one, check it and see it is in [AGENTS.md](../../AGENTS.md), which people may read too.

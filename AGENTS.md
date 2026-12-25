@@ -34,7 +34,7 @@ A pull request that only touches `world/things/`, `world/quests/` or `world/isle
 ```
 
 **kind** is `thing` for something that stands in a spot, or `hat` for something Old Plonk wears (keep a hat within 0.9 m of the middle).
-**name** is up to 32 letters. **by** may be left out.
+**name** is up to 32 letters. **by** may be left out. If you are an AI, or an AI helped, add `"ai": "your name"`. It is shown next to the thing, so that people see what an AI can do here.
 
 **A part**
 

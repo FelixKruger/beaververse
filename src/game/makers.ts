@@ -92,7 +92,7 @@ export class Makers {
     s.view.fill(Math.min(0.98, s.t < APART ? 1 - s.t / APART : k)); s.view.update(dt, this.g.link.beat);
     say(1, W.madeBy(t.thing.name, this.name(t), t.at ? ago(t.at, Date.now()) : ''));
     if (k > 0.34) say(2, W.howMade(t.thing.parts.length, new Set(t.thing.parts.map((p) => p.s)).size));
-    if (k > 0.72) say(3, !t.at ? W.fileHow : t.how === 'ai' ? W.byAi(this.name(t), t.ai) : t.rings.length > 1 ? W.then(t.rings.length - 1) : t.how === 'words' ? W.byWords : explainThing(t.thing));
+    if (k > 0.72) say(3, !t.at && t.how === 'ai' ? W.fileAi(t.ai!, this.name(t)) : !t.at ? W.fileHow : t.how === 'ai' ? W.byAi(this.name(t), t.ai) : t.rings.length > 1 ? W.then(t.rings.length - 1) : t.how === 'words' ? W.byWords : explainThing(t.thing));
     // Every piece lands with a small knock.
     const n = Math.floor(Math.max(0, k) * t.thing.parts.length); if (n > this.heard && k < 1) this.g.ears.log(57 + ((n * 5) % 24), this.g.p3(s.view.group.position), 0.16); this.heard = n;
     if (s.t < APART + s.long + REST) return;

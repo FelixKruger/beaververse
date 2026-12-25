@@ -24,7 +24,7 @@ export class MakersRoad {
 
   /** Fetched and built a little at a time, once the road is there. */
   async open(): Promise<void> {
-    let files: { file: string; by?: string; thing: unknown }[] = [];
+    let files: { file: string; by?: string; ai?: string; thing: unknown }[] = [];
     try { files = (await (await fetch('./made.json')).json()) as typeof files; } catch { return; }
     const all = [...stumps()], places = all.filter((s) => s.left)[Symbol.iterator](), kit = new Kit(77);
     const stump = (p: Stump) => { const y = groundHeight(p.x, p.z); kit.at(p.x, y - 0.25, p.z, p.yaw, () => kit.turned([[0.98, 0], [0.86, 0.3], [0.8, STUMP.tall + 0.2], [0.76, STUMP.tall + 0.25], [0, STUMP.tall + 0.25]], { color: '#8f6238', kind: 'bark', vary: 0.1 }, 13)); return new Vector3(p.x, y + STUMP.tall, p.z); };
@@ -34,7 +34,7 @@ export class MakersRoad {
       const view = buildThing(read.thing), at = stump(p);
       view.group.position.copy(at); if (read.thing.parts.every((q) => q.p[1] <= 0.02)) view.group.position.y += view.height;
       view.group.rotation.y = p.yaw; this.g.town.group.add(view.group); this.g.stage.lamps.push(...view.lamps);
-      this.here.push({ view, at, thing: { id: 'file-' + f.file, spot: `road:${this.here.length}`, thing: read.thing, by: 'file', mark: 0, at: 0, rings: [], state: 'shown', ...(f.by ? { maker: f.by } : {}) } });
+      this.here.push({ view, at, thing: { id: 'file-' + f.file, spot: `road:${this.here.length}`, thing: read.thing, by: 'file', mark: 0, at: 0, rings: [], state: 'shown', ...(f.by ? { maker: f.by } : {}), ...(f.ai ? { how: 'ai' as const, ai: f.ai } : {}) } });
       await new Promise((ok) => setTimeout(ok, 30));
     }
     // On the other side, one for each place that people build on in the world itself.
