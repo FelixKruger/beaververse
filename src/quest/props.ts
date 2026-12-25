@@ -96,7 +96,8 @@ export class PropDraw {
       if (b) { const x = (a.at.x + b.at.x) / 2, z = (a.at.z + b.at.z) / 2; return { at: [x, Math.min(a.at.y, b.at.y) + 0.42, z], yaw: Math.atan2(b.at.x - a.at.x, b.at.z - a.at.z) + Math.PI / 2, moving: a.speed }; }
       const x = a.at.x + Math.sin(a.yaw) * PUSH, z = a.at.z + Math.cos(a.yaw) * PUSH; return { at: [x, this.floor(x, z, a.at.y + 0.6), z], yaw: a.yaw + Math.PI, moving: a.speed };
     }
-    if (d.v.kind === 'bees') return { at: s.at, yaw: 0, moving: 1 };
+    // The swarm comes along behind, at its own pace. Everybody works that out for themselves.
+    if (d.v.kind === 'bees') { const from = d.at.lengthSq() ? d.at : new Vector3(...s.at), gap = from.distanceTo(a.at), k = gap > 1.9 ? Math.min(1, (Math.min(5, gap * 1.5) * 0.017) / gap) : 0, p = from.clone().lerp(a.at, k); return { at: [p.x, p.y, p.z], yaw: 0, moving: 1 }; }
     const side = d.v.kind === 'torch' ? 0.34 : d.v.id === 'oar-2' ? -0.36 : d.v.id === 'oar-1' ? 0.36 : 0, out = d.v.kind === 'torch' ? 0.42 : d.v.kind === 'clay' ? 0.46 : d.v.kind === 'oar' ? 0.1 : 0.66, up = d.v.kind === 'torch' ? 0.86 : d.v.kind === 'clay' ? 0.74 : d.v.kind === 'oar' ? 0.95 : 0.42;
     return { at: [a.at.x + Math.sin(a.yaw) * out + Math.cos(a.yaw) * side, a.at.y + up, a.at.z + Math.cos(a.yaw) * out - Math.sin(a.yaw) * side], yaw: a.yaw, moving: a.speed };
   }

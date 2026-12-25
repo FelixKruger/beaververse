@@ -71,3 +71,8 @@ export const LOG_WORDS = {
   off: 'Splash. The log waits right here. Climb on again.', dam: (n: number) => (n >= 52 ? 'All 52 logs are in.' : `${n} of 52 logs are in the dam.`), count: (n: number) => `${n} of 52 logs`, whole: 'The Old Dam is whole', first: 'The first one could be yours', last: (name: string) => `Last one: ${name}`, names: (names: string[]) => `Brought by ${names.join(', ')}.`, where: 'They come down Red Creek. The next one waits at the top.',
   lake: 'The last log is in. The old lake is coming back, for everybody. It takes its time. Not all of it: the town stands in the rest.',
 } as const;
+/** Said during the small shows. In the race, 1 is Gert and 0 is Dot. */
+export const SHOW_WORDS = {
+  race: [[0, 'Go. I mean: still going.'], [1, 'Nice twig. Is that birch?'], [0, 'Do not answer her.'], [1, 'Hold on. Have you met my aunt?'], [0, 'I can taste the finish.'], [1, 'She has a boat. Well, a leaf.'], [0, 'Forty millimetres!'], [1, 'Oh! Are we still racing?']] as readonly (readonly [number, string])[],
+  moose: ['Sorry. Sorry. Excuse my hoof.', 'Is this your ear? Sorry.', 'Almost done. Sorry.'], belly: 'Belly first', holdOn: 'Hold on', snore: 'Hhhhh\u2014WOOOSH.', feet: 'fast feet', toad: 'Hmph. Who weighs that much?',
+} as const;

@@ -58,19 +58,11 @@ function* pond(y:Yard){
     yield;
   }
 }
-function* cave(y:Yard){
-  const {k}=y,[x,b,z]=here('snore-cave');
-  for(let j=-1;j<=1;j++) for(let i=0;i<9;i++){
-    const a=i*Math.PI/8,u=x+Math.cos(a)*4,v=b+Math.sin(a)*3.94,w=z+j*2.05;
-    k.rock(u,v,w,1.8,1.96,1.77,stone,4);
-    if(i>0&&i<8) k.rock(u,v+1.29,w,1.65,1.06,1.62,white,4);
-    yield;
-  }
-  k.rock(x,b+1.44,z-3,3,3,2,stone,4);
-  const q=new Kit();
-  for(let i=0;i<12;i++) egg(q,q.r(-1.3,1.3),q.r(.3,1.7),q.r(-1,1),.055,.07,.16,white);
-  const breath=y.piece(q,[x,b,z],'snore');
-  y.updates.push((_,t)=>{breath.position.z=z+3.2-3*Math.cos(t*1.7);breath.scale.setScalar(.8-.47*Math.cos(t*1.7));});
+// The rock, the bed and the breath are drawn with the story that belongs to them, in src/quest/small-acts.ts. This keeps the spot in the list of places.
+function* cave({k}:Yard){
+  const [x,b,z]=here('snore-cave');
+  k.rock(x-3.2,b+1.4,z,2.2,2.6,3.2,stone,4);
+  yield;
 }
 function* carving({k}:Yard){
   k.at(...here('giant-carving'),.81,()=>{

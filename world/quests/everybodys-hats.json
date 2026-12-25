@@ -1,0 +1,23 @@
+{
+  "v": 1,
+  "kind": "quest",
+  "id": "everybodys-hats",
+  "zone": "windysteps",
+  "name": "Everybody's Hats",
+  "at": ["hat-wind", -7, 6],
+  "ask": ["Lost hats circle high above the Highest Step."],
+  "do": "Fly through the ring of hats and catch one.",
+  "steps": [
+    { "do": "reach", "at": [246, 61.6, 552], "r": 8, "flying": true, "say": "Ride the rising wind and fly through the ring of hats." }
+  ],
+  "missed": ["Too low. Find the wind that goes up."],
+  "almost": "In the ring! Snag one as it swings past!",
+  "done": "Got one! A note goes to its owner saying you have it.",
+  "gives": {
+    "souvenir": {
+      "name": "Borrowed Wind Hat",
+      "line": "Slightly wrong size. Somebody out there misses it."
+    },
+    "saying": "caught a hat on the wind"
+  }
+}

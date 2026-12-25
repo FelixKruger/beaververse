@@ -11,6 +11,7 @@ import type { QuestPlay } from './play.ts';
 import type { Air, Stand } from './scenery.ts';
 import { Below } from './below.ts';
 import { LongLog } from './long-log.ts';
+import { Bees, Echo, Ice, Moose, Race, Seesaw, Snore } from './small-acts.ts';
 
 export interface Act {
   stands?(): Stand[];
@@ -30,4 +31,4 @@ export interface Act {
   scene?(what: string, at: number, name: string): void;
   oops?(what: Oops, id: string): boolean;
 }
-export const ACTS: (new (play: QuestPlay) => Act)[] = [Below, LongLog];
+export const ACTS: (new (play: QuestPlay) => Act)[] = [Below, LongLog, Race, Moose, Ice, Echo, Snore, Bees, Seesaw];

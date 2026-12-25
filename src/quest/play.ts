@@ -16,7 +16,7 @@ import { FOLK, KNOWS, SECRETS, ZONES } from './people.ts';
 import { BOOK_WORDS, MAP_WORDS, Q, SAYS } from './words.ts';
 import { Aim, PropDraw, STANDS_FOR } from './props.ts';
 import type { Drawn } from './props.ts';
-import { BESIDE_BURT, bucket, Door, LOOSE_LOGS, SPRINGY, stands, Stands } from './scenery.ts';
+import { BESIDE_BURT, bucket, Door, LOOSE_LOGS, SPRINGS_UP, SPRINGY, stands, Stands } from './scenery.ts';
 import type { Air } from './scenery.ts';
 import { Ending } from './ending.ts';
 import { Trinkets } from './trinkets.ts';
@@ -269,8 +269,8 @@ export class QuestPlay {
 
   // ------------------------------------------------------------ what is in reach
 
-  private step(id: string): Step | null { const o = this.log.on[id]; return (o && !o.aside && BOOK.get(id)?.steps[o.s]) || null; }
-  private get hands(): Drawn[] { return [...this.props.all.values()].filter((d) => d.v.now.s === 'held' && (d.v.now.by === this.g.myId || d.v.now.two === this.g.myId)); }
+  step(id: string): Step | null { const o = this.log.on[id]; return (o && !o.aside && BOOK.get(id)?.steps[o.s]) || null; }
+  get hands(): Drawn[] { return [...this.props.all.values()].filter((d) => d.v.now.s === 'held' && (d.v.now.by === this.g.myId || d.v.now.two === this.g.myId)); }
   /** Both arms full, so that nothing else can be picked up. A stick or a lump of clay does not count. */
   get full(): boolean { return this.hands.some((d) => !['torch', 'clay', 'bees'].includes(d.v.kind)); }
   rule(id: string): PropRule | null { const [q = '', name = ''] = id.split(':'), own = BOOK.get(q)?.props?.[name]; return PROPS[id] ?? (own ? ownRule(own) : null); }
@@ -348,7 +348,7 @@ export class QuestPlay {
       const told = this.log.on['everybodys-secret']?.n ?? 0;
       for (const f of g.folk.views) if (!(told & (1 << f.id)) && f.job !== 'hide' && f.job !== 'tag') { const b = g.folk.bodies[f.id]?.group.position; if (b && b.distanceTo(me.at) < 4) list.push({ id: `secret-${f.id}`, kind: 'townsfolk', at: b, r: 2.7, weight: this.log.on['everybodys-secret'] ? 0.45 : -0.05, text: 'Psst. Sit down a moment. Nobody is listening.', choices: [{ id: 'sit', label: Q.sit }], pick: () => { if (!this.log.on['everybodys-secret']) this.accept('everybodys-secret'); g.sit(); } }); }
     }
-    for (const [clue, place, r] of [['shells', 'shell-bank', 6], ['giant', 'giant-carving', 6], ['drinking', 'echo-step', 5]] as const) if (!this.log.know.includes(clue)) { const night = (this.now % 2_400_000) / 2_400_000 > 0.4; if (clue === 'drinking' && !night) continue; offer(`clue-${clue}`, here(place), r, clue === 'drinking' ? 'Keep still' : Q.look, clue === 'shells' ? 'Shells, in a meadow' : clue === 'giant' ? 'An old carving' : 'The echo is asleep. It is very quiet up here.', () => { this.send({ do: 'know', id: clue }); if (clue === 'drinking') me.sitting = true; }, 0.2); }
+    for (const [clue, place, r] of [['shells', 'shell-bank', 6], ['giant', 'giant-carving', 6], ['drinking', 'echo-step', 5]] as const) if (!this.log.know.includes(clue)) { const night = (this.now % 2_400_000) / 2_400_000 > 0.4; if (clue === 'drinking' && (!night || this.log.on['bored-echo'])) continue; offer(`clue-${clue}`, here(place), r, clue === 'drinking' ? 'Keep still' : Q.look, clue === 'shells' ? 'Shells, in a meadow' : clue === 'giant' ? 'An old carving' : 'The echo is asleep. It is very quiet up here.', () => { this.send({ do: 'know', id: clue }); if (clue === 'drinking') me.sitting = true; }, 0.2); }
     return list;
   }
   sit(p: P3, id: string): void {
@@ -460,7 +460,8 @@ export class QuestPlay {
       }
     }
     // A stump with a spring in it.
-    if (!me.inAir && me.state === 'free' && Math.hypot(me.at.x - SPRINGY[0], me.at.z - SPRINGY[2]) < 0.75 && Math.abs(me.at.y - SPRINGY[1]) < 1.2) { const s = Math.max(3.4, Math.min(6, me.speed)); me.hop(15.5); me.vel.x = Math.sin(me.yaw) * s; me.vel.z = Math.cos(me.yaw) * s; g.ears.twang(SPRINGY); g.ears.voice(SPRINGY, 'yelp'); this.teach('spring', Q.spring); }
+    const spring = !me.inAir && me.state === 'free' ? SPRINGS_UP.find(({ at }) => Math.hypot(me.at.x - at[0], me.at.z - at[2]) < 0.75 && Math.abs(me.at.y - at[1]) < 1.2) : null;
+    if (spring) { const s = Math.max(3.4, Math.min(6, me.speed)); me.hop(spring.up); const k = spring.at === SPRINGY ? s : 1.6; me.vel.x = Math.sin(me.yaw) * k; me.vel.z = Math.cos(me.yaw) * k; g.ears.twang(spring.at); g.ears.voice(spring.at, 'yelp'); this.teach('spring', Q.spring); }
     for (const act of this.acts) act.before?.(dt, axis);
     if (this.seat) this.ride();
   }
@@ -503,7 +504,7 @@ export class QuestPlay {
     this.wasAir = me.inAir;
   }
   private slapAt = -9;
-  private slapping(): boolean { if (this.me.mode === 'slap') this.slapAt = this.time; return this.time - this.slapAt < 2.6; }
+  slapping(): boolean { if (this.me.mode === 'slap') this.slapAt = this.time; return this.time - this.slapAt < 2.6; }
   private who(quest: string): { who: Vector3; n: number; step: number; mine: boolean } | null {
     const o = this.log.on[quest], n = this.n.get(quest) ?? 0, other = this.near.get(quest);
     if (o && !o.aside) { const q = BOOK.get(quest)!, s = q.steps[o.s]!; if (gap(P(this.me.at), aimOf(s, () => null)) < 30) return { who: this.me.at, n: s.do === 'fit' ? Math.max(n, o.n ?? 0) : n, step: o.s, mine: true }; }
@@ -536,6 +537,7 @@ export class QuestPlay {
   }
   /** The way out of town for somebody who has never been: one line, and then the light goes first, along the road, to the first knock. */
   private showing = 0;
+  private leg = 0;
   private outside(): void {
     const { g, me } = this, key = 'valley-shown', { x, z } = me.at;
     // One invitation at a time, and the first is to what people have made.
@@ -549,7 +551,14 @@ export class QuestPlay {
     const road = ROADS[0]!; let to: P3 = [-2, 0, 57];
     if (z > 50) {
       let i = 0; for (let k = 1; k < road.length; k++) if (Math.hypot(road[k]![0] - x, road[k]![1] - z) < Math.hypot(road[i]![0] - x, road[i]![1] - z)) i = k;
-      const n = road[Math.min(road.length - 1, i + 4)]!; const foot = CROSSING.points.at(-1)!, on = Math.hypot(foot[0] - x, foot[2] - z) < 1.8 || (x > foot[0] && me.at.y > 0.9); to = z > 188 || n[1] > 196 ? (on ? [HATCH[0], HATCH[1], HATCH[2]] : [...foot]) : [n[0], groundHeight(n[0], n[1]), n[1]];
+      const n = road[Math.min(road.length - 1, i + 4)]!;
+      to = [n[0], groundHeight(n[0], n[1]), n[1]];
+      // The last bit in three legs, or somebody walks into the side of the bridge: in front of it, onto it, along it.
+      if (z > 188 || n[1] > 196) {
+        const f = CROSSING.points.at(-1)!, e = CROSSING.points.at(-2)!, l = Math.hypot(f[0] - e[0], f[2] - e[2]), legs: P3[] = [[f[0] + ((f[0] - e[0]) / l) * 4, f[1], f[2] + ((f[2] - e[2]) / l) * 4], [(f[0] + e[0]) / 2, (f[1] + e[1]) / 2, (f[2] + e[2]) / 2], [HATCH[0], HATCH[1], HATCH[2]]];
+        if (this.leg < 2 && Math.hypot(legs[this.leg]![0] - x, legs[this.leg]![2] - z) < 3.2 && (this.leg === 0 || me.at.y > 0.6)) this.leg++;
+        to = legs[this.leg]!;
+      }
       if (Math.hypot(HATCH[0] - x, HATCH[2] - z) < 4 && Math.abs(HATCH[1] - me.at.y) < 1.5) { g.done(key); return; }
     }
     g.lead = { to: new Vector3(...to), until: g.clock + 1.5 };
@@ -577,7 +586,7 @@ export class QuestPlay {
     if (s.do === 'carry' && s.what === 'fish-bowl' && this.hands.some((d) => d.v.kind === 'bowl')) return { k: 'bar', n: this.props.all.get('fish-bowl')!.v.level, of: 'water' };
     if (s.do === 'hush' && s.folk) return { k: 'dots', of: 6, n: [0, 1, 2, 3, 4, 5].filter((i) => (o.n ?? 0) & (1 << i)).length };
     if (!near) return null;
-    if (s.do === 'answer' && !s.count) return { k: 'beat', beats: this.world.knock.beats, n: Math.floor(n), now: this.slapping() ? -1 : Math.round(Door.beat({ now: this.now, world: this.world }) * 5) / 5 };
+    if (s.do === 'answer' && !s.count) { const left = s.beat === 'left' || !s.beat ? (q.id.includes('echo') ? this.world.echo : this.world.knock).beats : s.beat; return { k: 'beat', beats: left, n: Math.floor(n), now: this.slapping() ? -1 : Math.round(Door.beat({ now: this.now, world: this.world }, left) * 5) / 5 }; }
     if (s.do === 'answer') return n > 0 ? { k: 'dots', of: s.count!, n: Math.floor(n) } : null;
     if (s.do === 'leave') return { k: 'dots', of: 5, n: Math.floor(n) };
     if (s.do === 'fit' && !s.press) return { k: 'dots', of: s.times ?? 1, n: Math.floor(Math.max(n, o.n ?? 0)) };

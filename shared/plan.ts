@@ -2,7 +2,7 @@
 // Pure numbers: the browser builds from this, the server checks spots against it.
 import { rng } from './noise.ts';
 import { POND } from './pond.ts';
-import { GREENS, SLINGS } from './far-places.ts';
+import { FAR_PLACES, GREENS, SLINGS } from './far-places.ts';
 import { bankAt, inWilds, reserved, roadDistance, WAYS, wildHeight, wildWater, zoneAt } from './wilds.ts';
 import type { ValleyTree } from './wilds.ts';
 
@@ -199,7 +199,7 @@ export function* outskirts(seed = 8904): Generator<ValleyTree> {
 
 /** Along the way from the south gate into the valley stand stumps, left and right in turn. What comes from the project's files stands on
  *  the left, as many as there are. What people make in the world stands on the right, and those places are spots like any other. */
-export const STUMP = { tall: 0.46, first: 20, every: 7.5, aside: 3.5, people: 10 } as const;
+export const STUMP = { tall: 0.46, first: 20, every: 7.5, aside: 3.5, people: 24 } as const;
 export interface Stump { x: number; z: number; yaw: number; left: boolean }
 export function* stumps(): Generator<Stump> {
   const road = WAYS[0]!, dry = (x: number, z: number): boolean => ([[0, 0], [1.4, 0], [-1.4, 0], [0, 1.4], [0, -1.4]] as const).every(([a, b]) => { const y = groundHeight(x + a, z + b); return y > CREEK_LEVEL + 0.1 && wildWater(x + a, z + b, y) === null; });
@@ -208,7 +208,8 @@ export function* stumps(): Generator<Stump> {
     const x0 = road[i - 1]![0], z0 = road[i - 1]![1], x1 = road[i]![0], z1 = road[i]![1], long = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / long, uz = (z1 - z0) / long;
     for (; next < walked + long; next += STUMP.every / 2) {
       const t = next - walked, s = left ? 1 : -1, x = x0 + ux * t + uz * STUMP.aside * s, z = z0 + uz * t - ux * STUMP.aside * s;
-      if (dry(x, z)) yield { x, z, yaw: Math.atan2(-uz * s, ux * s), left };
+      const taken = FAR_PLACES.some((p) => p.id !== 'south-gate' && Math.hypot(x - p.x, z - p.z) < p.r + 2) || SLINGS.some((q) => [q.from, q.to].some(([a, b]) => Math.hypot(x - a, z - b) < 5));
+      if (dry(x, z) && !taken) yield { x, z, yaw: Math.atan2(-uz * s, ux * s), left };
       left = !left;
     }
     walked += long;

@@ -1,0 +1,78 @@
+{
+  "v": 1,
+  "kind": "quest",
+  "id": "see-saw",
+  "zone": "olddam",
+  "name": "See-Saw",
+  "who": "stove-toad",
+  "at": [2.2, 15, 433.8],
+  "ask": ["Brrrmp. Wake me when you weigh as much as a stove."],
+  "do": "Get your end of the plank heavier than the toad.",
+  "steps": [
+    { "do": "prop", "at": "dam-gap/start", "r": 2.6, "weight": 3, "beats": 4, "say": "Weigh as much as a stove. Bring both stones to your end of the plank and stand on it." }
+  ],
+  "missed": ["Hmph. Felt like a gnat."],
+  "almost": "Plank creaks! Hugo's toes just left the rock!",
+  "done": "One beaver steps off. Hugo drops back down and sends you flying!",
+  "gives": {
+    "souvenir": {
+      "name": "Stove-Warm Pebble",
+      "line": "Hugo slept on it all summer. Keeps pockets warm."
+    },
+    "saying": "weighed out a giant toad"
+  },
+  "props": {
+    "round-stone": {
+      "at": [-1.9, 15, 434],
+      "weight": 1,
+      "look": {
+        "v": 1,
+        "kind": "thing",
+        "name": "A round stone",
+        "habits": [],
+        "parts": [
+          {
+            "s": "ball",
+            "p": [0, 0.42, 0],
+            "z": [0.95, 0.84, 0.9],
+            "c": "#8a7f86",
+            "m": "stone"
+          },
+          {
+            "s": "egg",
+            "p": [0.2, 0.7, 0.1],
+            "z": [0.4, 0.24, 0.36],
+            "c": "#74943c",
+            "m": "moss"
+          }
+        ]
+      }
+    },
+    "flat-stone": {
+      "at": [-7.1, 15, 434],
+      "weight": 1,
+      "look": {
+        "v": 1,
+        "kind": "thing",
+        "name": "A flat stone",
+        "habits": [],
+        "parts": [
+          {
+            "s": "egg",
+            "p": [0, 0.3, 0],
+            "z": [1.15, 0.6, 0.9],
+            "c": "#9a8a80",
+            "m": "stone"
+          },
+          {
+            "s": "egg",
+            "p": [-0.2, 0.52, 0],
+            "z": [0.4, 0.16, 0.4],
+            "c": "#74943c",
+            "m": "moss"
+          }
+        ]
+      }
+    }
+  }
+}

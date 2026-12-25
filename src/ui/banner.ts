@@ -8,8 +8,8 @@ export class Banner {
   show(name: string, line: string): void {
     clearTimeout(this.timer);
     this.el.replaceChildren(h('b', {}, name), h('span', {}, line));
-    this.el.hidden = false; this.el.classList.remove('gone', 'come'); void this.el.offsetWidth; this.el.classList.add('come');
-    this.timer = window.setTimeout(() => { this.el.classList.add('gone'); this.timer = window.setTimeout(() => { this.el.hidden = true; }, 1400); }, 4200);
+    this.el.hidden = false; this.el.classList.remove('leaving', 'come'); void this.el.offsetWidth; this.el.classList.add('come');
+    this.timer = window.setTimeout(() => { this.el.classList.add('leaving'); this.timer = window.setTimeout(() => { this.el.hidden = true; }, 1400); }, 4200);
   }
   hide(): void { clearTimeout(this.timer); this.el.hidden = true; }
 }

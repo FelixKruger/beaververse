@@ -21,7 +21,7 @@
 
 #ui .zone-name { position: absolute; z-index: 4; left: 0; right: 0; top: 21%; display: grid; justify-items: center; gap: .3rem; text-align: center; color: #fff3d8; pointer-events: none; text-shadow: 0 2px 0 #2a170e, 0 0 26px rgba(20, 10, 4, .75); opacity: 0; }
 #ui .zone-name.come { opacity: 1; transition: opacity 1.1s; }
-#ui .zone-name.gone { opacity: 0; transition: opacity 1.3s; }
+#ui .zone-name.leaving { opacity: 0; transition: opacity 1.3s; }
 #ui .zone-name b { font: 600 clamp(2.6rem, 9vw, 5.2rem)/1 var(--speak); letter-spacing: -.01em; }
 #ui .zone-name span { font: 400 clamp(1.05rem, 2.6vw, 1.4rem)/1.3 var(--speak); padding: 0 1rem; }
 
@@ -80,7 +80,7 @@
   #ui .zone-name { top: 24%; }
   #ui .sheet[data-kind=map] .body { padding-inline: .5rem; padding-left: 1rem; }
 }
-@media (prefers-reduced-motion: reduce) { #ui .pin.ask i { animation: none; } #ui .zone-name.come, #ui .zone-name.gone { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #ui .pin.ask i { animation: none; } #ui .zone-name.come, #ui .zone-name.leaving { transition: none; } }
 
 /* What people made, and the next free place for it. */
 #ui .pin.made i { width: 15px; height: 15px; border-radius: 3px; background: #ffb93f; border-color: #6b3a12; transform: rotate(45deg); box-shadow: 0 0 0 3px rgba(255, 201, 92, .35); } #ui .pin.made { z-index: 2; }

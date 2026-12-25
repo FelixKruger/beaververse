@@ -1,0 +1,26 @@
+{
+  "v": 1,
+  "kind": "quest",
+  "id": "bees",
+  "zone": "longgrass",
+  "name": "Bees, at Walking Pace",
+    "at": [63, 1, 169],
+  "ask": [
+    "We need a taller tree and we like your hat. Walk us to the Great Maple.",
+    "Walk only. Run and we think it is a race."
+  ],
+  "do": "Walk slowly to the Great Maple so the bees follow.",
+  "steps": [
+    { "do": "lead", "what": "the-bees", "to": "great-maple/start", "r": 11, "say": "Walk the bees to the great maple. When your feet get fast, stop for a breath." }
+  ],
+  "missed": ["You ran! Now it is a race, and we are winning."],
+  "almost": "Big red shade ahead! Walk right under the first branch.",
+  "done": "Fine branch. Thank you for not making it a sprint.",
+  "gives": {
+    "souvenir": {
+      "name": "Acorn Cap of Honey",
+      "line": "Clover honey. Sticky even with the lid shut."
+    },
+    "saying": "walked bees to a tree"
+  }
+}

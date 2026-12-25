@@ -37,6 +37,8 @@ const light = (l: Lamp, on: boolean): void => { l.y = on ? (l as Lamp & { up: nu
 
 /** Where a stump throws you, and to where. */
 export const SPRINGY: P3 = land(-41, 166);
+/** The one on the rim of the frozen pond is a little stiffer. */
+export const SPRINGS_UP: readonly { at: P3; up: number }[] = [{ at: SPRINGY, up: 15.5 }, { at: [-123.6, 41, 517.4], up: 12.6 }];
 /** Where Burt's two logs stand, and where the loose ones lie. */
 export const BESIDE_BURT: readonly P3[] = [near('flat-frog', -1.7, 0.9), near('flat-frog', 1.7, 0.9)];
 export const LOOSE_LOGS: P3 = near('flat-frog', 4.6, 4.2);
@@ -61,7 +63,7 @@ class Door {
   constructor(plank: () => Object3D | null) { this.plank = plank; }
   readonly at: P3 = [HATCH[0], HATCH[1], HATCH[2]];
   /** Beats into this round of knocking, the same for everybody who hears it. */
-  static beat(a: { now: number; world: WorldView }): number { const long = (a.world.knock.beats.at(-1) ?? 3) + 4.5; return ((a.now / 600) % long + long) % long; }
+  static beat(a: { now: number; world: WorldView }, left: readonly number[] = a.world.knock.beats): number { const long = (left.at(-1) ?? 3) + 4.5; return ((a.now / 600) % long + long) % long; }
   tick(a: Air, quiet: boolean): void {
     const far = Math.hypot(a.me.x - this.at[0], a.me.z - this.at[2]);
     if (far > 34 || quiet || a.world.door > a.now) { this.last = -1; return; }
@@ -91,11 +93,11 @@ export function stands(plank: () => Object3D | null): { stands: Stand[]; door: D
   }
 
   // A stump with a spring in it, a hop away from the first print.
-  list.push({ id: 'springy', at: SPRINGY, r: 80, build() {
+  for (const { at: stump } of SPRINGS_UP) list.push({ id: `springy-${stump[0] | 0}`, at: stump, r: 80, build() {
     const k = new Kit(53); k.log([0, -0.4, 0], [0, 0.16, 0], 0.72, 0.62, dark, 12);
     for (let i = 0; i < 4; i++) ring(k, 0, 0.2 + i * 0.09, 0, 0.36 - i * 0.02, 0.035, gold);
     k.log([0, 0.56, 0], [0, 0.7, 0], 0.66, 0.68, cut, 14); for (const r of [0.2, 0.42]) ring(k, 0, 0.7, 0, r, 0.014, wood); egg(k, 0.5, 0.1, 0.42, 0.22, 0.14, 0.2, moss);
-    const g = mesh(k); g.position.set(...SPRINGY); return g;
+    const g = mesh(k); g.position.set(...stump); return g;
   } });
 
   // Crows. They sit on the stacks until somebody is a good scarecrow.

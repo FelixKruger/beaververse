@@ -65,8 +65,8 @@ export function checkQuest(raw: unknown, name: string, others: readonly Quest[])
   const beside = OWN_ROOMS.has(q.id) ? undefined : others.find((o) => o.id !== q.id && Math.hypot(whereIs(o.at)![0] - at[0], whereIs(o.at)![2] - at[2]) < QUEST.asksApart);
   if (beside && !STORY.has(beside.id)) problems.push(`"${beside.name}" asks less than ${QUEST.asksApart} metres away. Two people asking at once is one too many. Move yours.`);
   for (const [what, w] of [['It is asked', q.at], ...Object.entries(q.props ?? {}).map(([k, p]) => [`The ${k} lies`, p.at])] as [string, Where][]) { const p = whereIs(w)!, water = waterAt(p[0], p[2]); if (water !== null && p[1] < water - 0.35) problems.push(`${what} under water, at ${p.map((v) => Math.round(v)).join(', ')}. Move it a few metres.`); }
-  for (const [k, p] of Object.entries(q.props ?? {})) { const a = whereIs(p.at)!; if (a[1] - groundHeight(a[0], a[2]) > 40) problems.push(`The ${k} is up in the air.`); if (!q.steps.some((s) => 'what' in s && s.what && [s.what].flat().includes(k))) problems.push(`Nobody does anything with the ${k}. Leave it out, or give it a step.`); }
-  if (!q.who && !q.body && !q.quiet && !STORY.has(q.id) && !OWN_ROOMS.has(q.id) && !/^(A|The|One|Tracks|Lost|Something|Somebody)\b/.test(q.ask[0] ?? '')) problems.push('Somebody speaks, but nobody stands there. Draw them in "body", use "who", or describe what one sees.');
+  for (const [k, p] of Object.entries(q.props ?? {})) { const a = whereIs(p.at)!; if (a[1] - groundHeight(a[0], a[2]) > 40) problems.push(`The ${k} is up in the air.`); if (!q.steps.some((s) => s.do === 'prop' || 'what' in s && s.what && [s.what].flat().includes(k))) problems.push(`Nobody does anything with the ${k}. Leave it out, or give it a step.`); }
+  if (!q.who && !q.body && !q.quiet && !STORY.has(q.id) && !OWN_ROOMS.has(q.id) && !/^(A|The|One|We|Tracks|Lost|Something|Somebody)\b/.test(q.ask[0] ?? '')) problems.push('Somebody speaks, but nobody stands there. Draw them in "body", use "who", or describe what one sees.');
   return problems;
 }
 

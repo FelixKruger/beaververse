@@ -31,7 +31,7 @@ function plan(p: [number, number, number]): { yaw: number; power: number } {
 export const PLAYS: Record<string, Play> = {
   /** Somebody who has been thrown by the pond once and then stands still. They follow the light, and nothing else. */
   async newcomer(h) {
-    const { p } = h; let last: string[] = []; p.on('console', (m) => { if (m.text().startsWith('SPY')) last = [...last, m.text()].slice(-4); }); p.on('crash', () => console.log('CRASH', last.join('\n'))); await run(p, 'window.spy=setInterval(()=>{const m=beaver.me;console.warn("SPY",JSON.stringify([m.at.toArray().map(v=>+v.toFixed(1)),m.mode,+(performance.memory.usedJSHeapSize/1e6).toFixed(0),beaver.lead&&beaver.lead.to.toArray(),beaver.light.group.position.toArray(),beaver.current?.id,beaver.stage.gl.info.memory]))},150)'); await h.at(-6, 14, 2); await run(p, 'beaver.dismissed.clear();beaver.save.done=beaver.save.done.filter(d=>d!=="valley-shown");beaver.flights=1;beaver.landedAt=beaver.time-9'); h.began = Date.now();
+    const { p } = h; await h.at(-6, 14, 2); await run(p, 'beaver.dismissed.clear();beaver.save.done=beaver.save.done.filter(d=>d!=="valley-shown");beaver.flights=1;beaver.landedAt=beaver.time-9'); h.began = Date.now();
     await h.until('beaver.lightSays?.text.includes("south gate")', 30_000, 'the light to say so'); console.log('the light speaks after', ((Date.now() - h.began) / 1000).toFixed(1), 's'); await h.wait(500); await h.snap('says-so'); await h.wait(2500); await h.snap('flies-ahead'); const from = Date.now(); let gate = false;
     for (let i = 0; i < 60 && !await run(p, 'beaver.current?.id==="ask-door-in-the-bridge"'); i++) { const to = await run<{ x: number; z: number } | null>(p, 'beaver.lead?{x:beaver.lead.to.x,z:beaver.lead.to.z}:null'); if (!to) { await h.wait(400); continue; } await h.walk(to.x, to.z, 3, 6000); const z = await run<number>(p, 'beaver.me.at.z'); if (z > 60 && !gate) { gate = true; await h.snap('out-of-the-gate'); } }
     await h.wait(500); await h.snap('first-ask'); console.log('from the pond to the first ask in', Math.round((Date.now() - from) / 1000), 's'); assert.ok(await run(p, 'beaver.current?.id==="ask-door-in-the-bridge"'), 'nobody asked anything: ' + await run<string>(p, 'JSON.stringify([beaver.me.at.toArray(),beaver.current?.id,beaver.lead,beaver.stillFor,[...beaver.dismissed]])'));
@@ -179,4 +179,51 @@ Object.assign(PLAYS, {
     await run(p, `beaver.quests.setWorld({...beaver.quests.world,dam:Array(52).fill('a beaver'),lake:beaver.link.now-1e7})`); await h.at(-60, 372, 1.6); await h.wait(700); await run(p, 'beaver.look([-70,22,320],[4,-3,420],4)'); await h.wait(2500); await h.snap('mended-and-full'); await run(p, 'beaver.quests.hello()'); await h.wait(600);
   },
 } satisfies Record<string, Play>);
-Object.assign(PLAYS, { async memory(h) { const { p } = h; await run(p, 'window.spy=setInterval(()=>{const m=beaver.me;console.warn("SPY",JSON.stringify([m.at.toArray().map(v=>+v.toFixed(1)),m.mode,+(performance.memory.usedJSHeapSize/1e6).toFixed(0),beaver.lead&&beaver.lead.to.toArray(),beaver.stage.gl.info.memory.geometries]))},250)'); p.on('console', (m) => { if (m.text().startsWith('SPY')) last = m.text(); }); let last = ''; await h.at(-6, 14, 2); try { await h.walk(-2, 57, 2, 9000); for (const [x, z] of [[-10, 84], [-34, 112], [-42, 146], [-22, 176], [-3, 203], [13, 188]] as const) { await h.walk(x, z, 2, 9000); console.log('at', last); } } finally { console.log('last', last); } } } satisfies Record<string, Play>);
+Object.assign(PLAYS, { async memory(h) { const { p } = h; p.on('crash', () => console.log('CRASH after', Math.round((Date.now() - h.began) / 1000))); await h.at(0.5, 201, -1, 0, -0.1); for (let i = 0; i < 9; i++) await h.walk(-2.76, 202.93, 0.5, 5000); console.log(await run(p, 'JSON.stringify([performance.now(),beaver.me.at.toArray()])')); } } satisfies Record<string, Play>);
+/** Set B. */
+Object.assign(PLAYS, {
+  async 'the-race'(h) {
+    await h.at(-8.4, 210.4, -2.7); await h.wait(900); await h.snap('ask'); await h.answer(); await h.until('beaver.quests.log.on["the-race"]'); h.began = Date.now(); await h.answer('Sit down').catch(() => undefined); await h.wait(6500); h.funny('the-race'); await h.snap('early'); await h.wait(9000); await h.snap('late'); await done(h, 'the-race'); await h.wait(500); await h.snap('end');
+  },
+  async 'after-you'(h) {
+    await h.at(-108.6, 204.2, -1.9); await h.wait(900); h.funny('after-you'); await h.snap('ask'); await h.answer(); await h.until('beaver.quests.log.on["after-you"]'); await h.wait(200); await h.answer('Lie down'); await h.wait(3600); await h.snap('comes'); await h.wait(1700); await h.snap('over'); await done(h, 'after-you'); await h.wait(500); await h.snap('end');
+  },
+  async 'everybodys-hats'(h) {
+    const { p } = h; await h.at(239, 556, 2, 0, 57); await h.wait(900); await h.snap('ask'); await h.answer(); await h.until('beaver.quests.log.on["everybodys-hats"]'); h.began = Date.now();
+    const c = COLUMNS[3]!; await h.at(c.x, c.z, 0, 6, 50); await h.jump(); await h.wait(700); await h.snap('rising'); await h.until('beaver.me.at.y>62.5', 9000, 'the wind to lift us'); h.funny('everybodys-hats'); await h.walk(246, 552, 4, 9000); await done(h, 'everybodys-hats'); await h.wait(300); await h.snap('caught'); void p;
+  },
+  async 'ice-opinions'(h) {
+    const { p } = h; await h.at(-127, 521, 2.6, 0, 41); await h.wait(900); await h.snap('ask'); await h.answer(); await h.until('beaver.quests.log.on["ice-opinions"]'); h.began = Date.now();
+    for (let i = 0; i < 6 && (await h.step('ice-opinions')) !== 99; i++) {
+      await h.at(-125, 519, 2.4, 0, 41); await h.walk(-123.6, 517.4, 0.3, 2500); await h.until('beaver.me.inAir', 3000, 'the stump'); await run(p, 'window.goal=null;beaver.me.vel.x=-1.6;beaver.me.vel.z=.9'); await h.until('beaver.me.vel.y<-4 && beaver.me.at.y<46.2', 5000, 'the way down'); await h.tail(60); if (!i) await h.snap('belly-first'); await h.wait(700); h.funny('ice-opinions'); await h.snap(`flop-${i}`); await h.wait(700);
+    }
+    await done(h, 'ice-opinions'); await run(p, 'beaver.look([-124,44,525],[-128,41.4,520],3)'); await h.wait(1100); await h.snap('end');
+  },
+  async 'bored-echo'(h) {
+    const { p } = h; await h.at(286, 450.5, 3); await h.wait(900); await h.snap('ask'); await h.answer(); await h.until('beaver.quests.log.on["bored-echo"]'); await h.wait(1500); h.funny('bored-echo'); await h.snap('listens'); const beats = await run<number[]>(p, 'beaver.quests.world.echo.beats'); await knock(h, beats); await h.until('beaver.quests.log.on["bored-echo"]?.s===1', 5000); await h.wait(1500); await knock(h, [0, 1, 2, 3]); await h.wait(2200); await h.snap('too-even'); await h.wait(600); await knock(h, [0, 0.5, 1, 2.5, 3]); await done(h, 'bored-echo'); await h.wait(500); await h.snap('end'); assert.deepEqual(await run(p, 'beaver.quests.world.echo.beats'), [0, 0.5, 1, 2.5, 3]);
+  },
+  async 'big-snore'(h) {
+    const { p } = h; await h.at(-255, 541, -Math.PI / 2); await h.wait(1200); await h.snap('ask'); await h.answer(); await h.until('beaver.quests.log.on["big-snore"]'); h.began = Date.now(); const calm = 'beaver.link.now%5200>2300', blows = 'beaver.link.now%5200<900';
+    await h.until(blows); await h.wait(900); await h.snap('blown'); h.funny('big-snore');
+    for (let i = 0; i < 9 && (await h.step('big-snore')) < 1; i++) { await h.until(calm + ' && beaver.link.now%5200<2900', 7000); await h.walk(-261, 540, 0.8, 2500); await h.hold(true); if (i === 1) await h.snap('holds-on'); await h.until(calm + ' && beaver.link.now%5200<2900', 7000); await h.hold(false); await h.wait(450); }
+    await h.until('beaver.quests.log.on["big-snore"]?.s===1', 3000, 'the back of the cave'); await run(p, 'beaver.look([-257.2,58.6,541.2],[-262,57.4,539.9],3)'); await h.wait(1200); await h.snap('her-room'); await h.until(calm); await h.hold(true); await done(h, 'big-snore'); await h.hold(false); await run(p, 'beaver.look([-259.4,58.2,540.8],[-262,57.2,539.9],3)'); await h.wait(1200); await h.snap('end');
+  },
+  async bees(h) {
+    const { p } = h; await h.at(62, 170, 1.2); await h.wait(900); await h.snap('ask'); await h.answer(); await h.until('beaver.quests.log.on.bees'); h.began = Date.now(); await h.until('beaver.quests.hands.some(d=>d.v.kind==="bees")', 4000, 'the swarm to like us'); await h.wait(500); await h.snap('they-like-you');
+    await h.walk(90, 178, 1.5, 9000); await h.snap('race'); h.funny('bees'); await h.until('beaver.quests.props.all.get("the-bees").v.now.s!=="go"', 6000);
+    // Along the road at walking pace: a couple of seconds, a breath, on. If they fly off after all, we go and fetch them.
+    const road = ROADS[3]!, from = Date.now(); let races = 0;
+    for (let k = 0; k < 160 && (await h.step('bees')) !== 99; k++) {
+      const w = await run<{ x: number; z: number; mine: boolean; bx: number; bz: number }>(p, '(()=>{const d=beaver.quests.props.all.get("the-bees"),s=d.v.now;return{x:beaver.me.at.x,z:beaver.me.at.z,mine:s.s==="held",bx:d.at.x,bz:d.at.z}})()');
+      if (!w.mine) { races++; await h.walk(w.bx, w.bz, 2.5, 1500); await h.wait(500); continue; }
+      let i = 0; for (let q = 0; q < road.length; q++) if (Math.hypot(road[q]![0] - w.x, road[q]![1] - w.z) < Math.hypot(road[i]![0] - w.x, road[i]![1] - w.z)) i = q;
+      const to = road[Math.min(road.length - 1, i + 3)]!; await h.walk(to[0], to[1], 0.6, 2500); await h.wait(550); if (k === 14) await h.snap('along');
+    }
+    console.log('bees at the maple after', Math.round((Date.now() - from) / 1000), 's, fetched', races); await done(h, 'bees'); await h.wait(500); await h.snap('end');
+  },
+  async 'see-saw'(h) {
+    const { p } = h; await h.at(3.4, 433.6, 1.5, 0, 15); await h.wait(900); h.funny('see-saw'); await h.snap('ask'); await h.answer(); await h.until('beaver.quests.log.on["see-saw"]');
+    for (const s of ['round-stone', 'flat-stone']) { const q = await at(h, `see-saw:${s}`); await h.at(q.x + 1.3, q.z, -1.6, 0, 15); await h.answer('Pick it up'); await h.until(`beaver.quests.props.all.get("see-saw:${s}").v.now.s==="held"`, 4000); await h.at(s === 'round-stone' ? 6.6 : 7.4, 433.4, 1.5, 0, 15); await h.wait(400); await h.tail(60); await h.wait(500); if (s === 'round-stone') await h.snap('one-stone'); }
+    await h.until('(beaver.quests.n.get("see-saw")??0)>1.5', 8000, 'the toad to rise'); await h.snap('rises'); await done(h, 'see-saw'); await h.wait(900); await h.snap('flung');
+  },
+} satisfies Record<string, Play>);

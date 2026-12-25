@@ -21,7 +21,7 @@ export const PROPS: Readonly<Record<string, PropRule>> = {
   // The snail takes four times as long to fall. She says it is the best part.
   otis: guest(2, { slap: { least: [0.6, 6], most: [2.2, 17], light: 5 } }),
   'peg-table': { kind: 'table', home: [222, 19.5, 199], yaw: 0, reach: 5.5, weight: 2, backMs: 45_000 },
-  'the-bees': { kind: 'bees', home: near('scarecrow-field', -3, 1), yaw: 0, reach: 4.5, weight: 0, carry: { how: 'follow' }, trouble: 'race', backMs: 60_000 },
+  'the-bees': { kind: 'bees', home: [66, groundHeight(66, 171), 171], yaw: 0, reach: 4.5, weight: 0, carry: { how: 'follow' }, trouble: 'race', backMs: 60_000 },
 };
 /** Made for one beaver when they ask for it: a stick from the fire, a lump of clay with their teeth in it. */
 export const OWN: Readonly<Record<string, Omit<PropRule, 'home' | 'yaw'>>> = {
