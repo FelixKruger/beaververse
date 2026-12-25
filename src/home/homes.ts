@@ -73,11 +73,13 @@ export class HomeController {
   private readonly vector = new Vector3();
   private drag: { x: number; y: number; orbit: boolean; swept: boolean; at: number; part?: Placement; lifted?: boolean } | null = null;
 
+  /** What the button by the lantern does. */
+  onGo: () => void = () => this.visit();
   constructor(stage: Stage, canvas: HTMLElement, paws: Paws) {
     this.stage = stage;
     this.view = new HomeView(stage);
     this.paws = paws;
-    this.panel.go.onclick = () => this.visit();
+    this.panel.go.onclick = () => this.onGo();
     canvas.addEventListener('contextmenu', e => { if (this.editing || this.founding) e.preventDefault(); });
     canvas.addEventListener('pointerdown', e => this.down(e), true);
     canvas.addEventListener('pointermove', e => this.move(e), true);

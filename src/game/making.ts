@@ -5,7 +5,7 @@ import type { Interest } from './interest.ts';
 import type { Shot } from '../play/eye.ts';
 import type { ComposeKind } from '../ui/contract.ts';
 import { lines } from './lines.ts';
-import { TOGETHER, WISHES } from '../ui/words.ts';
+import { MAKERS, TOGETHER, WISHES } from '../ui/words.ts';
 import { OFFER, RECIPE, mended } from '../ui/agent-words.ts';
 import { copy } from '../ui/dom.ts';
 import { recipeAgain } from '../../shared/recipe.ts';
@@ -16,7 +16,6 @@ import { buildThing } from '../make/build.ts';
 import { lookUp } from '../make/book.ts';
 import { STARTERS } from '../../shared/sketch-starters.ts';
 import type { Sketch } from '../../shared/sketch.ts';
-import { explainThing } from '../../shared/explain.ts';
 import { readThing } from '../../shared/thing.ts';
 import type { Hears, Thing } from '../../shared/thing.ts';
 import { SPOTS } from '../../shared/plan.ts';
@@ -155,18 +154,22 @@ export class Making {
       const t = held.thing, mine = t.by === game.myId;
       out.push({
         id: `thing-${t.id}`, kind: 'thing', at, r: 1.6 + s.size * 0.5, text: lines.thing.by(t.thing.name, mine, t.maker), small: t.state === 'waiting' && mine ? lines.thing.waiting : t.rings.length > 1 ? `${t.rings.length} makers so far.` : undefined,
-        choices: [{ id: 'poke', label: lines.thing.poke }, { id: 'how', label: lines.how }, { id: 'change', label: lines.thing.change }, { id: 'copy', label: lines.thing.copy, quiet: true }, ...(mine ? [] : [{ id: 'report', label: lines.thing.report, quiet: true }])],
+        choices: [{ id: 'how', label: MAKERS.watch }, { id: 'change', label: lines.thing.change }, { id: 'poke', label: lines.thing.poke, quiet: true }, { id: 'copy', label: lines.thing.copy, quiet: true }, ...(mine ? [] : [{ id: 'report', label: lines.thing.report, quiet: true }])],
         pick: (c) => {
           if (c === 'poke') { held.view.hear('touch', this.beat); held.view.hear('wave', this.beat); game.ears.ui('yes'); }
-          if (c === 'how') { game.taste.saw('look-close'); game.ui.line(explainThing(t.thing), 12); }
+          if (c === 'how') game.makers.watch(t.id);
           if (c === 'change') { this.changing = t; this.start('thing', '', s.id); }
           if (c === 'copy') game.ui.line(game.sailing.pack(t.thing) ? lines.thing.copied : lines.thing.noIsle, 6);
           if (c === 'report') { game.link.send({ t: 'report', id: t.id }); held.view.group.visible = false; game.ui.line(lines.thing.reported, 6); }
         },
       });
     }
+    const turn = game.makers.card(); if (turn) out.push(turn);
     return out;
   }
+
+  /** Everything that stands in town for everybody. */
+  standing(): { view: View; thing: TownThing }[] { return [...this.views.values()].filter((v) => v.thing.state === 'shown' || v.thing.by === this.game.myId); }
 
   // ---- composing ----------------------------------------------------------------------------------------------------
 

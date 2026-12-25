@@ -14,8 +14,9 @@ export const lines = {
     start: 'This way up to\nthe diving board',
     jump: 'Jump into the pond.\nLand on your belly.',
     tonight: 'Best belly flops today',
-    empty: 'No jumps yet today.\nClimb the mushrooms on the tree\nand jump off the diving board.',
+    empty: 'No jumps yet today.\nGo to the first mushroom at\nthe tree. It takes you up.',
     judges: ['Bramble', 'Old Plonk', 'Frog'],
+    lift: 'Up there is a diving board, high over the pond.', liftSmall: 'Jump off and land on your belly. Three judges give you points.', up: 'Take me up', climb: 'I will hop up myself',
   },
   notNow: 'Not now',
   madeIt: 'Your log stays here now. You find everything you made under Pockets, then Build something.',
@@ -25,7 +26,7 @@ export const lines = {
   pick: 'Pick it up',
   how: 'How does this work?',
 
-  log: { bump: 'A log for the pond.', text: 'Logs for the pond.', small: 'The pond has gaps where water leaks out. Chew a log into shape and put it in a gap. It stops the leak, and it plays a note whenever a wave goes by.', chew: 'Chew a log',
+  log: { bump: 'A log for the pond.', text: 'Leave a log here with your name on it.', small: 'The edge of the pond is built from logs, one from each visitor. Shape yours and put it in a gap. It stays, and it plays its own note whenever a wave goes by.', chew: 'Chew a log',
     putDown: 'Put the log down', down: 'You put your log down. Go up to it to pick it up again.', mine: 'Your log.' },
   rub: 'Drag across the log to chew it. The shape makes the note: thin in the middle is low, thin at the ends is high.',
   thatsIt: 'Done chewing',
@@ -61,7 +62,7 @@ export const lines = {
   ] as const,
   agent: { talk: (n: string) => `Talk to ${n}`, only: (n: string) => `Only ${n} sees what you write here.`, of: (n: string, who: string) => `${n}, ${who}’s AI` },
 
-  wish: { sign: 'Wish tree\nMake a wish here', text: 'This is the wish tree. Write down something you would like to see in this world.', small: 'Every wish gets read. Some of them may be in the next update.', make: 'Make a wish', read: 'See my wishes', hung: 'Your wish is on the tree. Whoever looks after the town can read it. Other visitors cannot.', shared: 'Your wish is on the tree. After a quick check others can read it too, and say that they want it as well.', title: 'What would you like to see in this world?' },
+  wish: { sign: 'Wish tree\nMake a wish here', text: 'Is something missing in this world? Write it down and hang it here.', small: 'Somebody may build it for you. Or build it yourself, right now, in an empty spot.', make: 'Make a wish', read: 'See my wishes', hung: 'Your wish is on the tree. Whoever looks after the town can read it. Other visitors cannot.', shared: 'Your wish is on the tree. After a quick check others can read it too, and say that they want it as well.', title: 'What would you like to see in this world?' },
   fire: { text: 'You can sit by the fire.' },
   nook: { text: 'A bench behind the waterfall. You can sit here.' },
   dock: { text: 'Boats leave from here. You can make your own island, or visit somebody else’s.', start: 'Start an island', mine: 'Sail to my island', look: 'Visit other islands' },

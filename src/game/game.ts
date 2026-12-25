@@ -42,7 +42,7 @@ import { Link } from '../net/link.ts';
 import { beaverLink, currentTown, linkedKey, usualTown } from '../net/town.ts';
 import { createUi } from '../ui/ui.ts';
 import type { AgentCard, ComposeKind, PanelData, PanelKind, Prompt, Tag, Ui } from '../ui/contract.ts';
-import { BUILD, CONTROLS, ISLE, PEOPLE, ME, TOGETHER } from '../ui/words.ts';
+import { BUILD, CONTROLS, ISLE, MAKERS, PEOPLE, ME, TOGETHER } from '../ui/words.ts';
 import { LANTERNS, NEED, themeCalled } from '../../shared/together.ts';
 import { lines as words } from './lines.ts';
 import { Arrival as GateArrival } from './arrival.ts';
@@ -56,6 +56,7 @@ import { NOTEBOOK } from '../ui/words.ts';
 import { Town } from './town.ts';
 import { bankAt, gloomAt } from '../town/flume.ts';
 import type { Flume } from '../town/flume.ts';
+import { Makers } from './makers.ts';
 import { Making } from './making.ts';
 import { PutDown } from './put-down.ts';
 import type { Around } from './put-down.ts';
@@ -68,6 +69,7 @@ import type { PalmAt } from '../../shared/palm.ts';
 import { SignBoard } from './sign-board.ts';
 import { explainLog } from '../../shared/explain.ts';
 import { noteOf, plainLog, SCALE } from '../../shared/log.ts';
+import { MUSHROOMS } from '../../shared/flop.ts';
 import { BELL, BOOM, DAM, damPoint, dockPoint, GATE, PLACES, RIDE_BURST, RIDE_LENGTH, rideAt, TREE } from '../../shared/plan.ts';
 import { CROSS, facing, inPond, other, PACE, POND, rippleBeat, slotAt, slotBeat, SLOTS, stumpAt } from '../../shared/pond.ts';
 import type { Arrival, Stump, Wave } from '../../shared/pond.ts';
@@ -277,6 +279,7 @@ export class Game {
       bell: (s) => this.ring(s), splash: (at, size) => { this.town.pond.splash(at.x, at.z, size); this.ears.splash(this.p3(at), size); }, hat: () => this.making.tossHat(),
     });
     this.making = new Making(this);
+    this.homes.onGo = () => this.open('build');
     this.sailing = new Sailing(this);
     this.sign = new SignBoard();
     this.flopJudges = new FlopJudges();
@@ -346,7 +349,7 @@ export class Game {
     void fetchBook().catch(() => undefined);
     void this.homes.view.stock();
     void this.leak.build();
-    void this.town.outward().then(() => Promise.all([import('../quest/play.ts'), import('../nest/play.ts')])).then(([{ QuestPlay }, { NestPlay }]) => { this.quests = new QuestPlay(this); if (this.town.nest) this.nest = new NestPlay(this, this.town.nest); });
+    void this.town.outward().then((v) => { void this.makers.road.open(); return v; }).then(() => Promise.all([import('../quest/play.ts'), import('../nest/play.ts')])).then(([{ QuestPlay }, { NestPlay }]) => { this.quests = new QuestPlay(this); if (this.town.nest) this.nest = new NestPlay(this, this.town.nest); });
   }
 
   // ---- arriving -------------------------------------------------------------------------------------------------
@@ -795,6 +798,7 @@ export class Game {
   /** The pond has thrown them, and they have come down again a while ago. */
   get hasFlown(): boolean { return this.flights > 0 && !this.me.inAir && this.time - this.landedAt > 5; }
   /** Nothing is asked, held, open or said just now. */
+  readonly makers = new Makers(this);
   get quietNow(): boolean { return this.phase === 'town' && !this.nest?.aloft && !this.asking && !this.panel && !this.chew && !this.carried && !this.making.active && !this.ui.busy && !this.lightSays && !this.lead && !this.stare && this.me.state === 'free' && !this.morning.greeting && !this.flopJudges.watching; }
   /** Seconds since somebody turned the view by hand. */
   get lookIdle(): number { return this.input.sinceLook; }
@@ -901,6 +905,7 @@ export class Game {
     for (const l of this.rim) add({ id: `log${l.slot}`, kind: 'rim-log', at: p.logPoint(l.slot), r: 1.15, text: l.by === 'river' ? words.rim.river : l.by === this.myId ? words.rim.mine : words.rim.theirs(l.maker), choices: [{ id: 'how', label: words.how }, { id: 'ring', label: words.rim.ring }], pick: (c) => { if (c === 'how') { this.taste.saw(`how:${l.slot}`); this.ui.line(explainLog(l.log, l.slot), 12); } else { this.taste.saw(`ring-log:${l.id}:${noteOf(l.log.cut)}`); this.ears.log(noteOf(l.log.cut), this.p3(p.logPoint(l.slot)), 0.8); } } });
     add(this.meeting.bellInterest());
     add(this.contributions.board());
+    if (this.phase === 'town') { const q = MUSHROOMS[0]!; add({ id: 'flop-up', kind: 'sign', at: new Vector3(q.at[0], 0, q.at[2]), r: 3.4, text: words.flop.lift, small: words.flop.liftSmall, choices: [{ id: 'up', label: words.flop.up }, { id: 'climb', label: words.flop.climb, quiet: true }], pick: (c) => { this.dismiss(); if (c !== 'up') return; this.me.place(BOOM.from[0], BOOM.from[1], BOOM.from[2] + 1.2, 0); this.eye.yaw = 0; this.eye.cut(); this.ui.line(words.flop.jump.replace('\n', ' '), 7); } }); }
     const { perch, wishTree, steward, fire } = PLACES;
     if (this.agent.state === 'none' || this.agent.state === 'invited') add({ id: 'perch', kind: 'perch', at: new Vector3(perch.x, 0, perch.z), r: 2, text: words.perch.text, small: words.perch.small, choices: [{ id: 'mine', label: words.perch.connect }, { id: 'fine', label: words.perch.fine, quiet: true }], pick: (c) => { this.meetLight(); if (c === 'mine') this.open('agent'); else this.dismiss(); } });
     add({ id: 'wish-tree', kind: 'wish-tree', at: new Vector3(wishTree.x, 0, wishTree.z), r: 4.6, text: words.wish.text, small: words.wish.small, choices: [{ id: 'wish', label: words.wish.make }, { id: 'read', label: words.wish.read, quiet: true }], pick: (c) => (c === 'wish' ? this.making.wish(null) : this.open('wishes')) });
@@ -915,7 +920,7 @@ export class Game {
     if (this.plonk.state === 'home') add({ id: 'plonk', kind: 'plonk', at: this.plonk.at.clone(), r: 3.1, weight: -0.1, text: words.plonk.text(this.making.hatName), small: this.making.hatTag, choices: [{ id: 'hat', label: words.plonk.make }, { id: 'no', label: words.plonk.leave, quiet: true }], pick: (c) => (c === 'hat' ? this.making.hat() : this.dismiss()) });
     for (const o of this.others.all.values()) if (!o.person.place && this.paw?.with !== o.person.id) add(this.personInterest(o));
     for (const p of this.pickups) add({ id: `pick-${p.a.id}`, kind: 'pick', at: p.at, r: 1.1, weight: 0.5, text: p.a.thing.name, choices: [{ id: 'take', label: words.pick }], pick: () => { this.taste.saw(p.a.event); this.wear(); this.ears.ui('yes'); this.putAway(p.a.says); } });
-    list.push(...this.folk.interests(this), ...this.making.interests(), ...this.feet.interests(), ...this.leak.interests(), ...(this.quests?.interests() ?? []));
+    list.push(...this.folk.interests(this), ...this.making.interests(), ...(this.phase === 'town' ? this.makers.road.interests() : []), ...this.feet.interests(), ...this.leak.interests(), ...(this.quests?.interests() ?? []));
     return list;
   }
 
@@ -1125,7 +1130,7 @@ export class Game {
       agent: this.bringing.fresh(), beads: this.taste.beads(), guessing: this.taste.on, settings: this.save.settings,
       me: { name: this.name, coat: this.save.coat, keyLink: beaverLink(this.save.key ?? ''), friendLink: this.friendLink(), friends: this.friends, others: (this.save.others ?? []).map((o) => o.name) },
       isle: this.sailing.card(), isles: this.isles, news: this.news, wishes: this.wishes, phrases: PHRASES,
-      people: this.meeting.data(this.isles), made: this.contributions.data,
+      people: this.meeting.data(this.isles), made: { ...this.contributions.data, others: this.makers.list(), islands: this.isles.filter((i) => i.by !== this.myId).map((i) => ({ id: i.id, name: i.name, by: i.maker ?? (/^[A-Z]/.test(i.by) ? i.by : MAKERS.unknown) })) },
       company: this.link?.state === 'alone' ? words.company.alone : this.link?.state === 'lost' ? words.company.lost : n === 0 ? words.company.justYou : words.company.others(n),
     };
   }
@@ -1177,7 +1182,7 @@ export class Game {
     this.folk.tick(dt, this.phase === 'town',this.me);
     this.driftLog(dt);
     this.down.tick(this.around, this.sailing.where);
-    this.making.tick(dt, beat); tickHats(dt, beat);
+    this.making.tick(dt, beat); this.makers.tick(dt); tickHats(dt, beat);
     this.leak.tick(dt, Math.hypot(axis.x, axis.y) > 0.3);
     this.sailing.tick(dt);
     this.morning.tick(dt, !this.chew && !this.carried && !this.making.active && !this.panel && !this.ui.busy && !this.flopJudges.watching && !this.asking && !this.paw, this.name);
@@ -1203,7 +1208,7 @@ export class Game {
     this.lens = Math.max(0, this.lens - dt * 0.95);
     this.ui.lens(this.lens);
     this.hours(dt);
-    if (this.quests?.scene_ || this.morning.revealing || this.flopJudges.watching || this.meeting.judging(this.time) || this.bringing.arriving) this.show(null); else this.ask();
+    if (this.makers.watching || this.quests?.scene_ || this.morning.revealing || this.flopJudges.watching || this.meeting.judging(this.time) || this.bringing.arriving) this.show(null); else this.ask();
     if (this.morning.greeting || this.morning.revealing || this.bringing.arriving) this.dropNudge();
     else { this.thinkNudge(); this.question(); }
     if (this.pickups.length) { for (const p of this.pickups) p.view.update(dt, beat); if (this.time > this.askAt) this.putAway(this.pickups[0]!.q.left); }
@@ -1483,6 +1488,7 @@ export class Game {
       if (c && o.light) add(`${o.person.id}c`, o.light.group.position, 0.3, words.agent.of(c.name, o.person.name), 'companion', undefined, c.live);
     }
     if (this.says) { if (this.says.until < this.time) this.says = null; else add('me', this.me.at, 1.6, '', 'person', this.says.text, false, true); }
+    if (this.phase === 'town' && !this.nest?.aloft) this.makers.tags((id, at, up, name, kind) => add(id, at, up, name, kind));
     if (this.lightSays) add('light', this.light.group.position, 0.28, this.agent.state === 'here' ? this.agent.name ?? '' : '', 'companion', this.lightSays.text, this.agent.state === 'here', true);
     const speech = this.flopJudges.speech;
     if (speech && this.phase === 'town' && speech.at.distanceTo(cam) < 23) {

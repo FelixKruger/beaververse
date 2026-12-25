@@ -4,6 +4,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, readFileSync, write
 import { join, resolve } from 'node:path';
 import { bringPage } from '../src/bring/page.ts';
 import { questFiles } from '../server/quest-files.ts';
+import { madeFiles } from '../server/made-files.ts';
 
 const root = resolve(import.meta.dirname, '..');
 
@@ -22,6 +23,7 @@ export async function bundle({ dev = false, plain = false, out = join(root, 'dis
   });
   if (existsSync(join(root, 'public'))) cpSync(join(root, 'public'), out, { recursive: true });
   writeFileSync(join(out, 'bring.html'), bringPage());
+  writeFileSync(join(out, 'made.json'), JSON.stringify(madeFiles(join(root, 'world/things'))));
   writeFileSync(join(out, 'quests.json'), JSON.stringify(questFiles(join(root, 'world/quests'))));
   if (process.env.BEAVER_PAGE) {
     const url = new URL('card.jpg', process.env.BEAVER_PAGE);

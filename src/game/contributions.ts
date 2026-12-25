@@ -4,7 +4,7 @@ import type { P3 } from '../../shared/plan.ts';
 import { slotAt } from '../../shared/pond.ts';
 import { sketchSpot, themeCalled } from '../../shared/together.ts';
 import type { ContributionsData } from '../ui/contributions.ts';
-import { BUILD, PANEL, TOGETHER } from '../ui/words.ts';
+import { BUILD, MAKERS, PANEL, TOGETHER } from '../ui/words.ts';
 import type { Game } from './game.ts';
 import type { Interest } from './interest.ts';
 
@@ -19,12 +19,12 @@ export class Contributions {
   arrived(): void {
     if (this.introduced) return;
     this.introduced = true;
-    this.game.cues.at(this.game.link.beat + 12, () => { const theme = themeCalled(this.data.together?.theme); if (this.game.nest?.aloft) return; this.game.ui.line(theme ? TOGETHER.landed(theme.name) : BUILD.leave, 9); });
+    this.game.cues.at(this.game.link.beat + 12, () => { const theme = themeCalled(this.data.together?.theme); if (this.game.nest?.aloft) return; void theme; this.game.ui.line(MAKERS.landed, 10); });
   }
 
   board(): Interest {
     return { id: 'build-board', kind: 'sign', at: new Vector3(PLACES.sign.x, 0, PLACES.sign.z), r: 4,
-      text: PANEL.build, small: BUILD.leave, choices: [{ id: 'open', label: PANEL.build }], pick: () => this.game.open('build') };
+      text: MAKERS.board, small: MAKERS.boardSmall, choices: [{ id: 'open', label: PANEL.build }], pick: () => this.game.open('build') };
   }
 
   private async at([x, y, z]: P3): Promise<void> {
@@ -42,7 +42,9 @@ export class Contributions {
       const spot = what === 'together' ? sketchSpot(this.data.empty) : this.data.empty[0];
       if (spot) { g.open(null); g.making.start('thing', '', spot); }
       else g.ui.line(what === 'together' ? TOGETHER.full : BUILD.openSpot, 6);
-    } else if (what === 'isle') g.sailing.ask('start');
+    } else if (what === 'watch' && id) { g.open(null); g.makers.visit(id); }
+    else if (what === 'home') { g.open(null); g.homes.visit(); }
+    else if (what === 'isle') g.sailing.ask('start');
     else if (what === 'agent') g.open('agent');
     else if (what === 'wish') g.open('wishes');
     else if (what === 'log') {

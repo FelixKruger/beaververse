@@ -76,7 +76,7 @@ export const FIELD = {
 
 /* ---------- Panels: shared ---------- */
 export const PANEL: Record<PanelKind, string> = {
-  build: 'Build something',
+  build: 'What people made here',
   invite: 'Invite a friend',
   people: 'People',
   menu: 'Pockets',
@@ -94,10 +94,32 @@ export const PANEL: Record<PanelKind, string> = {
   journal: 'Valley book',
   map: 'Valley map',
 };
+/** Who made what, and how it is done. Only what is true: every word here is about something that really stands there. */
+export const MAKERS = {
+  you: 'you', unknown: 'somebody who gave no name',
+  tag: (name: string, by: string) => `${name} · made by ${by}`,
+  watch: 'See how it was made', goWatch: 'Show me',
+  board: 'What people made here.', boardSmall: 'Go and see it, watch how it was built, and add something of your own.',
+  lead: 'This world is made by the people who visit it, and by their AIs. Go to anything here and watch how it was built.',
+  nobody: 'Nothing from anybody else stands here yet.',
+  line: (by: string, when: string, what: string) => `By ${by}${when ? `, ${when}` : ''}. ${what}`, by: (who: string) => `By ${who}`,
+  pieces: (n: number) => `${n} pieces.`, changed: (n: number) => `${n} people worked on it.`,
+  islands: 'Whole islands people made', sail: 'Sail there',
+  you2: 'Your turn', how: 'Say what you want in your own words, or let your own AI build it. It stays after you leave. No account needed.',
+  madeBy: (name: string, by: string, when: string) => `${name}. Made by ${by}${when ? `, ${when}` : ''}.`,
+  file: 'It is one small text file. Watch it get built.', fileHow: 'It is one small text file that anybody can write, or ask their AI to write.',
+  freeStump: 'This stump is free. What should stand here?', freeSmall: 'Everything along this road was added by somebody. Say what you want, or let your own AI build it.',
+  howMade: (n: number, kinds: number) => `${n} simple pieces: ${kinds} ${kinds === 1 ? 'shape' : 'different shapes'}, stuck together. That is all it takes.`,
+  then: (n: number) => `Then ${n} more ${n === 1 ? 'person' : 'people'} changed it. You can too.`,
+  yourTurn: 'Now you. What should stand here?', yourTurnSmall: 'Describe it in a few words and it gets built. Or bring your own AI and let it build with you.',
+  make: 'Make something', withAi: 'Bring my AI', another: 'Show me another one',
+  landed: 'Everything with a name on it was made by somebody. You can make something too.',
+  invite: 'Somebody made something over there. Come, I will show you how.',
+};
 export const BUILD = {
   leave: 'Make something here. It stays after you leave.', what: 'What I made', empty: 'Empty spots', go: 'Take me there',
   none: 'Nothing kept yet. What you build in town shows up here.',
-  signs: { thing: 'Make a thing', isle: 'Start an island', log: 'Put a log in the pond', agent: 'Bring my AI', wish: 'Make a wish' },
+  signs: { thing: 'Make a thing', isle: 'Start an island', log: 'Put a log in the pond', agent: 'Bring my AI', wish: 'Make a wish', home: 'Build a home' },
   github: 'Change code on GitHub',
   state: { standing: 'Standing in town', waiting: 'Waiting for a look', building: 'Being built', built: 'Built', 'not-this-time': 'Not this time', replaced: 'A newer version stands there', removed: 'Taken down', rim: 'In the pond', raised: 'Raised into the tree', island: 'Kept on the lake' },
   undo: 'Take it back', undone: 'Taken back.',
