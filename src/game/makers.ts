@@ -43,6 +43,11 @@ export class Makers {
     })).sort((a, b) => Number(a.mine) - Number(b.mine) || b.at - a.at);
   }
 
+  /** Where it all is, for the map. */
+  places(): { id: string; kind: 'made' | 'free'; x: number; z: number; name: string; what: string }[] {
+    const free = this.road.next();
+    return [...this.all().map((q) => ({ id: 'made-' + q.thing.id, kind: 'made' as const, x: q.view.group.position.x, z: q.view.group.position.z, name: q.thing.thing.name, what: W.by(this.name(q.thing)) })), ...(free ? [{ id: 'free', kind: 'free' as const, x: free.at[0], z: free.at[2], name: W.freeName, what: W.freeStump }] : [])];
+  }
   /** Go and stand in front of it, and let it show how it was made. */
   visit(id: string): void {
     const q = this.all().find((s) => s.thing.id === id);

@@ -81,3 +81,7 @@
   #ui .sheet[data-kind=map] .body { padding-inline: .5rem; padding-left: 1rem; }
 }
 @media (prefers-reduced-motion: reduce) { #ui .pin.ask i { animation: none; } #ui .zone-name.come, #ui .zone-name.gone { transition: none; } }
+
+/* What people made, and the next free place for it. */
+#ui .pin.made i { width: 15px; height: 15px; border-radius: 3px; background: #ffb93f; border-color: #6b3a12; transform: rotate(45deg); box-shadow: 0 0 0 3px rgba(255, 201, 92, .35); } #ui .pin.made { z-index: 2; }
+#ui .pin.free i { width: 15px; height: 15px; border-radius: 3px; background: none; border: 2.5px dashed #6b3a12; transform: rotate(45deg); } #ui .pin.free { z-index: 2; }

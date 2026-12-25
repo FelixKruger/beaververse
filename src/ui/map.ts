@@ -10,7 +10,7 @@ import { wildAt } from '../../shared/slope.ts';
 import type { ZoneId } from '../../shared/wilds.ts';
 import { FOG, seenIn } from '../../shared/quest.ts';
 
-export type PinKind = 'place' | 'ask' | 'todo' | 'done' | 'sling' | 'home' | 'town' | 'friend' | 'you';
+export type PinKind = 'made' | 'free' | 'place' | 'ask' | 'todo' | 'done' | 'sling' | 'home' | 'town' | 'friend' | 'you';
 export interface Pin { id: string; kind: PinKind; x: number; z: number; name: string; what: string; yaw?: number; /** Nobody has told you what it is yet. */ hidden?: boolean }
 export interface MapData { pins: Pin[]; fog: string; zones: { name: string; x: number; z: number; seen: boolean }[]; lead: string | null }
 
@@ -106,13 +106,15 @@ export class ValleyMap {
     box.addEventListener('wheel', (e) => { e.preventDefault(); this.zoomTo(this.zoom * Math.exp(-e.deltaY * 0.0016)); }, { passive: false });
     new ResizeObserver(() => this.draw()).observe(box);
   }
-  private fit(z: number): number { const r = this.box.getBoundingClientRect(), all = Math.min(r.width / WIDE, r.height / TALL) || 0.5; return Math.min(4.5, Math.max(all, z)); }
+  /** Its size on the page, whatever the sheet it lies on is doing while it slides in. */
+  private size(): { width: number; height: number } { return { width: this.box.clientWidth, height: this.box.clientHeight }; }
+  private fit(z: number): number { const r = this.size(), all = Math.min(r.width / WIDE, r.height / TALL) || 0.5; return Math.min(4.5, Math.max(all, z)); }
   private zoomTo(z: number): void { this.zoom = this.fit(z); this.draw(); }
 
   open(): Node[] {
     const you = this.read().pins.find((p) => p.kind === 'you');
     this.picked = null;
-    requestAnimationFrame(() => { const r = this.box.getBoundingClientRect(); this.zoom = this.fit(Math.max(r.width / 420, r.height / 560)); if (you) { this.x = you.x; this.z = Math.max(60, you.z); } this.draw(); });
+    requestAnimationFrame(() => { const r = this.size(); this.zoom = this.fit(Math.max(r.width / 420, r.height / 420)); if (you) { this.x = you.x; this.z = you.z + r.height / this.zoom * 0.22; } this.draw(); });
     if (!this.paper) { this.card.textContent = W.drawing; void drawValley().then((c) => { this.paper = c; this.pick(null); }); } else this.pick(null);
     return [this.box];
   }
@@ -131,7 +133,7 @@ export class ValleyMap {
   }
 
   private draw(): void {
-    const r = this.box.getBoundingClientRect();
+    const r = this.size();
     if (!r.width || !this.zoom) return;
     const { zoom } = this, halfW = r.width / 2 / zoom, halfH = r.height / 2 / zoom, keep = (v: number, lo: number, hi: number) => (lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v)));
     this.x = keep(this.x, WEST + halfW, WEST + WIDE - halfW); this.z = keep(this.z, NORTH + halfH, NORTH + TALL - halfH);

@@ -21,7 +21,7 @@ export const BOOK_WORDS = {
 };
 export const MAP_WORDS = {
   title: 'Valley map', you: 'You', closer: 'Closer', further: 'Further away', go: 'Lead me there', drawing: 'Drawing it. One moment.',
-  how: 'Tap a place and your light leads you there. Clouds are where you have not been.',
+  how: 'Yellow is what people made. Tap a place and your light leads you there. Clouds are where you have not been.',
   unseen: 'You have not been here yet.', ask: 'Somebody here needs a paw.', done: 'You helped here.', town: 'Nearly', townWhat: 'Home. The pond is in the middle of it.', home: 'Your home', homeWhat: 'Your own plot.', friend: 'A beaver, right now.', me: 'This is you.',
   slingWhat: 'A bent tree. Sit in the nest and it throws you there.',
 };

@@ -112,6 +112,7 @@ export const MAKERS = {
   madeBy: (name: string, by: string, when: string) => `${name}. Made by ${by}${when ? `, ${when}` : ''}.`,
   file: 'It is one small text file. Watch it get built.', fileHow: 'It is one small text file that anybody can write, or ask their AI to write.',
   fileAi: (ai: string, by: string) => ai === by ? `${ai} is an AI. It wrote this as one small text file. Yours can do that too.` : `${by} made it with an AI called ${ai}, as one small text file. Yours can do that too.`,
+  freeName: 'A free place',
   freeStump: 'This stump is free. What should stand here?', freeSmall: 'Everything along this road was added by somebody. Say what you want, or let your own AI build it.',
   howMade: (n: number, kinds: number) => `${n} simple pieces: ${kinds} ${kinds === 1 ? 'shape' : 'different shapes'}, stuck together. That is all it takes.`,
   then: (n: number) => `Then ${n} more ${n === 1 ? 'person' : 'people'} changed it. You can too.`,

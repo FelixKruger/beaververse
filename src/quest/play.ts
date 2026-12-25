@@ -672,6 +672,8 @@ export class QuestPlay {
       pins.push({ id: p.id, kind: seen && asked ? 'ask' : helped ? 'done' : 'place', x: p.x, z: p.z, name: seen ? p.name : '?', what: seen ? (asked ? MAP_WORDS.ask : p.what) : MAP_WORDS.unseen, hidden: !seen });
     }
     for (const [id, o] of Object.entries(log.on)) { const q = BOOK.get(id), s = this.step(id), to = s ? this.aimFor(id) : null; if (q && s && to && !o.aside) pins.push({ id: `todo-${id}`, kind: 'todo', x: to[0], z: to[2], name: q.name, what: (touch() && s.touch) || s.say }); }
+    // What people have made, wherever they have been: this is what the place is for.
+    for (const m of g.makers.places()) pins.push(m);
     const home = g.homes.mine; if (home) pins.push({ id: 'home', kind: 'home', x: home[0], z: home[1], name: MAP_WORDS.home, what: MAP_WORDS.homeWhat });
     for (const o of g.others.all.values()) if (!o.person.place) pins.push({ id: `b-${o.person.id}`, kind: 'friend', x: o.at.x, z: o.at.z, name: o.person.name, what: MAP_WORDS.friend, yaw: o.yaw });
     if (g.phase === 'town') pins.push({ id: 'you', kind: 'you', x: this.me.at.x, z: this.me.at.z, name: MAP_WORDS.you, what: MAP_WORDS.me, yaw: g.eye.yaw });
