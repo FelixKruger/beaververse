@@ -589,6 +589,7 @@ export class Game {
     if (m.t === 'no' && m.what === 'home') { this.homes.refused(m.why); return; }
     if (m.t === 'quest') { this.quests?.hear(m); return; }
     if (m.t === 'reach') { this.others.reach(m, this.time); return; }
+    if (m.t === 'palm') { this.nest?.held.theirs.hear(m); return; }
     if (m.t === 'gust') { if (m.by !== this.myId) this.nest?.gustFrom(m.x, m.z, m.a, m.power); return; }
     this.pulse.hear(m, this.link.state === 'live');
     // Others play on while you are still arriving. What lasts is kept until there is a pond to put it in. A splash you could not see is just gone.
@@ -1379,7 +1380,7 @@ export class Game {
     if (this.time - this.reachedAt < 0.09) return;
     this.reachedAt = this.time; this.reaching = true;
     const n = (v: number) => Math.round(v * 100) / 100;
-    this.link.send({ t: 'reach', x: Math.round(r.x), z: Math.round(r.z), press: n(r.press), puff: n(r.puff), lean: n(r.lean) });
+    this.link.send({ t: 'reach', x: Math.round(r.x), z: Math.round(r.z), press: n(r.press), puff: n(r.puff), lean: n(r.lean), ...(r.y === undefined ? {} : { y: Math.round(r.y * 10) / 10 }) });
   }
   private palmAt = 0;
   private offering = false;

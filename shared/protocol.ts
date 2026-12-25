@@ -61,7 +61,7 @@ export type ToRoom =
   | { t: 'folk'; what: 'talk' | 'hide' | 'tag' | 'stop'; text?: string }
   | { t: 'hello'; v: number; key: string | null; name: string | null; coat: Coat | null; room: string | null; hidden?: string[]; chat?: boolean; /** The code of a "Come to me" link. */ come?: string | null }
   /** A paw in the valley, from the nest. Without a place, it is out again. */
-  | { t: 'reach'; x?: number; z?: number; press?: number; puff?: number; lean?: number }
+  | { t: 'reach'; x?: number; z?: number; press?: number; puff?: number; lean?: number; /** Held out open, this high. */ y?: number }
   | { t: 'gust'; x: number; z: number; a: number; power: number }
   /** The paw of my own giant, while it holds me. Without a place it has gone. */
   | { t: 'palm'; x?: number; y?: number; z?: number; yaw?: number }
@@ -120,7 +120,7 @@ export type ToYou =
   | { t: 'leave'; id: string }
   /** `ago` is how old the step already was when it was sent, in milliseconds. */
   /** Somebody at the nest has a paw in the valley. Without a place, it has been taken out. */
-  | { t: 'reach'; id: string; x?: number; z?: number; press?: number; puff?: number; lean?: number }
+  | { t: 'reach'; id: string; x?: number; z?: number; press?: number; puff?: number; lean?: number; y?: number }
   /** Somebody up there has blown. */
   | { t: 'palm'; id: string; x?: number; y?: number; z?: number; yaw?: number }
   | { t: 'gust'; by: string; x: number; z: number; a: number; power: number }

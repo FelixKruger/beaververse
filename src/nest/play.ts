@@ -3,6 +3,7 @@ import { Group, Mesh, Raycaster, Vector2, Vector3 } from 'three';
 import type { Game } from '../game/game.ts';
 import type { Interest } from '../game/interest.ts';
 import type { Shot } from '../play/eye.ts';
+import type { Other } from '../play/others.ts';
 import type { Mode } from '../../shared/protocol.ts';
 import type { GripLook } from '../ui/grip.ts';
 import type { Tag } from '../ui/contract.ts';
@@ -36,7 +37,7 @@ const SPOT = new Vector2(), TIP_UP = new Vector3(0.015, 0.4, 0.03), NAN_ANGLE = 
 
 interface Up { do: 'up'; t: number; from: number; was: Vector3 }
 interface Pop { do: 'pop'; t: number; a: Vector3; b: Vector3 }
-interface Lean { do: 'lean'; t: number; x: number; z: number; press: number; puff: number; hold: boolean; a: number; lean: number; idle: number; tx: number; tz: number; aimed: boolean; /** Straight on over the edge as soon as the paw is out. */ leap: boolean }
+interface Lean { do: 'lean'; t: number; x: number; z: number; press: number; puff: number; hold: boolean; a: number; lean: number; idle: number; tx: number; tz: number; aimed: boolean; /** Straight on over the edge as soon as the paw is out. */ leap: boolean; /** Palm up, for somebody down there. */ open: boolean }
 interface In { do: 'in'; t: number; from: Vector3; to: P3; cam: Vector3 | null; seen: Vector3 | null; plain: boolean; yaw: number }
 
 export class NestPlay {
@@ -60,6 +61,7 @@ export class NestPlay {
   private says: { text: string; until: number } | null = null;
   private zoom = 0;
   private size = 1;
+  private calm: Vector3 | null = null;
   private rubAt = 0;
   /** Seconds since falling out of the clouds, or null once on the ground. */
   private fallen: number | null = null;
@@ -102,7 +104,7 @@ export class NestPlay {
   press(): boolean {
     const a = this.act;
     if (!a && this.held.press()) return true;
-    if (a?.do === 'lean') { a.hold = true; return true; }
+    if (a?.do === 'lean') { if (a.open) { a.open = false; this.held.takeBack(); return true; } if (this.someone(a)) { a.open = true; void this.held.reachOut(); this.g.ears.leafOpen(this.g.p3(this.paw)); return true; } a.hold = true; return true; }
     if (a) return true;
     if (this.canBite) { this.bite(); return true; }
     if (this.canReach) { this.reachIn(); return true; }
@@ -127,6 +129,7 @@ export class NestPlay {
   }
   button(): GripLook | null {
     const a = this.act;
+    if (a?.do === 'lean' && (a.open || this.someone(a))) return { label: a.open ? W.takeBack : W.holdOut, icon: 'tail', now: true };
     if (a?.do === 'lean') return { label: W.blow, icon: 'tail', now: true, charge: a.hold ? a.puff : undefined };
     if (a) return { label: '', icon: 'none' };
     const held = this.held.label;
@@ -136,12 +139,14 @@ export class NestPlay {
   }
   get jumpLabel(): string | null { const a = this.act; return a?.do === 'in' || this.held.state === 'out' ? '' : !a && this.held.throws ? W.throwMe : a?.do === 'lean' ? W.jumpIn : a?.do === 'up' && a.t > REEL.tug + 0.8 && a.t < REEL.tug + REEL.up ? W.letGo : null; }
 
+  /** Somebody small, close to where my paw is. */
+  private someone(a: Lean): Other | null { let best: Other | null = null, d = 58; for (const o of this.g.others.all.values()) { if (o.person.place || atNest(o.at.x, o.at.y, o.at.z)) continue; const q = Math.hypot(o.at.x - a.x, o.at.z - a.z); if (q < d) { d = q; best = o; } } return best; }
   private get canBite(): boolean { const { me, phase } = this.g; return phase === 'town' && !this.act && me.state === 'free' && !me.carrying && !me.leaf && !me.diving && this.near < THREAD.bite; }
   private get canReach(): boolean { const { me } = this.g; return this.here && !this.act && me.state === 'free' && !me.inAir; }
 
   /** What is offered here, or null if this is not my business. */
   interests(): Interest[] | null {
-    if (this.leaning) return [{ id: 'nest-up', kind: 'seat', at: V(nestPoint(this.leaning.a - 0.62, LIP.r - 0.2, 0)), r: 60, text: W.leaning(this.pointer.touch || matchMedia('(pointer: coarse)').matches), choices: [{ id: 'up', label: W.standUp }], pick: () => this.standUp() }];
+    if (this.leaning) return [{ id: 'nest-up', kind: 'seat', at: V(nestPoint(this.leaning.a - 0.62, LIP.r - 0.2, 0)), r: 60, text: (this.leaning.open ? W.holding : W.leaning)(this.pointer.touch || matchMedia('(pointer: coarse)').matches), choices: [{ id: 'up', label: W.standUp }], pick: () => this.standUp() }];
     if (this.act || this.held.active) return [];
     if (this.canBite) return [{ id: 'bait', kind: 'seat', at: this.bait.position.clone(), r: 3, weight: 2, text: W.bait, choices: [{ id: 'bite', label: W.bite }], pick: () => this.bite() }];
     if (!this.here) return null;
@@ -193,7 +198,7 @@ export class NestPlay {
     if (!this.here) return;
     this.g.dismiss(); this.g.ui.line('');
     const a = nestAngle(me.at.x, me.at.z), p = asGiant(nestPoint(a, HOLLOW * 0.62)), x = clamp(p[0], -320, 320), z = clamp(p[2], -40, 640);
-    this.act = { do: 'lean', t: 0, x, z, press: 0, puff: 0, hold: false, a, lean: 0, idle: 0, tx: x, tz: z, aimed: false, leap: false };
+    this.act = { do: 'lean', t: 0, x, z, press: 0, puff: 0, hold: false, a, lean: 0, idle: 0, tx: x, tz: z, aimed: false, leap: false, open: false };
     void this.held.make();
     me.hold('lean');
     this.g.note('reach'); this.g.done('reached');
@@ -202,7 +207,7 @@ export class NestPlay {
     const { me } = this.g, a = this.leaning;
     if (!a) return;
     const at = nestPoint(a.a, HOLLOW + 0.5, PERCH.y);
-    this.act = null; this.g.sendReach(null);
+    this.act = null; this.g.sendReach(null); this.held.takeBack();
     me.place(at[0], PERCH_Y, at[2], a.a + Math.PI);
     this.g.eye.yaw = me.yaw; this.g.dismiss(); this.g.dismissed.set('nest', this.g.clock + 5);
   }
@@ -222,7 +227,7 @@ export class NestPlay {
 
   jumpIn(x: number, z: number): void {
     const { me, ears } = this.g, lean = this.leaning, side = lean?.a ?? nestAngle(me.at.x, me.at.z), spot = this.held.offer(x, z, side, lean?.lean ?? 0.6);
-    this.g.dismiss(); this.g.ui.line(''); this.g.sendReach(null);
+    this.g.dismiss(); this.g.ui.line(''); this.g.sendReach(null); this.held.takeBack();
     // Off your own shoulder, already smaller than a moment ago.
     const from = V(nestPoint(side - 0.3, LIP.r - 0.02, 0.5)), yaw = side + Math.PI;
     this.act = { do: 'in', t: 0, from, to: spot ?? fallPoint(x, z), cam: null, seen: null, plain: !spot, yaw };
@@ -328,6 +333,9 @@ export class NestPlay {
     a.lean += (standFor(a.x, a.z, a.a) - a.lean) * (1 - Math.exp(-6 * dt));
     const [px, , pz] = nestPoint(a.a, LIP.r + lerp(0.27, 0.13, a.lean)), near = 1 - Math.exp(-(a.t < 0.6 ? 9 : 30) * dt); me.at.set(lerp(me.at.x, px, near), PERCH_Y, lerp(me.at.z, pz, near)); me.yaw = a.a + Math.PI; me.mode = 'lean';
     this.paw.set(...asSmall([a.x, pawHeight(a.x, a.z, a.press), a.z]));
+    // Held out open: pressed, it lies in the grass for somebody to climb on. Let go, and up it comes.
+    const high = a.open ? this.held.offerHand(a.x, a.z, this.pointer.down || (!a.aimed && a.idle > 1.2 && a.idle < 9), dt) : null;
+    if (high !== null) { const q = this.held.hand!.palm.at; this.paw.set(...asSmall([q.x, q.y, q.z])); this.g.sendReach({ x: q.x, z: q.z, press: 0, puff: 0, lean: a.lean, y: high }); return; }
     if (a.press > 0.4) {
       this.strokes.draw(x0, z0, a.x, a.z, PAW_WIDE, (a.press - 0.4) / 0.6);
       this.rubAt -= dt;
@@ -404,12 +412,14 @@ export class NestPlay {
   private say(text: string, seconds: number): void { this.says = { text, until: this.g.clock + seconds }; }
   tags(add: (id: string, at: Vector3, up: number, name: string, kind: Tag['kind'], says?: string) => void): void {
     const at = this.nest.nan.beaver.group.position;
+    // From up here everybody is a speck, so everybody has a name.
+    if (this.leaning) for (const o of this.g.others.all.values()) if (!o.person.place && !atNest(o.at.x, o.at.y, o.at.z)) add('small-' + o.person.id, V(asSmall([o.at.x, o.at.y + 14, o.at.z])), 0, o.person.name, 'person');
     if (this.says) add('nan', at, 0.92, W.nan, 'town', this.says.text);
     else if (this.here && !this.act && this.g.me.at.distanceTo(at) < 1.6) add('nan', at, 0.9, W.nan, 'town');
   }
   mode(m: Mode): Mode { return this.held.waving ? 'wave' : m; }
   /** Extra words for the body: where the paw is and how much air is in the cheeks. */
-  get pose(): { paw: Vector3 | null; breath: number; charge?: number } { const a = this.leaning; return a ? { paw: this.paw, breath: a.puff, charge: a.lean } : { paw: null, breath: 0 }; }
+  get pose(): { paw: Vector3 | null; breath: number; charge?: number; mode?: Mode } { const a = this.leaning; if (a?.open && this.held.hand?.palm.group.parent) return { mode: 'offer' as Mode, paw: this.held.hand.wristSmall, breath: 0, charge: a.lean }; return a ? { paw: this.paw, breath: a.puff, charge: a.lean } : { paw: null, breath: 0 }; }
 
   // ---- the camera
 
@@ -436,6 +446,15 @@ export class NestPlay {
     }
     if (a?.do === 'lean') {
       const z = this.zoom, at = V(nestPoint(a.a, LIP.r - 0.06 + 0.35 * z + (tall ? 0.55 : 0), 0.98 + 0.6 * z + (tall ? 0.62 : 0)));
+      // Somebody the size of a crumb is in your paw. Bend down to them.
+      if (a.open) {
+        // The picture rests, and only comes along when the paw gets to its edge. Otherwise mouse and paw would chase each other.
+        const c = this.calm ??= this.paw.clone(), dx = this.paw.x - c.x, dz = this.paw.z - c.z, d = Math.hypot(dx, dz), free = 0.17;
+        if (d > free) { const k = (1 - free / d) * (1 - Math.exp(-1.6 * dt)); c.x += dx * k; c.z += dz * k; }
+        const back = V(nestPoint(a.a, LIP.r)).sub(c).setY(0).normalize();
+        return { at: c.clone().addScaledVector(back, tall ? 0.4 : 0.33).setY(NEST[1] + (tall ? 0.6 : 0.46)), to: c.clone().setY(NEST[1] + 0.06), hold: 3 };
+      }
+      this.calm = null;
       return { at, to: V(NEST).lerp(this.paw, 0.24).setY(NEST[1] - 0.02), hold: 3, wide: 4 + (a.puff > 0 ? -5 * a.puff : 7 * -a.puff) };
     }
     if (a?.do === 'in') {

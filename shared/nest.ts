@@ -56,7 +56,7 @@ export function reelAt(t: number, from: number): number {
 /** The land that can be touched: all of it, up to the edge of the world. */
 export const inReach = (x: number, z: number): boolean => x > WORLD.west + 12 && x < WORLD.east - 12 && z > -70 && z < WORLD.drop - 6;
 /** Somebody at the nest who has a paw in the valley. `x` and `z` are where, in the valley. `press` 0 is hovering, 1 is lying on the land. `puff` is a breath being held. */
-export interface Reach { x: number; z: number; press: number; puff: number; /** How far it leans over the edge for that, 0 to 1. */ lean: number }
+export interface Reach { x: number; z: number; press: number; puff: number; /** How far it leans over the edge for that, 0 to 1. */ lean: number; /** Held out open for somebody, with its palm this high. */ y?: number }
 export const PAW_WIDE = 30;
 /** The paw's height over the land for this much press, in the valley's metres. */
 export const pawHeight = (x: number, z: number, press: number): number => Math.max(groundHeight(x, z), -12) + lerp(64, 5, smoothstep(0, 1, press));

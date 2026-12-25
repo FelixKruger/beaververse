@@ -32,11 +32,14 @@ export class NestRoom {
     const x = num(m.x, -360, 360), z = num(m.z, -140, 700), press = num(m.press, 0, 1), puff = num(m.puff, -1, 1), lean = num(m.lean, 0, 1);
     if (x === null || z === null || press === null || puff === null || lean === null || !inReach(x, z)) return null;
     this.in.add(who.id);
-    this.everyone({ t: 'reach', id: who.id, x, z, press, puff, lean });
+    // With a height it is held out open, and somebody may stand in it.
+    const y = m.y === undefined ? null : num(m.y, -30, 260), open = y !== null && y < groundHeight(x, z) + 130;
+    if (open) this.palms.set(who.id, { x, y, z, yaw: 0 }); else this.palms.delete(who.id);
+    this.everyone({ t: 'reach', id: who.id, x, z, press, puff, lean, ...(open ? { y } : {}) });
     return null;
   }
   /** Gone from the nest, for whatever reason. */
-  leave(id: string): void { if (this.in.delete(id)) this.everyone({ t: 'reach', id }); }
+  leave(id: string): void { if (this.in.delete(id)) { this.palms.delete(id); this.everyone({ t: 'reach', id }); } }
   forget(id: string): void { this.leave(id); this.letGo(id); this.jumped.delete(id); }
 
   /** The paw under somebody who has jumped in. It stays near them, and it is gone when they say so. */

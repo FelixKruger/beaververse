@@ -14,7 +14,7 @@ interface Seen { at: number; p: [number, number, number]; yaw: number; mode: Mod
 export interface Other {
   person: Person; beaver: Beaver; at: Vector3; yaw: number; mode: Mode; vy: number; seen: Seen[]; light: Caddis | null; speed: number; says: { id?: string; text: string; until: number } | null; rang: number; waving: number; card: number; posed: number;
   /** How far in the past it is drawn, which follows how often it is heard of. */
-  late: number; heard: number; lean: number; lie: Lie; /** A paw in the valley, while this one leans over the nest. */ reach: { x: number; z: number; press: number; puff: number; lean: number; at: number } | null; /** Metres away, and whether it is drawn at all. */ far: number; shown: boolean;
+  late: number; heard: number; lean: number; lie: Lie; /** A paw in the valley, while this one leans over the nest. */ reach: { x: number; z: number; press: number; puff: number; lean: number; at: number; y?: number } | null; /** Metres away, and whether it is drawn at all. */ far: number; shown: boolean;
 }
 
 /** Beside you, a tenth of a second is enough. Somebody heard of seldom is drawn further back, so that there is always a next step to walk to. */
@@ -24,6 +24,8 @@ const PAW = new Vector3();
 export class Others {
   readonly group = new Group();
   readonly all = new Map<string, Other>();
+  /** Where the wrist of somebody ends who holds a paw out from the nest, in the nest's own metres. */
+  wrist: (id: string) => Vector3 | null = () => null;
 
   join(person: Person): void {
     this.leave(person.id);
@@ -106,6 +108,8 @@ export class Others {
       if (o.far > 22 && !up && now - o.posed < 0.1) continue;
       const poseDt = Math.min(0.1, Math.max(dt, now - o.posed)); o.posed = now;
       const pitch = o.at.y > 0.7 && (o.mode === 'air' || o.mode === 'flop') ? (b?.pitch ?? 0) - (o.mode === 'flop' && b?.pitch ? Math.PI / 2 : 0) : undefined;
+      const wrist = this.wrist(o.person.id);
+      if (wrist) { o.beaver.update(poseDt, { mode: 'offer' as never, speed: 0, vy: 0, charge: o.reach?.lean ?? 0.6, lean: 0, turn: 0, wet: 0, paw: wrist, look: wrist, does: { wave: o.waving > now ? 1 : 0, gasp: 0 } }); continue; }
       o.beaver.update(poseDt, { mode: o.card > now ? 'carry' : o.waving > now ? 'wave' : o.mode, flip: pitch, speed: o.speed, vy: o.vy, charge: o.mode === 'rear' ? 0.8 : o.mode === 'lean' ? o.reach?.lean ?? 0 : 0, paw: o.reach ? PAW.set(...asSmall([o.reach.x, pawHeight(o.reach.x, o.reach.z, o.reach.press), o.reach.z])) : null, breath: o.reach?.puff ?? 0, lean: o.lean, turn: leans ? 0 : turn, wet: o.mode === 'slide' ? 0.1 : 0.4, look: null });
       o.light?.update(poseDt, { home: o.at.clone().add(new Vector3(Math.cos(o.yaw) * -0.62, 1.5, Math.sin(o.yaw) * 0.62)), look: null, mood: o.says ? 'talk' : 'rest' });
     }
@@ -113,7 +117,7 @@ export class Others {
   /** Somebody has a paw in the valley, or has taken it out again. */
   reach(m: Extract<ToYou, { t: 'reach' }>, now: number): void {
     const o = this.all.get(m.id);
-    if (o) o.reach = m.x === undefined ? null : { x: m.x, z: m.z!, press: m.press!, puff: m.puff!, lean: m.lean!, at: now };
+    if (o) o.reach = m.x === undefined ? null : { x: m.x, z: m.z!, press: m.press!, puff: m.puff!, lean: m.lean!, at: now, ...(m.y === undefined ? {} : { y: m.y }) };
   }
   /** Everybody who stands at the nest right now. */
   atNest(): Group[] { const out: Group[] = []; for (const o of this.all.values()) if (o.beaver.group.visible && atNest(o.at.x, o.at.y, o.at.z)) out.push(o.beaver.group); return out; }

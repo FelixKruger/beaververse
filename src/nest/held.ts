@@ -1,6 +1,6 @@
 // You at the nest and you in the valley, both at once. The big one holds out a paw, the small one is in it, and whatever one does the other does too.
 import { Vector3 } from 'three';
-import type { Object3D } from 'three';
+import type { BufferGeometry, Object3D } from 'three';
 import type { Game } from '../game/game.ts';
 import type { Shot } from '../play/eye.ts';
 import type { Lamp } from '../engine/stage.ts';
@@ -17,6 +17,7 @@ import type { P3 } from '../../shared/plan.ts';
 import { GRAVITY } from '../../shared/pond.ts';
 import { Palm } from './palm.ts';
 import { sculptPalm } from './palm-shape.ts';
+import { Theirs } from './theirs.ts';
 import { NEST_WORDS as W } from './words.ts';
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -51,6 +52,14 @@ export class Offered {
     this.look.set(...asSmall([this.sees.x, this.sees.y, this.sees.z]));
     big.update(dt, { mode: 'offer' as never, speed: 0, vy: 0, charge: this.lean, lean: 0, turn: 0, wet: 0, paw: this.wrist, look: this.look, does: this.does });
   }
+  /** Its owner stands at the nest and moves by themselves: only the paw and the end of the arm follow. */
+  follow(dt: number): void {
+    const { palm, big } = this;
+    big.group.updateMatrixWorld(true); this.arm.setFromMatrixPosition(big.jointAt('foreR'));
+    palm.elbow.set(...asGiant([this.arm.x, this.arm.y, this.arm.z])); palm.update(dt);
+    const w = palm.wristAt(this.wrist); this.wrist.set(...asSmall([w.x, w.y, w.z]));
+  }
+  get wristSmall(): Vector3 { return this.wrist; }
   /** Where its nose is, in the valley's own metres. */
   face(out = new Vector3()): Vector3 { out.setFromMatrixPosition(this.big.jointAt('snout')); return out.set(...asGiant([out.x, out.y, out.z])); }
 }
@@ -82,7 +91,43 @@ export class Held {
   private readonly was = new Vector3();
   private readonly nose = new Vector3();
   private readonly toward = new Vector3(0, 0, -1);
-  constructor(game: Game) { this.g = game; }
+  readonly theirs: Theirs;
+  /** My own paw, held out from the nest to somebody else. */
+  hand: Offered | null = null;
+  private flying = false;
+  private host = '';
+  constructor(game: Game) {
+    this.g = game; this.theirs = new Theirs(game, (look, big) => this.build(look, big));
+    game.others.wrist = (id) => this.theirs.arm(id)?.wristSmall ?? null;
+  }
+  private shape: Promise<BufferGeometry> | null = null;
+  private async build(look: { fur: number; scarf: string }, body: Beaver | null): Promise<Offered> {
+    const { g } = this, fine = tier === 'high', shape = await (this.shape ??= carved({ name: 'palm', args: [fine ? 1 : 0] }).then((s) => s ?? sculptPalm(fine))), palm = new Palm(shape), big = body ?? await inTurn(() => new Beaver(look));
+    palm.dress(look);
+    await g.stage.prepare(palm.group); if (!body) await g.stage.prepare(big.group);
+    return new Offered(palm, big);
+  }
+
+  // ---- holding it out to somebody else
+
+  /** From the nest: my paw turns over and somebody may climb on. False if it is not ready yet. */
+  async reachOut(): Promise<void> { const { g } = this; this.hand ??= await this.build({ fur: g.save.coat.fur, scarf: g.save.coat.scarf }, g.beaver); }
+  offerHand(x: number, z: number, low: boolean, dt: number): number | null {
+    const o = this.hand;
+    if (!o) return null;
+    const at = o.palm.at, land = Math.max(groundHeight(x, z), -13);
+    if (!o.palm.group.parent) { Object.assign(at, { x, z, y: land + OVER }); o.palm.roll = Math.PI; o.palm.curl = -0.2; this.g.town.group.add(o.palm.group); }
+    o.big.handless = true;
+    // Somebody small is in it, or may want to be: never faster than they can enjoy.
+    const dx = x - at.x, dz = z - at.z, d = Math.hypot(dx, dz), step = Math.min(d, Math.min(26, d * 2.2) * dt); if (d > 0.01) { at.x += (dx / d) * step; at.z += (dz / d) * step; }
+    let floor = -13; for (const [u, w] of [[0, 0], [11, 0], [-11, 0], [0, 11], [0, -11]] as const) floor = Math.max(floor, groundHeight(at.x + u, at.z + w));
+    at.y += (floor + (low ? 0.4 : OVER) - at.y) * (1 - Math.exp(-1.5 * dt));
+    at.yaw += wrap(Math.atan2(at.x - o.palm.elbow.x, at.z - o.palm.elbow.z) - at.yaw) * (1 - Math.exp(-4 * dt));
+    o.palm.roll *= Math.exp(-8 * dt); o.palm.curl += ((low ? -0.3 : 0.25) - o.palm.curl) * (1 - Math.exp(-4 * dt));
+    o.follow(dt);
+    return at.y;
+  }
+  takeBack(): void { const o = this.hand; if (!o?.palm.group.parent) return; o.palm.group.removeFromParent(); o.big.handless = false; }
 
   get active(): boolean { return this.state !== 'off'; }
   /** Nothing on the screen but the picture: from the jump until a breath after the first landing. */
@@ -91,15 +136,10 @@ export class Held {
 
   /** The other me, made while nobody waits for it. */
   make(): Promise<Offered> {
-    return this.making ??= (async () => {
-      const { g } = this, fine = tier === 'high', shape = await carved({ name: 'palm', args: [fine ? 1 : 0] }) ?? sculptPalm(fine), palm = new Palm(shape), look = { fur: g.save.coat.fur, scarf: g.save.coat.scarf }, big = await inTurn(() => new Beaver(look));
-      palm.dress(look); wear(big, g.save.coat.hat);
-      await g.stage.prepare(palm.group); await g.stage.prepare(big.group);
-      return this.mine = new Offered(palm, big);
-    })();
+    return this.making ??= (async () => { const { coat } = this.g.save, o = await this.build({ fur: coat.fur, scarf: coat.scarf }, null); wear(o.big, coat.hat); return this.mine = o; })();
   }
   /** Giants of this moment that are not somebody standing at the nest on their own feet. */
-  giants(): Object3D[] { return this.mine?.big.group.parent ? [this.mine.big.group] : []; }
+  giants(): Object3D[] { return [...(this.mine?.big.group.parent ? [this.mine.big.group] : []), ...this.theirs.giants()]; }
 
   // ---- holding it out
 
@@ -114,13 +154,12 @@ export class Held {
     o.side = side; o.lean = Math.max(0.45, lean); o.palm.curl = -0.25; o.palm.roll = Math.PI; o.big.mine = true;
     this.v.set(0, 0, 0); this.dip = this.dv = 0; this.wind = -1; this.early = false; this.level = 0; this.catches = 0; this.landed = 99; this.since = 0;
     if (!o.big.group.parent) g.town.group.add(o.big.group, o.palm.group);
-    g.town.walk.paws = [o.palm.at];
     if (!g.stage.lamps.includes(this.lamp)) g.stage.lamps.push(this.lamp);
     this.go('out');
     return [px, this.base + HIGH, pz];
   }
   private go(s: HeldState): void { this.state = s; this.t = 0; }
-  private gone(): void { const o = this.mine; this.state = 'off'; const { lamps } = this.g.stage, i = lamps.indexOf(this.lamp); if (i >= 0) lamps.splice(i, 1); this.clouds(true); o?.big.group.removeFromParent(); o?.palm.group.removeFromParent(); this.g.town.walk.paws = []; this.g.sendPalm(null); }
+  private gone(): void { const o = this.mine; this.state = 'off'; const { lamps } = this.g.stage, i = lamps.indexOf(this.lamp); if (i >= 0) lamps.splice(i, 1); this.clouds(true); o?.big.group.removeFromParent(); o?.palm.group.removeFromParent(); this.g.sendPalm(null); }
   /** The clouds make way while you fall. */
   private clouds(on: boolean): void { const c = this.g.town.wilds?.group.getObjectByName('clouds'); if (c) c.visible = on; }
   /** Which way my own face is from here. */
@@ -134,7 +173,8 @@ export class Held {
 
   jump(): boolean {
     const { me } = this.g;
-    if (this.state === 'off' || this.state === 'going' || this.state === 'missed' || me.leaf) return false;
+    if (!this.active) return this.jumpAsGuest();
+    if (this.state === 'going' || this.state === 'missed' || me.leaf) return false;
     if (this.on) {
       if (this.wind < 0) { this.level = this.landed < 0.2 && this.catches > 1 ? Math.min(THROWS.length - 1, this.level + 1) : 0; this.wind = 0; }
       return true;
@@ -145,6 +185,32 @@ export class Held {
     if (touch < 0.45) { this.early = true; return true; }
     return h < 24 || Math.abs(v) > 17;
   }
+  /** In somebody else's paw it is still me who decides when to fly. */
+  private jumpAsGuest(): boolean {
+    const { me } = this.g, u = this.theirs.under();
+    if (!u || me.leaf) return false;
+    const h = me.at.y - (palmFloor(u.o.palm.at, me.at.x, me.at.z) ?? 0), v = -me.vel.y;
+    if (!me.inAir) { this.level = this.landed < 0.2 && this.flying ? Math.min(THROWS.length - 1, this.level + 1) : 0; this.throwGuest(u); return true; }
+    if (v > 0 && (-v + Math.sqrt(v * v + 2 * GRAVITY * Math.max(0, h))) / GRAVITY < 0.45) { this.early = true; return true; }
+    return h < 24 || Math.abs(v) > 17;
+  }
+  private throwGuest(u: { v: { x: number; z: number } }): void { const { me, ears } = this.g; this.early = false; this.flying = true; me.thrown(THROWS[this.level]!); me.vel.x = u.v.x; me.vel.z = u.v.z; ears.cloud(this.g.p3(me.at)); ears.leafOpen(this.g.p3(me.at)); this.g.note('thrown'); }
+  /** Standing in, or flying over, a paw that is not mine. */
+  private guest(dt: number): void {
+    const { me, ears, beaver, eye } = this.g, u = this.theirs.under(), vy = me.vel.y;
+    this.landed += dt;
+    // Do nothing and you come down in the paw you left. Steer, and you go where you like.
+    const home = this.flying && me.inAir && !me.leaf ? this.theirs.where(this.host) : null;
+    if (home && Math.hypot(home.x - me.at.x, home.z - me.at.z) < 60) { const k = 1 - Math.exp(-1.7 * dt), to = (d: number) => clamp(d * 0.9, -11, 11); me.vel.x += (to(home.x - me.at.x) - me.vel.x) * k; me.vel.z += (to(home.z - me.at.z) - me.vel.z) * k; }
+    if (!u) { if (!me.inAir || me.leaf) this.flying = false; this.lastVy = vy; if (home) { eye.carry(this.was.subVectors(me.at, this.was)); this.was.copy(me.at); } return; }
+    this.host = u.id;
+    u.o.face(this.nose); this.toward.copy(this.nose).sub(V(u.o.palm.at)).setY(0).normalize();
+    if (!me.inAir && this.lastVy < -5) {
+      this.landed = 0; me.soft(); ears.hill(this.g.p3(me.at), 'foot'); ears.leafShut(this.g.p3(me.at));
+      if (this.early) { this.level = Math.min(THROWS.length - 1, this.level + 1); this.throwGuest(u); } else if (!this.flying) this.level = 0;
+    } else if (this.flying && this.lastVy > 0 && vy <= 0) { beaver.blinkNow(); u.o.big.blinkNow(); ears.chord(0.16 + 0.05 * this.level); }
+    this.lastVy = vy; eye.carry(this.was.subVectors(me.at, this.was)); this.was.copy(me.at);
+  }
   /** The other button: down to the grass, and up again. */
   press(): boolean {
     if (!this.on || this.wind >= 0) return false;
@@ -153,13 +219,16 @@ export class Held {
     return false;
   }
   get label(): 'down' | 'up' | null { return this.on && !this.quiet ? (this.state === 'in' ? 'down' : this.state === 'down' ? 'up' : null) : null; }
-  get throws(): boolean { return this.on && !this.quiet; }
+  get throws(): boolean { if (this.active) return this.on && !this.quiet; return !this.g.me.inAir && !!this.theirs.under(); }
 
   // ---- every frame
 
   /** Before the feet move: the paw goes where it goes, and takes whoever stands in it along. */
   before(dt: number, axis: { x: number; y: number }): void {
     const o = this.mine, { me, eye } = this.g;
+    for (const [id, q] of this.g.others.all) if (q.reach?.y !== undefined) this.theirs.at(id, { x: q.reach.x, y: q.reach.y, z: q.reach.z, yaw: 0 }, true); else if (this.theirs.arm(id)) this.theirs.drop(id);
+    this.theirs.before(dt);
+    this.g.town.walk.paws = [...(o && this.active ? [o.palm.at] : []), ...this.theirs.paws()];
     if (!o || this.state === 'off') return;
     const p = o.palm.at, on = this.on, x0 = p.x, y0 = p.y, z0 = p.z, push = Math.min(1, Math.hypot(axis.x, axis.y)), ease = (rate: number) => 1 - Math.exp(-rate * dt);
     this.t += dt; this.landed += dt; this.wave = Math.max(0, this.wave - dt); if (this.since > 0) this.since += dt;
@@ -216,7 +285,8 @@ export class Held {
   /** After the feet have moved. */
   tick(dt: number): void {
     const o = this.mine, { me, ears, beaver, eye } = this.g;
-    if (!o || this.state === 'off') return;
+    this.theirs.tick(dt);
+    if (!o || this.state === 'off') { this.guest(dt); return; }
     const p = o.palm.at, on = this.on, vy = me.vel.y, apart = Math.hypot(me.at.x - p.x, me.at.z - p.z);
     if ((this.state === 'out' || this.state === 'thrown') && on) {
       const hit = Math.min(48, -this.lastVy), first = this.catches === 0;
@@ -261,8 +331,8 @@ export class Held {
   // ---- the camera
 
   shot(dt: number, tall: boolean, sinceLook: number): Shot | null {
-    const o = this.mine, { me, eye } = this.g;
-    if (!o || this.state === 'off' || this.since <= 0) return null;
+    const { me, eye } = this.g, guest = this.active ? null : this.theirs.under(), o = guest?.o ?? this.mine;
+    if (!o || (!guest && (this.state === 'off' || this.since <= 0))) return null;
     // On the grass again. Look round: it is still there, and it is waving.
     if (this.state === 'going') { if (sinceLook > 0.6 && !me.leaf) eye.settle(Math.atan2(this.toward.x, this.toward.z), dt, 2.6, -0.2); return null; }
     const m = me.at, to = this.toward, t = this.since, k = tall ? 1.3 : 1;
@@ -273,13 +343,13 @@ export class Held {
       const near = at(8.5 * k, lerp(-2.2, 8.5, over), 1.5), goal = look(lerp(30, 3, over), lerp(9, -22, over));
       return { at: at(35, 88).lerp(near, rush), to: look(0, -60).lerp(goal, rush), hold: t < 0.1 ? 60 : 11, wide: 12 };
     }
-    if (this.state === 'thrown' && !me.leaf) {
+    if ((guest ? me.inAir && this.flying : this.state === 'thrown') && !me.leaf) {
       const down = smoothstep(15, -20, me.vel.y);
       return { at: at(lerp(12, 8.5, down) * k, lerp(-3.4, 8, down), lerp(3, 0.5, down)), to: look(lerp(16, 2.5, down), lerp(5, -15, down)), hold: 5, wide: 8 };
     }
-    if (me.leaf || !(this.on || this.state === 'in')) return null;
+    if (me.leaf || !(guest || this.on || this.state === 'in')) return null;
     // First the one picture: you, the edge of your paw, and your face.
-    if (this.catches === 1 && this.landed < 3.4 && sinceLook > this.landed) return tall ? { at: at(13, 4.6, 3.4), to: look(30, 11), hold: 4.2, wide: 6 } : { at: at(11.5, 2.1, -4.5), to: look(30, 9.5), hold: 4.2 };
+    if (!guest && this.catches === 1 && this.landed < 3.4 && sinceLook > this.landed) return tall ? { at: at(13, 4.6, 3.4), to: look(30, 11), hold: 4.2, wide: 6 } : { at: at(11.5, 2.1, -4.5), to: look(30, 9.5), hold: 4.2 };
     const back = 9.5 * k * (eye.reach / 4.7), dir = new Vector3(-Math.sin(eye.yaw) * Math.cos(eye.pitch), Math.sin(eye.pitch), -Math.cos(eye.yaw) * Math.cos(eye.pitch)), head = new Vector3(m.x, m.y + 1.5, m.z), place = head.clone().addScaledVector(dir, back);
     place.y = Math.max(place.y, (palmFloor(o.palm.at, place.x, place.z) ?? -99) + 1.1);
     head.y += 1.4 + 1.6 * Math.max(0, 0.3 - eye.pitch);
