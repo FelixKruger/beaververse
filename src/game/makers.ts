@@ -53,7 +53,7 @@ export class Makers {
     const q = this.all().find((s) => s.thing.id === id);
     if (!q) return;
     const road = q.thing.spot.startsWith('road:') ? this.road.before(q.thing.spot) : null;
-    if (road) { this.g.me.place(...road.at, road.yaw); this.g.eye.yaw = road.yaw; this.g.eye.cut(); } else this.g.contributions.act('go', 'spot:' + q.thing.spot);
+    if (road) { this.g.me.place(...road.at, road.yaw); this.g.eye.yaw = road.yaw; this.g.eye.cut(); this.g.landed(); } else this.g.contributions.act('go', 'spot:' + q.thing.spot);
     this.g.cues.at(this.g.link.beat + 1, () => this.watch(id));
   }
   /** The next one I have not looked at yet, for whoever wants to be shown round. */
@@ -80,6 +80,8 @@ export class Makers {
     const { g } = this, first = this.road.standing()[0];
     if (g.save.done.includes('saw-made') || !first) return;
     const at = first.view.group.position, d = Math.hypot(at.x - g.me.at.x, at.z - g.me.at.z);
+    // From far out in the valley "over there" would mean nothing. It waits until you are near.
+    if (d > 130) return;
     if (this.led < 0) { if (!g.quietNow || !g.save.done.includes('looks') || g.stillFor < 2.5) return; this.led = g.clock; g.lightTalk(W.invite); g.ears.companion(g.p3(g.light.group.position), 'hello'); return; }
     if (g.clock - this.led > 200 || g.nest?.aloft) { if (g.clock - this.led > 200) g.done('saw-made'); return; }
     if (g.clock - this.led < 2.2 || d < 3.4) return;

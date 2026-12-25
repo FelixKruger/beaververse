@@ -154,6 +154,9 @@ export class Game {
   private landedAt = 0;
   private still = 0;
   private sentAt = 0;
+  /** Where I last said I was, and until when to go on saying so after a leap: the room follows at its own pace. */
+  private toldAt: readonly number[] = [0, 0, 0];
+  private tellUntil = 0;
   private sentKey = '';
   private lens = 0;
   private stare: { shot: () => Shot; until: number } | null = null;
@@ -1379,6 +1382,8 @@ export class Game {
   get poseNow(): Mode { const { mode } = this.me, told = this.quests?.mode(mode) ?? mode; return this.nest?.mode(told) ?? told; }
   /** It is suddenly somewhere else: say so at once. */
   moved(): void { this.sentKey = ''; this.sentAt = 0; }
+  /** A button has put me somewhere else in the valley. The room lets nobody run that fast, so it has to hear that this was no running. */
+  landed(): void { this.link.send({ t: 'place', where: null }); this.moved(); this.sendMove(); }
   private reachedAt = 0;
   private reaching = false;
   /** Where my paw is in the valley, for everybody down there. Null when it has gone. */
@@ -1405,8 +1410,9 @@ export class Game {
     if (this.meeting.traveling || this.time - this.sentAt < 0.08) return;
     const { me } = this, r = (v: number) => Math.round(v * 100) / 100, m = { at: [r(Math.max(-355, Math.min(355, me.at.x))), r(Math.min(329, me.at.y)), r(Math.max(-135, me.at.z))] as [number, number, number], yaw: r(me.yaw), mode: this.poseNow, vy: r(me.vel.y), pitch: r(me.pitch + (me.diving && me.mode === 'flop' ? Math.PI / 2 : 0)) };
     const key = JSON.stringify(m);
-    if (key === this.sentKey && this.time - this.sentAt < 2) return;
-    this.sentAt = this.time; this.sentKey = key;
+    if (key === this.sentKey && this.time - this.sentAt < (this.time < this.tellUntil ? 0.25 : 2)) return;
+    if (Math.hypot(m.at[0] - this.toldAt[0]!, m.at[1] - this.toldAt[1]!, m.at[2] - this.toldAt[2]!) > 4) this.tellUntil = this.time + 3;
+    this.toldAt = m.at; this.sentAt = this.time; this.sentKey = key;
     this.link.step(m);
   }
 

@@ -213,12 +213,14 @@ Object.assign(PLAYS, {
     const { p } = h; await h.at(62, 170, 1.2); await h.wait(900); await h.snap('ask'); await h.answer(); await h.until('beaver.quests.log.on.bees'); h.began = Date.now(); await h.until('beaver.quests.hands.some(d=>d.v.kind==="bees")', 4000, 'the swarm to like us'); await h.wait(500); await h.snap('they-like-you');
     await h.walk(90, 178, 1.5, 9000); await h.snap('race'); h.funny('bees'); await h.until('beaver.quests.props.all.get("the-bees").v.now.s!=="go"', 6000);
     // Along the road at walking pace: a couple of seconds, a breath, on. If they fly off after all, we go and fetch them.
-    const road = ROADS[3]!, from = Date.now(); let races = 0;
+    const road = ROADS[3]!, from = Date.now(); let races = 0, was = [0, 0];
     for (let k = 0; k < 160 && (await h.step('bees')) !== 99; k++) {
       const w = await run<{ x: number; z: number; mine: boolean; bx: number; bz: number }>(p, '(()=>{const d=beaver.quests.props.all.get("the-bees"),s=d.v.now;return{x:beaver.me.at.x,z:beaver.me.at.z,mine:s.s==="held",bx:d.at.x,bz:d.at.z}})()');
       if (!w.mine) { races++; await h.walk(w.bx, w.bz, 2.5, 1500); await h.wait(500); continue; }
       let i = 0; for (let q = 0; q < road.length; q++) if (Math.hypot(road[q]![0] - w.x, road[q]![1] - w.z) < Math.hypot(road[i]![0] - w.x, road[i]![1] - w.z)) i = q;
-      const to = road[Math.min(road.length - 1, i + 3)]!; await h.walk(to[0], to[1], 0.6, 2500); await h.wait(550); if (k === 14) await h.snap('along');
+      // Up against a railing: back to the middle of the road first, as anybody would.
+      const stuck = Math.hypot(w.x - was[0]!, w.z - was[1]!) < 0.8; was = [w.x, w.z];
+      const to = road[stuck ? i : Math.min(road.length - 1, i + 3)]!; await h.walk(to[0], to[1], 0.6, 2500); await h.wait(550); if (k === 14) await h.snap('along');
     }
     console.log('bees at the maple after', Math.round((Date.now() - from) / 1000), 's, fetched', races); await done(h, 'bees'); await h.wait(500); await h.snap('end');
   },

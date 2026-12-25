@@ -28,7 +28,7 @@ export class Contributions {
     g.open(null);
     const [sx, sz] = g.town.walk.slide(x, z, y);
     g.me.place(sx, g.town.walk.floor(sx, sz, y, 0.55).y, sz, Math.PI);
-    g.eye.yaw = Math.PI; g.eye.cut();
+    g.eye.yaw = Math.PI; g.eye.cut(); g.landed();
   }
 
   act(what: string, id?: string): void {
