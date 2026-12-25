@@ -171,6 +171,14 @@ test('an offer is only an outline until its person says yes, and every rule of t
   ben.say({ t: 'offer-answer', id: offer.id, yes: true });
   assert.match((await ben.hear('no')).why, /gone/);
 });
+test('what an AI built says so, by name, and belongs to whoever said yes', async () => {
+  const url = await town(), ana = await Person.come(url), agent = await pair(url, ana);
+  await agent.ask('POST', '/a/offer', { what: 'thing', spot: 'road-1', thing: stool('A lamp'), why: 'So that people find the road.' });
+  const lamp = (await ana.hear('offer', (m) => m.offer.spot === 'road-1')).offer;
+  ana.say({ t: 'offer-answer', id: lamp.id, yes: true });
+  const stands = (await ana.hear('thing', (m) => m.thing.spot === 'road-1')).thing;
+  assert.equal(stands.how, 'ai'); assert.ok(stands.ai, 'the AI is thanked by name'); assert.equal(stands.by, ana.welcome.you.id, 'and it belongs to whoever said yes');
+});
 test('things, hats and islands: reasons for the agent, choice for the person', async () => {
   const url = await town(), ana = await Person.come(url), agent = await pair(url, ana);
   assert.match((await agent.ask('POST', '/a/offer', { what: 'thing', spot: 'meadow', thing: { ...stool('A'), parts: [] }, why: 'x' })).body.why as string, /1 to 40 parts/);

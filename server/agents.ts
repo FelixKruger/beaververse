@@ -214,7 +214,7 @@ export class Agents implements Door {
         if (!grant || !o) return 'That suggestion is gone.';
         if (!m.yes) o.state = 'declined';
         else {
-          const ask = asTheirs(o, person, this.ledger), why = ask && room.handle(room.person(person)!.client, ask);
+          const ask = asTheirs(o, person, this.ledger), why = ask && room.helped(grant.companion.name, room.person(person)!.client, ask);
           o.state = why ? 'refused' : 'accepted';
           if (why) o.why = why;
           else {

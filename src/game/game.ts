@@ -920,7 +920,9 @@ export class Game {
     if (this.plonk.state === 'home') add({ id: 'plonk', kind: 'plonk', at: this.plonk.at.clone(), r: 3.1, weight: -0.1, text: words.plonk.text(this.making.hatName), small: this.making.hatTag, choices: [{ id: 'hat', label: words.plonk.make }, { id: 'no', label: words.plonk.leave, quiet: true }], pick: (c) => (c === 'hat' ? this.making.hat() : this.dismiss()) });
     for (const o of this.others.all.values()) if (!o.person.place && this.paw?.with !== o.person.id) add(this.personInterest(o));
     for (const p of this.pickups) add({ id: `pick-${p.a.id}`, kind: 'pick', at: p.at, r: 1.1, weight: 0.5, text: p.a.thing.name, choices: [{ id: 'take', label: words.pick }], pick: () => { this.taste.saw(p.a.event); this.wear(); this.ears.ui('yes'); this.putAway(p.a.says); } });
-    list.push(...this.folk.interests(this), ...this.making.interests(), ...(this.phase === 'town' ? this.makers.road.interests() : []), ...this.feet.interests(), ...this.leak.interests(), ...(this.quests?.interests() ?? []));
+    // First what this place is, then its games.
+    const settled = this.save.done.includes('saw-made') || this.time > this.greetAt + 50;
+    list.push(...(settled ? this.folk.interests(this) : []), ...this.making.interests(), ...(this.phase === 'town' ? this.makers.road.interests() : []), ...this.feet.interests(), ...this.leak.interests(), ...(this.quests?.interests() ?? []));
     return list;
   }
 

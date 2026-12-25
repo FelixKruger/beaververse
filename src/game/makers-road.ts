@@ -6,31 +6,19 @@ import { paint } from '../engine/paint.ts';
 import type { Lamp } from '../engine/stage.ts';
 import { buildThing } from '../make/build.ts';
 import type { ThingView } from '../make/build.ts';
-import { CREEK_LEVEL, groundHeight } from '../../shared/plan.ts';
+import { groundHeight, onRoad, SPOTS, STUMP, stumps } from '../../shared/plan.ts';
+import type { Stump } from '../../shared/plan.ts';
 import type { TownThing } from '../../shared/protocol.ts';
 import { readThing } from '../../shared/thing.ts';
-import { WAYS, wildWater } from '../../shared/wilds.ts';
 import { MAKERS as W } from '../ui/words.ts';
 import type { Game } from './game.ts';
 import type { Interest } from './interest.ts';
 
-const TALL = 0.46, FIRST = 20, EVERY = 7.5, ASIDE = 3.5;
-const dry = (x: number, z: number): boolean => [[0, 0], [1.4, 0], [-1.4, 0], [0, 1.4], [0, -1.4]].every(([a, b]) => { const y = groundHeight(x + a!, z + b!); return y > CREEK_LEVEL + 0.1 && wildWater(x + a!, z + b!, y) === null; });
-/** Places for stumps, left and right of the road in turn, as you meet them. */
-function* stumps(): Generator<{ x: number; z: number; yaw: number }> {
-  const road = WAYS[0]!;
-  let walked = 0, next = FIRST, left = true;
-  for (let i = 1; i < road.length; i++) {
-    const x0 = road[i - 1]![0], z0 = road[i - 1]![1], x1 = road[i]![0], z1 = road[i]![1], long = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / long, uz = (z1 - z0) / long;
-    for (; next < walked + long; next += EVERY / 2) { const t = next - walked, s = left ? 1 : -1; left = !left; const x = x0 + ux * t + uz * ASIDE * s, z = z0 + uz * t - ux * ASIDE * s; if (dry(x, z)) yield { x, z, yaw: Math.atan2(-uz * s, ux * s) }; }
-    walked += long;
-  }
-}
-
 export class MakersRoad {
   private readonly g: Game;
   private readonly here: { view: ThingView; thing: TownThing; at: Vector3 }[] = [];
-  private free: { at: Vector3; lamp: Lamp } | null = null;
+  /** The next free place has a light on it, so that it asks. */
+  private readonly lamp: Lamp = { x: 0, y: -999, z: 0, radius: 6, color: [1, 0.72, 0.36], phase: 0 };
   private readonly wood = new Group();
   constructor(game: Game) { this.g = game; }
 
@@ -38,8 +26,8 @@ export class MakersRoad {
   async open(): Promise<void> {
     let files: { file: string; by?: string; thing: unknown }[] = [];
     try { files = (await (await fetch('./made.json')).json()) as typeof files; } catch { return; }
-    const places = stumps(), kit = new Kit(77);
-    const stump = (p: { x: number; z: number; yaw: number }) => { const y = groundHeight(p.x, p.z); kit.at(p.x, y - 0.25, p.z, p.yaw, () => kit.turned([[0.98, 0], [0.86, 0.3], [0.8, TALL + 0.2], [0.76, TALL + 0.25], [0, TALL + 0.25]], { color: '#8f6238', kind: 'bark', vary: 0.1 }, 13)); return new Vector3(p.x, y + TALL, p.z); };
+    const all = [...stumps()], places = all.filter((s) => s.left)[Symbol.iterator](), kit = new Kit(77);
+    const stump = (p: Stump) => { const y = groundHeight(p.x, p.z); kit.at(p.x, y - 0.25, p.z, p.yaw, () => kit.turned([[0.98, 0], [0.86, 0.3], [0.8, STUMP.tall + 0.2], [0.76, STUMP.tall + 0.25], [0, STUMP.tall + 0.25]], { color: '#8f6238', kind: 'bark', vary: 0.1 }, 13)); return new Vector3(p.x, y + STUMP.tall, p.z); };
     for (const f of files) {
       const read = readThing(f.thing), p = places.next().value;
       if (!read.ok || !p) continue;
@@ -49,9 +37,9 @@ export class MakersRoad {
       this.here.push({ view, at, thing: { id: 'file-' + f.file, spot: `road:${this.here.length}`, thing: read.thing, by: 'file', mark: 0, at: 0, rings: [], state: 'shown', ...(f.by ? { maker: f.by } : {}) } });
       await new Promise((ok) => setTimeout(ok, 30));
     }
-    // One more than there are things. There is a light on it, so that it asks.
-    const p = places.next().value;
-    if (p) { const at = stump(p), lamp: Lamp = { x: at.x, y: at.y + 1.1, z: at.z, radius: 6, color: [1, 0.72, 0.36], phase: 0 }; this.g.stage.lamps.push(lamp); this.free = { at, lamp }; }
+    // On the other side, one for each place that people build on in the world itself.
+    for (const s of all.filter((q) => !q.left).slice(0, STUMP.people)) stump(s);
+    this.g.stage.lamps.push(this.lamp);
     const mesh = new Mesh(kit.build(), paint()); mesh.castShadow = mesh.receiveShadow = true; this.wood.add(mesh); this.wood.name = 'makers road';
     await this.g.stage.prepare(this.wood); this.g.town.group.add(this.wood);
   }
@@ -63,13 +51,14 @@ export class MakersRoad {
     const a = q.view.group.rotation.y, x = q.at.x + Math.sin(a) * 2.6, z = q.at.z + Math.cos(a) * 2.6;
     return { at: [x, groundHeight(x, z), z], yaw: a + Math.PI };
   }
-  tick(dt: number, beat: number): void { const { x, z } = this.g.me.at; for (const q of this.here) if (Math.hypot(q.at.x - x, q.at.z - z) < 40) { q.view.hear('near', beat); q.view.update(dt, beat); } }
+  /** The first free place for people, if there is one. */
+  next(): (typeof SPOTS)[number] | null { return SPOTS.find((s) => onRoad(s.id) && this.g.contributions.data.empty.includes(s.id)) ?? null; }
+  tick(dt: number, beat: number): void { const n = this.next(); if (n) { this.lamp.x = n.at[0]; this.lamp.y = n.at[1] + 1.1; this.lamp.z = n.at[2]; } else this.lamp.y = -999; const { x, z } = this.g.me.at; for (const q of this.here) if (Math.hypot(q.at.x - x, q.at.z - z) < 40) { q.view.hear('near', beat); q.view.update(dt, beat); } }
 
   interests(): Interest[] {
     const { me } = this.g;
     if (me.at.z < 40 || me.at.z > 190) return [];
     const out: Interest[] = this.here.map((q): Interest => ({ id: q.thing.id, kind: 'thing', at: q.at, r: 2.7, text: W.tag(q.thing.thing.name, q.thing.maker ?? W.unknown), small: W.file, choices: [{ id: 'how', label: W.watch }], pick: () => this.g.makers.watch(q.thing.id) }));
-    if (this.free) out.push({ id: 'free-stump', kind: 'spot', at: this.free.at, r: 2.9, text: W.freeStump, small: W.freeSmall, choices: [{ id: 'make', label: W.make }, { id: 'agent', label: W.withAi }], pick: (c) => { this.g.dismiss(); if (c === 'agent') this.g.open('agent'); else this.g.contributions.act('thing'); } });
     return out;
   }
 }

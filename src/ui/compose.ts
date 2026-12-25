@@ -114,6 +114,7 @@ export class Composer {
     this.kind = c.kind;
     if (same) this.field.set(look);
     else { const next = new Field(look); this.field.el.replaceWith(next.el); this.field = next; }
+    if (c.draft) this.field.value = c.draft;
     this.title.textContent = c.title || w.label;
     this.el.setAttribute('aria-label', this.title.textContent);
     this.note.textContent = c.note ?? '';

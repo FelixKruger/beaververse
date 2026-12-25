@@ -433,6 +433,20 @@ test('you can take back your own latest piece, for ten minutes', () => {
   assert.match(r.handle('b', { t: 'undo', id: t.last('b', 'kept').id })!, /ten minutes/);
 });
 
+test('it is kept how a thing was made, and nobody can write an AI under it by hand', () => {
+  const t = new Town(), r = t.room(); t.come(r, 'a'); t.come(r, 'b');
+  assert.equal(r.handle('a', { t: 'thing', spot: 'road-1', thing: stool('One'), how: 'words' }), null);
+  assert.deepEqual([t.last('b', 'thing').thing.how, t.last('b', 'thing').thing.spot], ['words', 'road-1']);
+  assert.equal(r.handle('b', { t: 'thing', spot: 'road-2', thing: stool('Two'), how: 'magic', ai: 'Somebody famous' } as never), null);
+  assert.deepEqual([t.last('a', 'thing').thing.how, t.last('a', 'thing').thing.ai], [undefined, undefined]);
+  t.pass(60_000);
+  assert.equal(r.helped('Wren', 'a', { t: 'thing', spot: 'road-3', thing: stool('Three') }), null);
+  assert.deepEqual([t.last('b', 'thing').thing.how, t.last('b', 'thing').thing.ai], ['ai', 'Wren']);
+  t.pass(60_000);
+  assert.equal(r.handle('b', { t: 'thing', spot: 'road-4', thing: stool('Four') }), null);
+  assert.equal(t.last('a', 'thing').thing.ai, undefined, 'the name goes on one thing only');
+});
+
 test('one thing to a spot; changing it keeps every maker, and taking it back brings the old one out again', () => {
   const t = new Town(), r = t.room(), a = t.come(r, 'a').you.id, b = t.come(r, 'b').you.id;
   t.come(r, 'c');

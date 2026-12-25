@@ -18,6 +18,7 @@ export function buildSheet(data: ContributionsData | undefined, on: UiEvents): N
   const others = (data?.others ?? []).filter((o) => !o.mine), islands = data?.islands ?? [], row = (name: string, small: string, ...does: Node[]) => h('li', { class: 'made-row' }, h('span', {}, h('b', {}, name), h('small', {}, small)), h('div', { class: 'made-do' }, ...does));
   return [
     h('p', {}, MAKERS.lead),
+    ...(others.length && others.every((o) => o.id.startsWith('file-') && /first builders/i.test(o.maker)) ? [h('p', { class: 'small' }, MAKERS.onlyUs)] : []),
     others.length ? h('ul', { class: 'people-list' }, ...others.map((o) => row(o.name, MAKERS.line(o.maker, o.when, o.what), button(MAKERS.goWatch, () => on.build('watch', o.id), 'watch-' + o.id)))) : h('p', { class: 'small' }, MAKERS.nobody),
     ...(islands.length ? [h('h3', {}, MAKERS.islands), h('ul', { class: 'people-list' }, ...islands.map((i) => row(i.name, MAKERS.by(i.by), button(MAKERS.sail, () => on.build('go', 'isle:' + i.id), 'sail-' + i.id))))] : []),
     h('h3', {}, MAKERS.you2), h('p', { class: 'small' }, MAKERS.how),

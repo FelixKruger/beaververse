@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { SPOTS, PLACES } from '../../shared/plan.ts';
+import { onRoad, SPOTS, PLACES } from '../../shared/plan.ts';
 import type { P3 } from '../../shared/plan.ts';
 import { slotAt } from '../../shared/pond.ts';
 import { sketchSpot, themeCalled } from '../../shared/together.ts';
@@ -11,16 +11,11 @@ import type { Interest } from './interest.ts';
 export class Contributions {
   data: ContributionsData = { entries: [], empty: [] };
   private readonly game: Game;
-  private introduced = false;
   constructor(game: Game) { this.game = game; }
 
   receive(data: ContributionsData): void { this.data = { ...this.data, entries: data.entries, empty: data.empty }; }
 
-  arrived(): void {
-    if (this.introduced) return;
-    this.introduced = true;
-    this.game.cues.at(this.game.link.beat + 12, () => { const theme = themeCalled(this.data.together?.theme); if (this.game.nest?.aloft) return; void theme; this.game.ui.line(MAKERS.landed, 10); });
-  }
+  arrived(): void { /* The little light says it, once you stand still: see makers.ts. */ }
 
   board(): Interest {
     return { id: 'build-board', kind: 'sign', at: new Vector3(PLACES.sign.x, 0, PLACES.sign.z), r: 4,
@@ -39,8 +34,10 @@ export class Contributions {
   act(what: string, id?: string): void {
     const g = this.game;
     if (what === 'thing' || what === 'together') {
-      const spot = what === 'together' ? sketchSpot(this.data.empty) : this.data.empty[0];
-      if (spot) { g.open(null); g.making.start('thing', '', spot); }
+      const spot = what === 'together' ? sketchSpot(this.data.empty) : this.data.empty.find(onRoad) ?? this.data.empty[0];
+      const place = SPOTS.find((s) => s.id === spot);
+      if (spot && place && Math.hypot(place.at[0] - g.me.at.x, place.at[2] - g.me.at.z) > 9 && !place.hangs) { g.open(null); void this.at([place.at[0] + Math.sin(place.yaw) * 2.7, place.at[1], place.at[2] + Math.cos(place.yaw) * 2.7]).then(() => { g.me.yaw = place.yaw + Math.PI; g.eye.yaw = g.me.yaw; g.eye.cut(); g.making.start('thing', '', spot); }); }
+      else if (spot) { g.open(null); g.making.start('thing', '', spot); }
       else g.ui.line(what === 'together' ? TOGETHER.full : BUILD.openSpot, 6);
     } else if (what === 'watch' && id) { g.open(null); g.makers.visit(id); }
     else if (what === 'home') { g.open(null); g.homes.visit(); }

@@ -26,7 +26,7 @@ export const lines = {
   pick: 'Pick it up',
   how: 'How does this work?',
 
-  log: { bump: 'A log for the pond.', text: 'Leave a log here with your name on it.', small: 'The edge of the pond is built from logs, one from each visitor. Shape yours and put it in a gap. It stays, and it plays its own note whenever a wave goes by.', chew: 'Chew a log',
+  log: { bump: 'A log for the pond.', text: 'Leave a log here with your name on it.', small: 'The edge of the pond is built from logs that visitors leave. Shape yours and put it in a gap. It stays, and it plays its own note whenever a wave goes by.', chew: 'Chew a log',
     putDown: 'Put the log down', down: 'You put your log down. Go up to it to pick it up again.', mine: 'Your log.' },
   rub: 'Drag across the log to chew it. The shape makes the note: thin in the middle is low, thin at the ends is high.',
   thatsIt: 'Done chewing',
@@ -97,7 +97,7 @@ export const lines = {
     kept: 'Placed. It stays here after you leave.', waits: 'Placed. You can see it now. Others can once it is checked.', copied: 'Copied for your island. Sail there and stand still to place it.', reported: 'Hidden from you. Sent for a second look.', noIsle: 'Start an island first, at the dock or in Pockets.',
   },
   make: {
-    title: (asks: string) => `What do you want to make? One idea: ${asks}.`,
+    title: (asks: string) => asks === 'anything you like' ? 'What should stand here? Say it in a few words.' : `What do you want to make? One idea: ${asks}.`,
     change: 'What should be different?',
     hat: 'What should he wear?',
     sketch: 'Built from simple shapes by matching your words. No AI used.',

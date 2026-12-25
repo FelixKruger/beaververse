@@ -36,7 +36,7 @@ export interface RimLog { id: string; slot: number; log: LogShape; by: string; m
 /** A finished ring, hoisted up to splint the tree. */
 export interface Band { n: number; logs: RimLog[]; at: number }
 /** Something standing in an open spot in town. */
-export interface TownThing { id: string; spot: string; thing: Thing; by: string; mark: number; at: number; from?: string; rings: { by: string; mark: number; maker?: string }[]; state: 'shown' | 'waiting'; maker?: string }
+export interface TownThing { id: string; spot: string; thing: Thing; by: string; mark: number; at: number; from?: string; /** How it was made, if it was kept with it, and the AI that helped. */ how?: 'words' | 'ai' | 'hands'; ai?: string; rings: { by: string; mark: number; maker?: string }[]; state: 'shown' | 'waiting'; maker?: string }
 export interface Wish { id: string; spot: string | null; text: string; by: string; at: number; state: 'waiting' | 'building' | 'built' | 'not-this-time'; note?: string; public?: true; paws?: number; backed?: boolean }
 /** What an agent suggests to its own person. Nothing exists until they say yes. */
 export interface Offer { id: string; what: 'log' | 'thing' | 'hat' | 'isle'; slot?: number; spot?: string; log?: LogShape; thing?: Thing; isle?: Partial<Isle>; island?: string; why: string }
@@ -74,7 +74,7 @@ export type ToRoom =
   | { t: 'come-go' }
   | { t: 'slap'; stump: Stump | null; x: number; z: number; beat: number; hold: number; off: number }
   | { t: 'log'; slot: number; log: LogShape }
-  | { t: 'thing'; spot: string; thing: Thing; from?: string }
+  | { t: 'thing'; spot: string; thing: Thing; from?: string; how?: 'words' | 'ai' | 'hands' }
   | { t: 'plonk-hat'; thing: Thing }
   | { t: 'undo'; id: string }
   | { t: 'wish'; spot: string | null; text: string; share?: boolean }

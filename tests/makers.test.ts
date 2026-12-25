@@ -4,6 +4,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { madeFiles } from '../server/made-files.ts';
+import { groundHeight, onRoad, SPOTS, STUMP, stumps } from '../shared/plan.ts';
 import { ago } from '../src/game/ago.ts';
 
 test('every thing in the folder gets a place on the road, with its maker', () => {
@@ -23,4 +24,12 @@ test('what cannot be read stays out, and a name is only a name', () => {
 test('how long ago is said the way one says it', () => {
   const now = 1e12, h = 3_600_000;
   assert.equal(ago(now - 1000, now), 'just now'); assert.equal(ago(now - h, now), 'an hour ago'); assert.equal(ago(now - 26 * h, now), 'yesterday'); assert.equal(ago(now - 21 * 24 * h, now), '3 weeks ago');
+});
+
+test('the stumps for people are places like any other, dry and apart', () => {
+  const road = SPOTS.filter((s) => onRoad(s.id));
+  assert.equal(road.length, STUMP.people);
+  assert.equal(new Set(road.map((s) => s.id)).size, road.length);
+  for (const s of road) { assert.ok(Math.abs(s.at[1] - groundHeight(s.at[0], s.at[2]) - STUMP.tall) < 0.02); for (const q of road) assert.ok(q === s || Math.hypot(q.at[0] - s.at[0], q.at[2] - s.at[2]) > 4); }
+  assert.ok([...stumps()].filter((s) => s.left).length >= 12);
 });

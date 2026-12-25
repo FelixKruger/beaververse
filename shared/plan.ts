@@ -3,7 +3,7 @@
 import { rng } from './noise.ts';
 import { POND } from './pond.ts';
 import { GREENS, SLINGS } from './far-places.ts';
-import { bankAt, inWilds, reserved, roadDistance, wildHeight, wildWater, zoneAt } from './wilds.ts';
+import { bankAt, inWilds, reserved, roadDistance, WAYS, wildHeight, wildWater, zoneAt } from './wilds.ts';
 import type { ValleyTree } from './wilds.ts';
 
 export type P3 = [number, number, number];
@@ -193,4 +193,31 @@ export function* outskirts(seed = 8904): Generator<ValleyTree> {
     const species = kind < 0.58 ? 'pine' : 'oak', size = 0.68 + grown * 0.62;
     yield { x, z, y, size, zone, species, tint, yaw, solid: { x, z, r: size * (species === 'oak' ? 0.52 : 0.34), y0: y - 1, y1: y + 6 * size } };
   }
+}
+
+// ---- the Makers' Road ----------------------------------------------------------------------------------------------
+
+/** Along the way from the south gate into the valley stand stumps, left and right in turn. What comes from the project's files stands on
+ *  the left, as many as there are. What people make in the world stands on the right, and those places are spots like any other. */
+export const STUMP = { tall: 0.46, first: 20, every: 7.5, aside: 3.5, people: 10 } as const;
+export interface Stump { x: number; z: number; yaw: number; left: boolean }
+export function* stumps(): Generator<Stump> {
+  const road = WAYS[0]!, dry = (x: number, z: number): boolean => ([[0, 0], [1.4, 0], [-1.4, 0], [0, 1.4], [0, -1.4]] as const).every(([a, b]) => { const y = groundHeight(x + a, z + b); return y > CREEK_LEVEL + 0.1 && wildWater(x + a, z + b, y) === null; });
+  let walked = 0, next: number = STUMP.first, left = true;
+  for (let i = 1; i < road.length; i++) {
+    const x0 = road[i - 1]![0], z0 = road[i - 1]![1], x1 = road[i]![0], z1 = road[i]![1], long = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / long, uz = (z1 - z0) / long;
+    for (; next < walked + long; next += STUMP.every / 2) {
+      const t = next - walked, s = left ? 1 : -1, x = x0 + ux * t + uz * STUMP.aside * s, z = z0 + uz * t - ux * STUMP.aside * s;
+      if (dry(x, z)) yield { x, z, yaw: Math.atan2(-uz * s, ux * s), left };
+      left = !left;
+    }
+    walked += long;
+  }
+}
+/** Is this one of the places on the road? */
+export const onRoad = (spot: string): boolean => spot.startsWith('road-');
+for (const s of stumps()) {
+  const n = SPOTS.filter((q) => onRoad(q.id)).length;
+  if (n >= STUMP.people) break;
+  if (!s.left) SPOTS.push({ id: `road-${n + 1}`, at: [Math.round(s.x * 100) / 100, Math.round((groundHeight(s.x, s.z) + STUMP.tall) * 100) / 100, Math.round(s.z * 100) / 100], yaw: Math.round(s.yaw * 100) / 100, size: 2.2, asks: 'anything you like' });
 }

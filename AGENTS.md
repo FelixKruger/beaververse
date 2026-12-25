@@ -85,6 +85,8 @@ Up to 40 parts. Ten to twenty-four well-placed ones look better.
 | crest-rail | 1.4 | something that likes the wind |
 | bite-shelf | 1.1 | something to keep the Ember company |
 
+There are ten more places, on the stumps along the road out of the south gate: road-1, road-2, road-3, road-4, road-5, road-6, road-7, road-8, road-9, road-10. Each is 2.2 metres wide and asks for anything you like. This is where most people will see it.
+
 **What the check will turn away:** pieces that touch nothing (small glowing ones may float), anything buried or hovering, more light than the spot can carry, a note that never stops, a near copy of something already here, and a name you would not say to somebody new.
 
 ## Add a quest

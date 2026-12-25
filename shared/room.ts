@@ -69,7 +69,9 @@ export const NIGHT = 'night';
 /** Someone the town remembers. The key itself is never kept, only its SHA-256. */
 export interface Keeper { id: string; hash: string; name: string; chosen: boolean; coat: Coat; mark: number; slapped: boolean; seen: number; logs: number }
 /** One version of something standing in a spot. `room` is the friends room it was made in. */
-export interface Piece { id: string; spot: string; thing: Thing; by: string; mark: number; at: number; from?: string; rings: { by: string; mark: number }[]; state: 'shown' | 'waiting'; room: string | null }
+/** How somebody made it: described it in words, built it with an AI, or set it by hand. */
+export type How = 'words' | 'ai' | 'hands';
+export interface Piece { id: string; spot: string; thing: Thing; by: string; mark: number; at: number; from?: string; how?: How; ai?: string; rings: { by: string; mark: number }[]; state: 'shown' | 'waiting'; room: string | null }
 export interface KeptWish extends Wish { room: string | null; offered?: true; sharing?: Sharing; votes?: { by: string; group: string }[] }
 /** `who` is the person the line talks about, so it can go when they do. It never leaves the server. */
 interface Note extends News { about?: string; n?: number; who?: string }
@@ -1446,6 +1448,13 @@ export class Room {
     if (now ? now.id !== from : from) return 'Someone changed it while you were working. Have a look at theirs first.';
     return tooBig(thing, spot);
   }
+  /** The AI whose suggestion somebody has just said yes to. Only the room's own door for AIs sets it, so nobody can put a name there by hand. */
+  private helper: string | null = null;
+  helped(name: string, client: string, ask: ToRoom): string | null { this.helper = name; try { return this.handle(client, ask); } finally { this.helper = null; } }
+  private madeHow(m: Fields): Pick<Piece, 'how' | 'ai'> {
+    if (this.helper) { const name = readName(this.helper); return { how: 'ai', ...(name.ok ? { ai: name.name } : {}) }; }
+    return m.how === 'words' || m.how === 'ai' || m.how === 'hands' ? { how: m.how } : {};
+  }
   private thing(p: Here, m: Fields, kind: 'thing' | 'hat', now: number): string | null {
     const spot = kind === 'hat' ? PLONK : SPOTS.find((s) => s.id === m.spot)?.id;
     if (!spot) return 'There is no such spot in town.';
@@ -1457,7 +1466,7 @@ export class Room {
     if (why) return why;
     this.remember(p, now);
     const rings = before ? [...before.rings.filter((r) => r.by !== before.by), { by: before.by, mark: before.mark }].slice(-24) : [], id = newId('t');
-    this.ledger.record({ k: 'piece', at: now, piece: { id, spot, thing: read.thing, by: p.me.id, mark: p.keeper.mark, at: now, ...(before ? { from: before.id } : {}), rings, state: !this.desk && looksFine(read.thing) ? 'shown' : 'waiting', room: this.friends ? this.id : null } });
+    this.ledger.record({ k: 'piece', at: now, piece: { id, spot, thing: read.thing, by: p.me.id, mark: p.keeper.mark, at: now, ...(before ? { from: before.id } : {}), ...this.madeHow(m), rings, state: !this.desk && looksFine(read.thing) ? 'shown' : 'waiting', room: this.friends ? this.id : null } });
     return this.kept(p, id, kind === 'hat' ? 'plonk-hat' : 'thing');
   }
 

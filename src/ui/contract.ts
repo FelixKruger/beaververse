@@ -10,6 +10,8 @@ export type ComposeKind = 'folk' | 'alter' | 'thing' | 'hat' | 'isle' | 'wish' |
 export interface Compose {
   kind: ComposeKind;
   title: string;
+  /** Already written, by themselves, a moment ago. */
+  draft?: string;
   /** Grey words that finish themselves. The first shows; the rest rotate. Tab or a tap takes the one on show. */
   ghosts: string[];
   /** Called while typing, so grey words can follow what is already written. */

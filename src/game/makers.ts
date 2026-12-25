@@ -29,6 +29,8 @@ export class Makers {
 
   readonly road: MakersRoad;
   private all(): { view: View; thing: TownThing }[] { return [...this.g.making.standing(), ...this.road.standing()]; }
+  /** Watching, or just being proud of something. */
+  get busy(): boolean { return this.show !== null || this.proud !== null; }
   get watching(): boolean { return this.show !== null; }
   private name(t: TownThing): string { return t.by === this.g.myId ? W.you : t.maker ?? W.unknown; }
 
@@ -37,7 +39,7 @@ export class Makers {
     const now = Date.now();
     return this.all().map(({ thing: t }) => ({
       id: t.id, name: t.thing.name, maker: this.name(t), mine: t.by === this.g.myId, when: t.at ? ago(t.at, now) : '', at: t.at, where: 'spot:' + t.spot,
-      what: t.rings.length > 1 ? W.changed(t.rings.length) : W.pieces(t.thing.parts.length),
+      what: t.how === 'ai' ? W.aiShort(t.ai) : t.rings.length > 1 ? W.changed(t.rings.length) : W.pieces(t.thing.parts.length),
     })).sort((a, b) => Number(a.mine) - Number(b.mine) || b.at - a.at);
   }
 
@@ -67,7 +69,20 @@ export class Makers {
     this.g.look([at.x + d.x * 3.1 + side.x * 1.3, mid + 0.85, at.z + d.z * 3.1 + side.z * 1.3], [at.x, mid, at.z], APART + this.show.long + REST);
   }
 
+  /** Somebody new does not have to find a button. The little light says it once and flies ahead to the first thing somebody made. */
+  private led = -1;
+  private lead(): void {
+    const { g } = this, first = this.road.standing()[0];
+    if (g.save.done.includes('saw-made') || !first) return;
+    const at = first.view.group.position, d = Math.hypot(at.x - g.me.at.x, at.z - g.me.at.z);
+    if (this.led < 0) { if (!g.quietNow || !g.save.done.includes('looks') || g.stillFor < 2.5) return; this.led = g.clock; g.lightTalk(W.invite); g.ears.companion(g.p3(g.light.group.position), 'hello'); return; }
+    if (g.clock - this.led > 200 || g.nest?.aloft) { if (g.clock - this.led > 200) g.done('saw-made'); return; }
+    if (g.clock - this.led < 2.2 || d < 3.4) return;
+    // Through the gate first, then along the road.
+    const inTown = g.me.at.z < 52; g.leadTo(inTown ? [-2, 0, 57] : [at.x, at.y, at.z], 1.5);
+  }
   tick(dt: number): void {
+    this.lead();
     this.road.tick(dt, this.g.link.beat);
     const s = this.show;
     if (this.turn && (this.turn.until < this.g.clock || this.turn.at.distanceTo(this.g.me.at) > 9)) this.turn = null;
@@ -77,7 +92,7 @@ export class Makers {
     s.view.fill(Math.min(0.98, s.t < APART ? 1 - s.t / APART : k)); s.view.update(dt, this.g.link.beat);
     say(1, W.madeBy(t.thing.name, this.name(t), t.at ? ago(t.at, Date.now()) : ''));
     if (k > 0.34) say(2, W.howMade(t.thing.parts.length, new Set(t.thing.parts.map((p) => p.s)).size));
-    if (k > 0.72) say(3, !t.at ? W.fileHow : t.rings.length > 1 ? W.then(t.rings.length - 1) : explainThing(t.thing));
+    if (k > 0.72) say(3, !t.at ? W.fileHow : t.how === 'ai' ? W.byAi(this.name(t), t.ai) : t.rings.length > 1 ? W.then(t.rings.length - 1) : t.how === 'words' ? W.byWords : explainThing(t.thing));
     // Every piece lands with a small knock.
     const n = Math.floor(Math.max(0, k) * t.thing.parts.length); if (n > this.heard && k < 1) this.g.ears.log(57 + ((n * 5) % 24), this.g.p3(s.view.group.position), 0.16); this.heard = n;
     if (s.t < APART + s.long + REST) return;
@@ -87,14 +102,26 @@ export class Makers {
   }
   private heard = 0;
 
+  /** Somebody has just made something. This is the moment it is all for: it stands there, it has their name on it, and it stays. */
+  kept(t: TownThing, waits: boolean): void {
+    const s = spotOf(t.spot);
+    if (s && !s.hangs) { const x = s.at[0] + Math.sin(s.yaw) * 2.7, z = s.at[2] + Math.cos(s.yaw) * 2.7; this.g.me.place(x, this.g.town.walk.floor(x, z, s.at[1] + 0.3).y, z, s.yaw + Math.PI); this.g.eye.yaw = s.yaw + Math.PI; }
+    this.g.ui.line(waits ? W.keptWaits(t.thing.name) : W.kept(t.thing.name), 9); this.g.done('saw-made');
+    this.turn = null; this.proud = { until: this.g.clock + 40, at: this.g.me.at.clone(), from: this.g.clock + 4.6, name: t.thing.name };
+  }
+  private proud: { until: number; from: number; at: Vector3; name: string } | null = null;
+
   /** After watching: the same thing, by you. */
   card(): Interest | null {
+    const p = this.proud;
+    if (p && (p.until < this.g.clock || p.at.distanceTo(this.g.me.at) > 7)) this.proud = null;
+    else if (p) return p.from > this.g.clock ? null : { id: 'proud', kind: 'spot', at: p.at.clone(), r: 9, weight: 5, text: W.proud(p.name), small: W.proudSmall, choices: [{ id: 'town', label: W.toTown }, { id: 'again', label: W.again, quiet: true }, { id: 'agent', label: W.withAi, quiet: true }], pick: (c) => { this.proud = null; if (c === 'town') this.g.contributions.act('landing'); if (c === 'again') this.g.contributions.act('thing'); if (c === 'agent') this.g.open('agent'); } };
     if (!this.turn) return null;
-    const free = this.g.contributions.data.empty[0], another = this.next();
+    const free = this.road.next() ?? this.g.contributions.data.empty[0], another = this.next();
     return {
       id: 'your-turn', kind: 'spot', at: this.turn.at.clone(), r: 9, weight: 4, text: W.yourTurn, small: W.yourTurnSmall,
-      choices: [...(free ? [{ id: 'make', label: W.make }] : []), { id: 'agent', label: W.withAi }, ...(another && !this.walked.has(another.id) ? [{ id: 'more', label: W.another, quiet: true }] : [])],
-      pick: (c) => { this.turn = null; if (c === 'make') this.g.contributions.act('thing'); if (c === 'agent') this.g.open('agent'); if (c === 'more' && another) this.visit(another.id); },
+      choices: [...(free ? [{ id: 'make', label: W.make }] : []), { id: 'agent', label: W.withAi }, ...(another && !this.walked.has(another.id) ? [{ id: 'more', label: W.another, quiet: true }] : []), { id: 'town', label: W.toTown, quiet: true }],
+      pick: (c) => { this.turn = null; if (c === 'make') this.g.contributions.act('thing'); if (c === 'agent') this.g.open('agent'); if (c === 'more' && another) this.visit(another.id); if (c === 'town') this.g.contributions.act('landing'); },
     };
   }
 

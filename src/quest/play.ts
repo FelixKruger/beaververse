@@ -538,7 +538,8 @@ export class QuestPlay {
   private showing = 0;
   private outside(): void {
     const { g, me } = this, key = 'valley-shown', { x, z } = me.at;
-    if (g.save.done.includes(key)) return;
+    // One invitation at a time, and the first is to what people have made.
+    if (g.save.done.includes(key) || !g.save.done.includes('saw-made')) return;
     if (Object.keys(this.log.on).length || Object.keys(this.log.done).length || z > 260) { g.done(key); return; }
     if (!this.showing) { if (!g.hasFlown || !g.quietNow || g.stillFor < (g.current ? 8 : 4)) return; this.showing = this.time; g.lightTalk(Q.valley); g.ears.companion(P(g.light.group.position), 'hello'); return; }
     if (this.time - this.showing < 2.5 || g.hands || me.beingTowed) return;
@@ -641,7 +642,7 @@ export class QuestPlay {
     if (this.aim || this.g.panelOpen) this.banner.hide();
     if (!z || this.g.current || this.g.chewing || this.ending.on || this.aim || this.watching || this.g.panelOpen || this.me.state !== 'free' && this.me.state !== 'slung') { if (z && z.until < this.time) this.arriving = null; return; }
     // Up in the air it is only a word in the way. It comes when feet touch the ground.
-    if (this.g.nest?.aloft || this.g.makers.watching) return;
+    if (this.g.nest?.aloft || this.g.makers.busy || this.g.making.active) return;
     this.arriving = null; this.banner.show(z.name, z.line); this.g.ears.log(50, P(this.me.at), 0.5); this.g.ears.log(57, P(this.me.at), 0.45, 0.3);
   }
 

@@ -18,7 +18,7 @@ import { STARTERS } from '../../shared/sketch-starters.ts';
 import type { Sketch } from '../../shared/sketch.ts';
 import { readThing } from '../../shared/thing.ts';
 import type { Hears, Thing } from '../../shared/thing.ts';
-import { SPOTS } from '../../shared/plan.ts';
+import { onRoad, SPOTS } from '../../shared/plan.ts';
 import { GRAVITY, PACE, stumpAt } from '../../shared/pond.ts';
 import type { Wave } from '../../shared/pond.ts';
 import type { Offer, TownThing } from '../../shared/protocol.ts';
@@ -75,7 +75,8 @@ export class Making {
   private stand(thing: Thing, place: Place, ghost = false): View {
     const view = buildThing(thing, { ghost });
     view.group.position.copy(place.at);
-    if (!place.spot || !SPOTS.find((s) => s.id === place.spot)?.hangs) view.group.position.y = this.game.town.walk.floor(place.at.x, place.at.z, place.at.y + 0.4).y;
+    if (place.spot && onRoad(place.spot)) view.group.position.y = place.at.y;
+    else if (!place.spot || !SPOTS.find((s) => s.id === place.spot)?.hangs) view.group.position.y = this.game.town.walk.floor(place.at.x, place.at.z, place.at.y + 0.4).y;
     else view.group.position.y -= view.height;
     view.group.rotation.y = place.yaw;
     view.onSpit = (at, way) => this.game.town.pond.spray.burst(at, { kind: 'drips', size: 0.6, dir: [way.x, way.z] });
@@ -146,10 +147,13 @@ export class Making {
   // ---- open spots and what people put in them -----------------------------------------------------------------------
 
   interests(): Interest[] {
-    const { game } = this, out: Interest[] = [];
+    const { game } = this, out: Interest[] = [], turn = game.makers.card();
+    // While somebody looks at what they have just made, nothing stands in front of it.
+    if (game.makers.busy) return turn ? [turn] : [];
     for (const s of SPOTS) {
       if (this.coming.some((t) => t.spot === s.id)) continue;
       const held = [...this.views.values()].find((v) => v.thing.spot === s.id), at = new Vector3(...s.at);
+      if (!held && onRoad(s.id)) { out.push({ id: `spot-${s.id}`, kind: 'spot', at, r: 2.7, text: MAKERS.freeStump, small: MAKERS.freeSmall, choices: [{ id: 'make', label: MAKERS.make }, { id: 'agent', label: MAKERS.withAi }], pick: (c) => { game.dismiss(); if (c === 'agent') game.open('agent'); else this.start('thing', '', s.id); } }); continue; }
       if (!held) { out.push({ id: `spot-${s.id}`, kind: 'spot', at, r: 1.5 + s.size * 0.45, weight: -0.05, text: lines.spot.empty(s.asks), ...(this.theme ? { small: TOGETHER.now(this.theme.name) } : {}), choices: [{ id: 'make', label: lines.spot.make }, { id: 'leave', label: lines.spot.leave, quiet: true }], pick: (c) => (c === 'make' ? this.start('thing', '', s.id) : game.dismiss()) }); continue; }
       const t = held.thing, mine = t.by === game.myId;
       out.push({
@@ -164,7 +168,7 @@ export class Making {
         },
       });
     }
-    const turn = game.makers.card(); if (turn) out.push(turn);
+    if (turn) out.push(turn);
     return out;
   }
 
@@ -201,7 +205,7 @@ export class Making {
   wish(spot: string | null, draft = ''): void {
     this.active = true;
     this.place = { ...HAT, spot };
-    this.compose('wish', lines.wish.title, [...(draft ? [draft] : []), 'a bridge that remembers who crossed it', 'somewhere to be alone with someone', 'a door that opens on the last note', 'something the lake would be jealous of']);
+    this.compose('wish', lines.wish.title, ['a bridge that remembers who crossed it', 'somewhere to be alone with someone', 'a door that opens on the last note', 'something the lake would be jealous of'], undefined, undefined, false, draft);
   }
   /** A line to your own agent. It stays open, so the two of you can go back and forth. */
   talk(words = ''): void {
@@ -232,10 +236,10 @@ export class Making {
     const ours = kind === 'thing' && this.place.spot && this.theme ? ideasLeft(this.theme, [...this.views.values()].map((v) => v.thing.thing)).slice(0, 4) : [];
     return [...ours, ...pool.filter((w) => !ours.includes(w)).slice(from, from + 8 - ours.length), ...(asks ? [asks] : [])];
   }
-  private compose(kind: ComposeKind, title: string, ghosts: string[], note?: string, choices?: { id: string; label: string; quiet?: boolean }[], plain = false): void {
+  private compose(kind: ComposeKind, title: string, ghosts: string[], note?: string, choices?: { id: string; label: string; quiet?: boolean }[], plain = false, draft = ''): void {
     this.talking = kind === 'tell';
     this.game.ui.button(null);
-    this.game.ui.compose({ kind, title, ghosts, more: (typed) => this.game.finish(kind, typed), note, choices, plain, shareWish: kind === 'wish' && this.game.link.state === 'live' && !this.game.friends ? WISHES.share : undefined });
+    this.game.ui.compose({ kind, title, ghosts, ...(draft ? { draft } : {}), more: (typed) => this.game.finish(kind, typed), note, choices, plain, shareWish: kind === 'wish' && this.game.link.state === 'live' && !this.game.friends ? WISHES.share : undefined });
   }
 
   submit(kind: ComposeKind, text: string, share = false): void {
@@ -301,7 +305,7 @@ export class Making {
       // What you changed is not what they suggested. Then it goes up as your own, and the suggestion is answered with a no.
       if (offer) { delete d.offer; if (!d.mine && this.place.spot) game.placed(); game.answerOffer(!d.mine, offer.id); if (!d.mine) return; }
       if (kind === 'hat') game.link.send({ t: 'plonk-hat', thing: d.thing });
-      else if (this.place.spot) game.placed(), game.link.send({ t: 'thing', spot: this.place.spot, thing: d.thing, ...(d.from ? { from: d.from } : {}) });
+      else if (this.place.spot) game.placed(), game.link.send({ t: 'thing', spot: this.place.spot, thing: d.thing, ...(d.from ? { from: d.from } : {}), how: d.pasted ? 'ai' : d.sketch ? 'words' : 'hands' });
       else { game.sailing.keepThing(d.thing, this.place); this.finish(); }
       return;
     }
@@ -445,11 +449,13 @@ export class Making {
   kept(what: string, id: string): void {
     if (!this.active) return;
     const { game } = this, waits = game.things.some((t) => t.id === id && t.state === 'waiting');
-    game.ears.ui('yes'); game.ui.line(waits ? lines.thing.waits : lines.thing.kept, 7); game.done('made');
+    const mine = what === 'thing' && this.place.spot ? game.things.find((t) => t.id === id) : null;
+    game.ears.ui('yes'); if (!mine) game.ui.line(waits ? lines.thing.waits : lines.thing.kept, 7); game.done('made');
     // Stay for a moment to see him wear it.
     if (what === 'plonk-hat') game.look([1.5, 2.6, -3.9], [0, 1.75, -7], 2);
-    else if (this.place.spot && this.shot) game.look(game.p3(this.shot.at), game.p3(this.shot.to), 2.2);
+    else if (this.place.spot && this.shot) game.look(game.p3(this.shot.at), game.p3(this.shot.to), 4.5);
     this.finish();
+    if (mine) game.makers.kept(mine, waits);
   }
   refused(what: string): void { if (what === 'thing' || what === 'plonk-hat') { this.showOld(); if (this.draft && !this.draft.offer && !this.draft.words && !this.draft.sketch) this.draft.mine = this.draft.pasted = true; } }
 
