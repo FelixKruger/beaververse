@@ -1437,6 +1437,7 @@ function nameFrom(words: string, noun: Noun): string {
   const stop = w.findIndex((q, i) => i > 0 && /^(?:that|which|who|when|whenever|if|and|for|,|made|would|could|should|can|will|is|are)$/i.test(q)), take = stop > 0 ? w.slice(0, stop) : w;
   let s = '';
   for (const q of take) { const next = s ? `${s} ${q}` : q; if (next.length > LIMITS.name) break; s = next; }
+  if (s.split(' ').length < take.length) { const cut = s.replace(/\s+(?:with|on|in|and|under|beside|next|near|holding|wearing|riding)\s+(?!.*\s(?:with|on|in|and|under|beside|next|near|holding|wearing|riding)\s).*$/i, ''); if (cut.length > 3) s = cut; }
   s = s.replace(/[\s,.;:!?-]+$/, '').replace(/\s+(?:of|on|in|with|a|an|the|to|under|at|as|its|by)$/i, '') || noun.key;
   return s[0].toUpperCase() + s.slice(1).slice(0, LIMITS.name - 1);
 }

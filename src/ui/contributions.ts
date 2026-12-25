@@ -1,6 +1,6 @@
 import type { Made } from '../../shared/contributions.ts';
 import type { MadeByOthers } from '../game/makers.ts';
-import { SPOTS } from '../../shared/plan.ts';
+import { onRoad, SPOTS } from '../../shared/plan.ts';
 import { EACH, NEED, sketchSpot, themeCalled } from '../../shared/together.ts';
 import type { UiEvents } from './contract.ts';
 import { cut } from './cut.ts';
@@ -18,8 +18,11 @@ export function buildSheet(data: ContributionsData | undefined, on: UiEvents): N
   const others = (data?.others ?? []).filter((o) => !o.mine), islands = data?.islands ?? [], row = (name: string, small: string, ...does: Node[]) => h('li', { class: 'made-row' }, h('span', {}, h('b', {}, name), h('small', {}, small)), h('div', { class: 'made-do' }, ...does));
   return [
     h('p', {}, MAKERS.lead),
+    ...(entries.length ? [
+  h('h3', {}, BUILD.what), entries.length ? h('ul', { class: 'people-list' }, ...entries.map(p => h('li', { class: 'made-row' }, h('span', {}, h('b', {}, p.label || BUILD.log), h('small', {}, BUILD.state[p.state]), p.note ? h('small', {}, p.note) : null), h('div', { class: 'made-do' }, there(p.where, p.id), p.until && p.until > Date.now() ? button(BUILD.undo, () => on.build('undo', p.id), 'undo-' + p.id) : null)))) : h('p', {}, BUILD.none),
+    h('h3', {}, MAKERS.theirs)] : []),
     ...(others.length && others.every((o) => o.id.startsWith('file-') && /first builders/i.test(o.maker)) ? [h('p', { class: 'small' }, MAKERS.onlyUs)] : []),
-    others.length ? h('ul', { class: 'people-list' }, ...others.map((o) => row(o.name, MAKERS.line(o.maker, o.when, o.what), button(MAKERS.goWatch, () => on.build('watch', o.id), 'watch-' + o.id)))) : h('p', { class: 'small' }, MAKERS.nobody),
+    others.length ? h('ul', { class: 'people-list' }, ...others.map((o) => row(o.name, o.alone ? MAKERS.byAnAi(o.maker) : MAKERS.line(o.maker, o.when, o.what), button(MAKERS.goWatch, () => on.build('watch', o.id), 'watch-' + o.id)))) : h('p', { class: 'small' }, MAKERS.nobody),
     ...(islands.length ? [h('h3', {}, MAKERS.islands), h('ul', { class: 'people-list' }, ...islands.map((i) => row(i.name, MAKERS.by(i.by), button(MAKERS.sail, () => on.build('go', 'isle:' + i.id), 'sail-' + i.id))))] : []),
     h('h3', {}, MAKERS.you2), h('p', { class: 'small' }, MAKERS.how),
     ...Object.entries(BUILD.signs).map(([id, label]) => cut(button(label, () => on.build(id), id), 'card')),
@@ -31,7 +34,6 @@ export function buildSheet(data: ContributionsData | undefined, on: UiEvents): N
       !sketchSpot(data?.empty ?? []) ? h('p', {}, TOGETHER.full) :
         cut(button(TOGETHER.make, () => on.build('together'), 'together'), 'card'))] : []),
     h('a', { class: 'quiet', href: SOURCE, target: '_blank', rel: 'noopener noreferrer' }, BUILD.github),
-    h('h3', {}, BUILD.what), entries.length ? h('ul', { class: 'people-list' }, ...entries.map(p => h('li', { class: 'made-row' }, h('span', {}, h('b', {}, p.label || BUILD.log), h('small', {}, BUILD.state[p.state]), p.note ? h('small', {}, p.note) : null), h('div', { class: 'made-do' }, there(p.where, p.id), p.until && p.until > Date.now() ? button(BUILD.undo, () => on.build('undo', p.id), 'undo-' + p.id) : null)))) : h('p', {}, BUILD.none),
-    h('h3', {}, BUILD.empty), h('ul', { class: 'people-list' }, ...SPOTS.filter(s => data?.empty.includes(s.id)).map(s => h('li', { class: 'made-row' }, h('span', {}, s.asks), there('spot:' + s.id, s.id)))),
+    h('h3', {}, BUILD.empty), h('ul', { class: 'people-list' }, ...SPOTS.filter(s => data?.empty.includes(s.id) && (!onRoad(s.id) || s.id === data.empty.find(onRoad))).map(s => h('li', { class: 'made-row' }, h('span', {}, onRoad(s.id) ? MAKERS.freeRow : s.asks), there('spot:' + s.id, s.id)))),
   ];
 }

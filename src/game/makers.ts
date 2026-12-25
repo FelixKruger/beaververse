@@ -14,7 +14,7 @@ import type { Interest } from './interest.ts';
 import { MakersRoad } from './makers-road.ts';
 
 /** Something that stands in the world, for the list and for the walk. */
-export interface MadeByOthers { id: string; name: string; maker: string; mine: boolean; when: string; what: string; where: string; at: number }
+export interface MadeByOthers { id: string; name: string; maker: string; /** Made by an AI on its own. */ alone?: boolean; mine: boolean; when: string; what: string; where: string; at: number }
 
 const spotOf = (id: string) => SPOTS.find((s) => s.id === id);
 /** Seconds: it falls apart, it goes back together, and it stands there for a moment. */
@@ -38,7 +38,7 @@ export class Makers {
   list(): MadeByOthers[] {
     const now = Date.now();
     return this.all().map(({ thing: t }) => ({
-      id: t.id, name: t.thing.name, maker: this.name(t), mine: t.by === this.g.myId, when: t.at ? ago(t.at, now) : '', at: t.at, where: 'spot:' + t.spot,
+      id: t.id, name: t.thing.name, maker: this.name(t), ...(t.ai && t.ai === t.maker ? { alone: true } : {}), mine: t.by === this.g.myId, when: t.at ? ago(t.at, now) : '', at: t.at, where: 'spot:' + t.spot,
       what: t.how === 'ai' ? W.aiShort(t.ai) : t.rings.length > 1 ? W.changed(t.rings.length) : W.pieces(t.thing.parts.length),
     })).sort((a, b) => Number(a.mine) - Number(b.mine) || b.at - a.at);
   }
@@ -111,16 +111,16 @@ export class Makers {
   kept(t: TownThing, waits: boolean): void {
     const s = spotOf(t.spot);
     if (s && !s.hangs) { const x = s.at[0] + Math.sin(s.yaw) * 2.7, z = s.at[2] + Math.cos(s.yaw) * 2.7; this.g.me.place(x, this.g.town.walk.floor(x, z, s.at[1] + 0.3).y, z, s.yaw + Math.PI); this.g.eye.yaw = s.yaw + Math.PI; }
-    this.g.ui.line(waits ? W.keptWaits(t.thing.name) : W.kept(t.thing.name), 9); this.g.done('saw-made');
-    this.turn = null; this.proud = { until: this.g.clock + 40, at: this.g.me.at.clone(), from: this.g.clock + 4.6, name: t.thing.name };
+    this.g.ui.line(waits ? W.keptWaits(t.thing.name) : W.kept(t.thing.name), 4.4); this.g.done('saw-made');
+    this.turn = null; this.proud = { until: this.g.clock + 40, at: this.g.me.at.clone(), from: this.g.clock + 4.6, name: t.thing.name, waits };
   }
-  private proud: { until: number; from: number; at: Vector3; name: string } | null = null;
+  private proud: { until: number; from: number; at: Vector3; name: string; waits: boolean } | null = null;
 
   /** After watching: the same thing, by you. */
   card(): Interest | null {
     const p = this.proud;
     if (p && (p.until < this.g.clock || p.at.distanceTo(this.g.me.at) > 7)) this.proud = null;
-    else if (p) return p.from > this.g.clock ? null : { id: 'proud', kind: 'spot', at: p.at.clone(), r: 9, weight: 5, text: W.proud(p.name), small: W.proudSmall, choices: [{ id: 'town', label: W.toTown }, { id: 'again', label: W.again, quiet: true }, { id: 'agent', label: W.withAi, quiet: true }], pick: (c) => { this.proud = null; if (c === 'town') this.g.contributions.act('landing'); if (c === 'again') this.g.contributions.act('thing'); if (c === 'agent') this.g.open('agent'); } };
+    else if (p) return p.from > this.g.clock ? null : { id: 'proud', kind: 'spot', at: p.at.clone(), r: 9, weight: 5, text: W.proud(p.name), small: p.waits ? W.proudWaits : W.proudSmall, choices: [{ id: 'town', label: W.toTown }, { id: 'again', label: W.again, quiet: true }, { id: 'agent', label: W.withAi, quiet: true }], pick: (c) => { this.proud = null; if (c === 'town') this.g.contributions.act('landing'); if (c === 'again') this.g.contributions.act('thing'); if (c === 'agent') this.g.open('agent'); } };
     if (!this.turn) return null;
     const free = this.road.next() ?? this.g.contributions.data.empty[0], another = this.next();
     return {
