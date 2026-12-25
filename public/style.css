@@ -630,3 +630,9 @@ body.building-home #ui .light-target { z-index:6; }
 /* A moment to look at. What is said stays, and the one thing that can be done. */
 #ui > * { transition: opacity .3s; }
 #ui.still > :not(.tags, .jump.says, .glass) { opacity: 0 !important; pointer-events: none; }
+
+/* Colours for one piece of a thing. */
+#ui .compose .dyes { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .7rem; }
+#ui .compose .dyes[hidden] { display: none; }
+#ui .compose .dye { width: 40px; height: 40px; padding: 0; border-radius: 50%; border: 3px solid #fff8e6; box-shadow: 0 0 0 2px #6b4a2a; cursor: pointer; }
+#ui .compose .dye:hover, #ui .compose .dye:focus-visible { box-shadow: 0 0 0 4px var(--indigo); }

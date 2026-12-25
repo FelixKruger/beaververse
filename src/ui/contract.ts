@@ -21,6 +21,8 @@ export interface Compose {
   /** Only the choices. There is nothing to type until somebody asks to change it. */
   plain?: boolean;
   choices?: Choice[];
+  /** Colours to pick from, for the piece that is being held. */
+  swatches?: readonly string[];
   shareWish?: string;
 }
 /** Where something a chat AI made would stand. */

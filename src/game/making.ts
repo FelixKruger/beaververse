@@ -1,11 +1,14 @@
 // Making things, from the first grey word to the piece standing in town.
 import { Vector3 } from 'three';
+import { fitted } from '../../shared/hand.ts';
+import { tooBig } from '../../shared/small.ts';
+import { ByHand } from './by-hand.ts';
 import type { Game } from './game.ts';
 import type { Interest } from './interest.ts';
 import type { Shot } from '../play/eye.ts';
 import type { ComposeKind } from '../ui/contract.ts';
 import { lines } from './lines.ts';
-import { MAKERS, TOGETHER, WISHES } from '../ui/words.ts';
+import { HAND, MAKERS, TOGETHER, WISHES } from '../ui/words.ts';
 import { OFFER, RECIPE, mended } from '../ui/agent-words.ts';
 import { copy } from '../ui/dom.ts';
 import { recipeAgain } from '../../shared/recipe.ts';
@@ -132,7 +135,7 @@ export class Making {
       v.near = near; v.dark = dark;
     }
     if (this.draft && this.chalk < 1) { this.chalk = Math.min(1, this.chalk + dt * 0.75); this.draft.view.fill(Math.max(0, this.chalk * 1.35 - 0.35)); }
-    this.draft?.view.update(dt, beat);
+    this.draft?.view.update(dt, beat); this.hand?.tick(dt, beat);
     this.hatView?.update(dt, beat);
     const fly = this.hatFly, hat = this.hatView;
     if (fly && hat) {
@@ -262,6 +265,19 @@ export class Making {
     this.look(found.thing, kind, text, found, seed);
   }
   private words = '';
+  /** Changed piece by piece, before it is kept. */
+  private hand: ByHand | null = null;
+  private byHand(): void {
+    const { game } = this;
+    this.hand ??= new ByHand(game, () => (this.draft && this.place !== HAT ? { thing: this.draft.thing, view: this.draft.view } : null), (thing) => {
+      const d = this.draft; if (!d) return;
+      this.takeDown(d.view); d.view = this.stand(thing, this.place, true); d.view.fill(1); this.chalk = 1;
+      // What was changed by hand is theirs, whoever or whatever drew it first.
+      d.thing = thing; d.sketch = null; d.mine = true; delete d.pasted;
+    }, (c) => { this.game.ui.compose({ kind: 'thing', ghosts: [], plain: true, ...c }); });
+    if (this.draft) { this.draft.view.fill(1); this.chalk = 1; }
+    this.hand.start();
+  }
   /** A sketch arrives as chalk and fills with colour from the ground up. */
   private chalk = 1;
 
@@ -281,8 +297,14 @@ export class Making {
     game.ears.ui('ghost');
     if (from.offer || from.pasted) { this.judge(); return; }
     const note = found?.missed.length ? lines.make.missed(found.missed) : found ? lines.make.sketch : undefined;
+    this.offerKeep(this.draft, note);
+  }
+  /** It stands there. Keep it, or go on with it. */
+  private offerKeep(d: Draft, note?: string): void {
+    const { game } = this, { kind, words, thing, sketch: found } = d;
     this.compose(kind, words || thing.name, this.ideas(kind, this.place.asks), note, [
       { id: 'keep', label: lines.make.keep },
+      ...(kind === 'thing' ? [{ id: 'hand', label: HAND.start }] : []),
       ...(found ? [{ id: 'another', label: lines.make.another }] : []),
       { id: 'bigger', label: lines.make.bigger, quiet: true }, { id: 'wonkier', label: lines.make.wonkier, quiet: true }, { id: 'glow', label: lines.make.glow, quiet: true },
       ...(game.hasAgent ? [{ id: 'ask', label: lines.make.ask }] : []),
@@ -293,6 +315,16 @@ export class Making {
 
   choose(kind: ComposeKind, choice: string): void {
     const { game } = this, d = this.draft;
+    if (choice === 'hand') { this.byHand(); return; }
+    if (choice === 'hand-done') {
+      this.hand?.stop();
+      if (!d) return;
+      // A piece that sticks out makes the whole a little too wide. Then all of it gets a little smaller, and nobody has to start again.
+      const { spot } = this.place, fits = spot ? fitted(d.thing, (t) => tooBig(t, spot)) : d.thing;
+      if (fits !== d.thing) { this.takeDown(d.view); d.thing = fits; d.view = this.stand(fits, this.place, true); d.view.fill(1); }
+      this.offerKeep(d); return;
+    }
+    if (this.hand?.choose(choice)) return;
     if (choice === 'no') { this.refuse(); return; }
     if (choice === 'alter') { this.alter(); return; }
     if (choice === 'judge') { this.judge(); return; }
@@ -467,6 +499,7 @@ export class Making {
     this.finish();
   }
   private finish(): void {
+    this.hand?.stop();
     if (this.draft) this.takeDown(this.draft.view);
     this.draft = null; this.changing = null; this.active = false; this.waiting = false; this.talking = false; this.altering = false;
     if (this.hatView) this.hatView.group.visible = true;

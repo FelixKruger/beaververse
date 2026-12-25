@@ -65,7 +65,7 @@ export const COMPOSE: Record<ComposeKind, { go: string; again: string; label: st
   tell: { go: 'Send', again: 'Send', label: 'What do you want to say to your AI?' },
   chat: { go: 'Say it', again: 'Say it', label: 'What do you want to say?' },
 };
-export const FIELD = {
+export const FIELD = { colour: 'Colour',
   shuffle: 'Another idea',
   /** Reads aloud after the grey words. */
   grey: (words: string) => `Suggestion: ${words}. Press Tab to use it.`,
@@ -116,12 +116,19 @@ export const MAKERS = {
   freeStump: 'This stump is free. What should stand here?', freeSmall: 'Everything along this road was added by somebody. Say what you want, or let your own AI build it.',
   howMade: (n: number, kinds: number) => `${n} simple pieces: ${kinds} ${kinds === 1 ? 'shape' : 'different shapes'}, stuck together. That is all it takes.`,
   then: (n: number) => `Then ${n} more ${n === 1 ? 'person' : 'people'} changed it. You can too.`,
+  byHands: 'They changed it by hand, piece by piece, until it was right.',
   byWords: 'They said in a few words what they wanted, and it was built from that.',
   byAi: (who: string, ai?: string) => ai ? `${who} made it together with an AI called ${ai}. The AI drew it, and ${who} said yes.` : `${who} made it with the help of an AI.`, aiShort: (ai?: string) => ai ? `With an AI called ${ai}.` : 'With an AI.',
   yourTurn: 'Now you. What should stand here?', yourTurnSmall: 'Describe it in a few words and it gets built. Or bring your own AI and let it build with you.',
   make: 'Make something', withAi: 'Bring my AI', another: 'Show me another one',
   landed: 'Everything with a name on it was made by somebody. You can make something too.',
   invite: 'Somebody made something over there. Come, I will show you how.',
+};
+/** Changing a thing by hand, one piece at a time. */
+export const HAND = {
+  start: 'Change it by hand', tap: 'Tap a piece of it.', tapMore: 'Then colour it, drag it, or change its size.',
+  piece: 'This piece', pieceMore: 'Drag it to move it. Pick a colour.', big: 'Bigger', small: 'Smaller', copy: 'Copy it', off: 'Take it away', undo: 'Undo', done: 'Done',
+  no: 'That does not work with this piece.',
 };
 export const BUILD = {
   leave: 'Make something here. It stays after you leave.', what: 'What I made', empty: 'Empty spots', go: 'Take me there',
