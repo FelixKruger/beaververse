@@ -1132,7 +1132,7 @@ export class Game {
       agent: this.bringing.fresh(), beads: this.taste.beads(), guessing: this.taste.on, settings: this.save.settings,
       me: { name: this.name, coat: this.save.coat, keyLink: beaverLink(this.save.key ?? ''), friendLink: this.friendLink(), friends: this.friends, others: (this.save.others ?? []).map((o) => o.name) },
       isle: this.sailing.card(), isles: this.isles, news: this.news, wishes: this.wishes, phrases: PHRASES,
-      people: this.meeting.data(this.isles), made: { ...this.contributions.data, others: this.makers.list(), islands: this.isles.filter((i) => i.by !== this.myId).map((i) => ({ id: i.id, name: i.name, by: i.maker ?? (/^[A-Z]/.test(i.by) ? i.by : MAKERS.unknown) })) },
+      people: this.meeting.data(this.isles), made: { ...this.contributions.data, home: !!this.homes.mine, others: this.makers.list(), islands: this.isles.filter((i) => i.by !== this.myId).map((i) => ({ id: i.id, name: i.name, by: i.maker ?? (/^[A-Z]/.test(i.by) ? i.by : MAKERS.unknown) })) },
       company: this.link?.state === 'alone' ? words.company.alone : this.link?.state === 'lost' ? words.company.lost : n === 0 ? words.company.justYou : words.company.others(n),
     };
   }
@@ -1286,7 +1286,7 @@ export class Game {
     this.stare = null;
     if (me.sitting) { const s = eye.follow(me.at, this.town.walk, 0.8); return { ...s, hold: 2.5 }; }
     // On a stump the pond frames itself: ring, victim, bell and tree in one line.
-    const near = this.phase === 'town' && this.pondSide();
+    const near = this.phase === 'town' && !this.nest?.baited && this.pondSide();
     if (near && this.input.sinceLook > 3.5) {
       const south = near === 'A', z = south ? 1 : -1, lift = Math.max(0, me.at.y - 1.4) * 0.4;
       eye.settle(south ? Math.PI : 0, dt, 1.6, 0.18);

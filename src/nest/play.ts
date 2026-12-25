@@ -100,6 +100,8 @@ export class NestPlay {
 
   /** Up in the treetop, on my own feet or leaning in. */
   get here(): boolean { const { at } = this.g.me; return this.act?.do !== 'up' && this.g.phase === 'town' && atNest(at.x, at.y, at.z); }
+  /** Close to the biscuit, in the water. */
+  get baited(): boolean { return this.near < 6 && this.g.me.inWater; }
   /** Between the bite and the grass nothing else may talk. */
   get aloft(): boolean { return !!this.act || this.held.active || this.here; }
   get leaning(): Lean | null { return this.act?.do === 'lean' ? this.act : null; }

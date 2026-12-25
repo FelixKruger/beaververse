@@ -1259,7 +1259,7 @@ const fish: Act = (f, m) => {
   f.pitch += (5 + 5 * wind) * RAD; f.headPitch = (12 - 6 * wind + 2.5 * nod) * RAD; f.headRoll = 0.05 * nod; f.gaze = 1; f.y += 0.006 * wave(s * 0.5) * wind;
   reach(f, 'R', [0.13, 0.46, 0.27], [-0.1, 0.35, 1], [-0.5, -0.8, 0.1], 0.85, 1, 0.4);
   reach(f, 'L', [0.09 + 0.045 * Math.cos(a) * wind, 0.41 + 0.045 * Math.sin(a) * wind, 0.23], [-0.5, 0.1, 0.8], [-0.8, -0.3, -0.3], 0.95, 1, 0.5);
-  f.lidL = f.lidR = 0.24 + 0.1 * nod * (1 - wind); f.browUp = 0.2 + 0.5 * wind; f.jaw = 0.05 + 0.1 * wind; f.ears = 0.05 * nod;
+  f.lidL = f.lidR = 0.13 + 0.05 * nod * (1 - wind); f.browUp = 0.85; f.browTilt = -0.55 + 0.2 * wind; f.jaw = 0.13 + 0.1 * wind; f.puff = 0.2; f.ears = 0.12 + 0.05 * nod;
   // A real pose for a paw that has something else to do, such as waving or pushing up her glasses.
   if (m.paw) reach(f, 'L', [m.paw[0], m.paw[1], m.paw[2]], [0.1, 1, 0.2], [0.05, -0.1, 1], 0.05, 0, 0.35);
 };

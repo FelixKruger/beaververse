@@ -245,7 +245,9 @@ try {
   if (scene === 'newcomer') {
     // Nothing but the button and one key, the way a stranger would.
     await a.keyboard.down('Space'); await wait(700); await a.keyboard.up('Space'); await wait(17500);
-    await a.keyboard.down('KeyF'); await wait(900); await a.keyboard.up('KeyF'); await wait(9500); await a.keyboard.down('KeyF'); await wait(900); await a.keyboard.up('KeyF'); await wait(5500); await snap(a, 'bump');
+    await a.keyboard.down('KeyF'); await wait(900); await a.keyboard.up('KeyF'); await wait(9500); await a.keyboard.down('KeyF'); await wait(900); await a.keyboard.up('KeyF'); await wait(5500);
+    { const fine = a.getByText('Fine like this'); if (await fine.isVisible().catch(() => false)) { if (phone) await fine.tap(); else await fine.click(); await wait(2500); } }
+    await snap(a, 'bump');
     if (phone) await a.locator('.note:not(.gone) .peg').tap(); else await a.keyboard.press('KeyE');
     await wait(1300);
     if (!await run(a, 'beaver.chew && !beaver.me.inWater')) throw new Error('First chewing close-up must be above the water');

@@ -35,7 +35,7 @@ export const HUD = {
   menu: 'Pockets',
   people: 'People',
   say: 'Say something',
-  news: 'Something happened while you were out',
+  news: 'There is news about what you made',
   key: 'F',
   /** The hint after a grey line: on a keyboard, and on a phone. */
   take: 'Tab',
@@ -86,7 +86,7 @@ export const PANEL: Record<PanelKind, string> = {
   beads: 'My light’s guesses',
   me: 'My name and looks',
   settings: 'Settings',
-  news: 'While you were out',
+  news: 'News for you',
   say: 'Say something',
   about: 'About Nearly',
   wishes: 'Wishes',
@@ -133,7 +133,7 @@ export const HAND = {
 export const BUILD = {
   leave: 'Make something here. It stays after you leave.', what: 'What I made', empty: 'Empty spots', go: 'Take me there',
   none: 'Nothing kept yet. What you build in town shows up here.',
-  signs: { thing: 'Make a thing', isle: 'Start an island', log: 'Put a log in the pond', agent: 'Bring my AI', wish: 'Make a wish', home: 'Build a home' },
+  signs: { thing: 'Make a thing', isle: 'Start an island', log: 'Put a log in the pond', agent: 'Bring my AI', wish: 'Make a wish', home: 'Build a home' }, myHome: 'Find my home',
   github: 'Change code on GitHub',
   state: { standing: 'Standing in town', waiting: 'Waiting for a look', building: 'Being built', built: 'Built', 'not-this-time': 'Not this time', replaced: 'A newer version stands there', removed: 'Taken down', rim: 'In the pond', raised: 'Raised into the tree', island: 'Kept on the lake' },
   undo: 'Take it back', undone: 'Taken back.',

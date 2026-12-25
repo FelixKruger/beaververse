@@ -51,8 +51,8 @@ const lens = new ShaderMaterial({
       vec2 cell = fract(q * 5.0) - 0.5; float lit = step(0.82, fract(sin(dot(floor(q * 5.0), vec2(12.99, 78.23))) * 43758.5)) * smoothstep(0.16, 0.0, length(cell));
       field = field * light + vec3(1.0, 0.6, 0.2) * lit * (0.3 + 1.6 * uNight);
       c = mix(c, field, land);
-      float shine = smoothstep(0.93, 1.0, dot(R, uSunDir)) * 1.2 + smoothstep(0.045, 0.0, abs(vQ.x * 0.8 + vQ.y - 0.75)) * 0.22;
-      gl_FragColor = vec4(c + shine, clamp(0.24 + 0.55 * edge + 0.22 * smoothstep(0.55, 1.0, r) + shine * 0.5 + lit * land * 0.3, 0.0, 0.92));
+      float shine = smoothstep(0.93, 1.0, dot(R, uSunDir)) * 0.3 + smoothstep(0.045, 0.0, abs(vQ.x * 0.8 + vQ.y - 0.75)) * 0.12;
+      gl_FragColor = vec4(c * 0.75 + shine, clamp(0.10 + 0.42 * edge + 0.22 * smoothstep(0.62, 1.0, r) + shine * 0.5 + lit * land * 0.3, 0.0, 0.92));
     }`,
 });
 

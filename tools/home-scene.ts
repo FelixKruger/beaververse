@@ -128,28 +128,31 @@ export async function homeScene(page: Page, phone: boolean, snap: (p: Page, labe
   await page.evaluate('beaver.save.done.push("looks","jump-key","tail-key","light"); beaver.save.settings.sound=false; beaver.keep(); beaver.straightIn()');
   await page.waitForFunction('beaver.phase === "town" && !!beaver.myId && beaver.town.wilds?.built', undefined, { timeout: 60000 });
   await page.evaluate('beaver.stage._hour=beaver.stage.setHour.bind(beaver.stage); beaver.stage.setHour=()=>beaver.stage._hour(.49)');
-  const home = page.getByRole('button',{name:'Find my home',exact:true});
-  await home.waitFor();
+  // The way home is on the board: "Build a home" for somebody new, "Find my home" for whoever has one.
+  const board = page.locator('.home-go'), home = page.locator('[data-k="home"], [data-k="my-home"]').first();
+  await board.waitFor();
   await wait(250);
-  assert.ok(await home.evaluate(b=>{
+  assert.ok(await board.evaluate(b=>{
     const r = b.getBoundingClientRect();
-    return ['.jump','#grip','.pegs','.lamp-peg'].every(selector=>{
-      const t = document.querySelector(selector)!.getBoundingClientRect();
+    // The row of pegs may be two lines long, so each peg counts for itself.
+    return [...document.querySelectorAll('.jump, #grip, .pegs > *, .lamp-peg')].every(e=>{
+      const t = e.getBoundingClientRect();
       return t.top>=r.bottom || r.top>=t.bottom || t.left>=r.right || r.left>=t.right;
     });
   }));
   await snap(page,'home-peg');
   await page.locator('#ui .lamp-peg').click();
   await page.waitForSelector('#ui.reading');
-  assert.equal(await home.isVisible(),false);
+  assert.equal(await board.isVisible(),false);
   await page.keyboard.press('Escape');
-  await home.waitFor();
+  await board.waitFor();
   const started = performance.now();
   const filming = phone && process.argv.includes('--film');
   const movie = filming ? filmMinute(page,started) : null;
   movie?.catch(()=>{}); // If another scene assertion fails the browser closes early.
   const pause = (ms=1160)=>wait(filming?ms:250);
-  await look(page, 'Find my home', phone);
+  await look(page, 'What others made', phone);
+  await home.waitFor(); await home.click();
   await page.waitForFunction('!!beaver.homes.lot');
   await wait(450);
   await snap(page, 'stake');
