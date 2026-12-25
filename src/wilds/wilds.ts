@@ -103,7 +103,7 @@ export class Wilds {
     this.distant = yield* skyline();
     this.distant.visible = false;
     yield;
-    const ridges = new Group();
+    const ridges = new Group(); ridges.name = 'ridges';
     for (const ring of [{radius: 515, height: 110, seed: 31, color:'#537682'}, {radius:580,height:158,seed:9,color:'#687598'}]) {
       ridges.add(...makeRidges([ring]).children);
       yield;

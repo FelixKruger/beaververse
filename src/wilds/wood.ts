@@ -133,7 +133,7 @@ function pigment(t: ValleyTree) {
 }
 
 // Bark has the painted material, which leaves the world's own words to its fragments.
-const BOW = GLSL_WORLD.slice(GLSL_WORLD.indexOf('uniform vec4 uPaw[3]'), GLSL_WORLD.indexOf('vec3 skyColor(vec3 d)'));
+const BOW = GLSL_WORLD.slice(GLSL_WORLD.indexOf('uniform vec4 uPaw[3]'), GLSL_WORLD.indexOf('// Bend a leaf over'));
 
 // The same screen-door pattern in both materials gives each pixel to just one version.
 const fade = `float grain = fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
@@ -158,7 +158,7 @@ function* farWood(trees: ValleyTree[], atlas: Awaited<ReturnType<typeof portrait
         vec3 bow=pressed(root); float tall=max(0.,pos.y-base.y);
         // A wood that has been stroked stays combed for a while.
         vec4 nap=texture2D(uStroke,(root+vec2(384.5,64.5))/769.); vec2 lay=(nap.rg*2.-1.)*nap.b;
-        bow.xy+=lay*.62; bow.z+=nap.b*.16; dye*=1.+nap.b*.26-.42*dot(lay,normalize(cameraPosition.xz-root));
+        bow.xy+=lay*.62; bow.z+=nap.b*.16; dye=mix(dye,dye*1.7+vec3(.16,.15,.07),nap.b*.85); dye=turned(dye,root);
         pos.xz+=bow.xy*tall*.62; pos.y-=tall*(bow.z*.34+.2*min(1.,length(bow.xy)));
         gl_Position=projectionMatrix*viewMatrix*vec4(pos,1.);
         if(distance(root,uPlayer.xz)<38.)gl_Position=vec4(2.,2.,2.,1.);
@@ -214,7 +214,7 @@ function nearWood(group: Group, bark: BufferGeometry, leaves?: BufferGeometry) {
     const source=crown.material as ShaderMaterial, mat=source.clone();
     mat.uniforms=source.uniforms;
     mat.defines={...source.defines,BOW_M:'0.62'};
-    mat.vertexShader='varying vec2 root;\n'+source.vertexShader.replace('vC = color;', 'root=instanceMatrix[3].xz; vC=color*instanceColor;');
+    mat.vertexShader='varying vec2 root;\n'+source.vertexShader.replace('vC = color;', 'root=instanceMatrix[3].xz; vC=turned(color*instanceColor,root);');
     mat.fragmentShader='varying vec2 root;\n'+source.fragmentShader.replace('vec4 t = leafTexel();',`${fade} if(grain<fade) discard; vec4 t = leafTexel();`);
     crown.material=mat;
     crown.setColorAt(0,new Color());

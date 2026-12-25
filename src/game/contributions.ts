@@ -19,7 +19,7 @@ export class Contributions {
   arrived(): void {
     if (this.introduced) return;
     this.introduced = true;
-    this.game.cues.at(this.game.link.beat + 12, () => { const theme = themeCalled(this.data.together?.theme); this.game.ui.line(theme ? TOGETHER.landed(theme.name) : BUILD.leave, 9); });
+    this.game.cues.at(this.game.link.beat + 12, () => { const theme = themeCalled(this.data.together?.theme); if (this.game.nest?.aloft) return; this.game.ui.line(theme ? TOGETHER.landed(theme.name) : BUILD.leave, 9); });
   }
 
   board(): Interest {

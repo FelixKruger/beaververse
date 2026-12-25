@@ -794,7 +794,7 @@ export class Game {
   /** The pond has thrown them, and they have come down again a while ago. */
   get hasFlown(): boolean { return this.flights > 0 && !this.me.inAir && this.time - this.landedAt > 5; }
   /** Nothing is asked, held, open or said just now. */
-  get quietNow(): boolean { return this.phase === 'town' && !this.asking && !this.panel && !this.chew && !this.carried && !this.making.active && !this.ui.busy && !this.lightSays && !this.lead && !this.stare && this.me.state === 'free' && !this.morning.greeting && !this.flopJudges.watching; }
+  get quietNow(): boolean { return this.phase === 'town' && !this.nest?.aloft && !this.asking && !this.panel && !this.chew && !this.carried && !this.making.active && !this.ui.busy && !this.lightSays && !this.lead && !this.stare && this.me.state === 'free' && !this.morning.greeting && !this.flopJudges.watching; }
   /** Seconds since somebody turned the view by hand. */
   get lookIdle(): number { return this.input.sinceLook; }
   /** Not right yet: back between the teeth with it. */

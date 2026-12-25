@@ -12,10 +12,12 @@ import { paint } from '../engine/paint.ts';
 import { U } from '../engine/uniforms.ts';
 import { asGiant, asSmall, atNest, BREATH, breathLift, fallPoint, fromNest, HOLLOW, LANDING, LIP, NAN_AT, NEST, nestAngle, nestPoint, pawHeight, PAW_WIDE, PERCH, PERCH_Y, REEL, REEL_TIME, reelAt, SCALE, standFor, THREAD } from '../../shared/nest.ts';
 import { groundHeight } from '../../shared/plan.ts';
+import { STEPS, wildWater, zoneAt } from '../../shared/wilds.ts';
 import type { P3 } from '../../shared/plan.ts';
 import { Held } from './held.ts';
 import type { Nest } from './nest.ts';
 import { NEST_WORDS as W } from './words.ts';
+import { breathLeaves } from './breath.ts';
 import { Strokes } from './strokes.ts';
 import { Thread } from './thread.ts';
 import { biscuit } from './weave.ts';
@@ -27,6 +29,7 @@ const asXZ = (x: number, z: number): [number, number] => { const p = asSmall([x,
 const HANG = 1.03;
 /** Metres from the lip that a paw comes, leaning all the way over. */
 const REACH = 1.95;
+const STEP_NOTES = [57, 59, 62, 64, 66, 69, 71, 74, 76, 78];
 /** Seconds from your own shoulder to where you are as small as everybody. */
 const LEAP = 1.2;
 const SPOT = new Vector2(), TIP_UP = new Vector3(0.015, 0.4, 0.03), NAN_ANGLE = nestAngle(NAN_AT[0], NAN_AT[2]);
@@ -44,6 +47,7 @@ export class NestPlay {
   private readonly bait = new Group();
   private readonly string = new Thread(0.0095, 1.9);
   readonly strokes = new Strokes();
+  private readonly blown = breathLeaves();
   readonly held: Held;
   private bob = 0;
   private near = 99;
@@ -73,7 +77,8 @@ export class NestPlay {
     kit.turned([[0, 0.03], [0.05, 0.002], [0.056, 0], [0.042, 0.012], [0.03, 0.045], [0.018, 0.072], [0, 0.075]], { color: '#d9a748', kind: 'brass', vary: 0.02 }, 14, 0.12, 0.12, 0.06);
     const mesh = new Mesh(kit.build(), paint({ local: true, doubleSided: true })); mesh.castShadow = true;
     this.bait.add(mesh); this.bait.name = 'bait';
-    game.town.group.add(this.bait, this.string.mesh);
+    game.town.group.add(this.bait, this.string.mesh, this.blown);
+    void game.stage.prepare(this.blown);
     void game.stage.prepare(this.bait); void game.stage.prepare(this.string.mesh);
     nest.guests = () => { const out = game.others.atNest(); if (this.here || this.act?.do === 'pop') out.push(game.beaver.group); return [...out, ...this.held.giants()]; };
     nest.private = () => [game.beaver.group, ...this.held.giants(), game.light.group, this.string.mesh, this.bait, game.town.wild.grass, ...game.others.atNest()];
@@ -206,7 +211,7 @@ export class NestPlay {
     const way = Math.atan2(a.x - mouth[0], a.z - mouth[2]);
     a.puff = -power; this.gustFrom(mouth[0], mouth[2], way, power);
     this.g.sendGust(mouth[0], mouth[2], way, power);
-    ears.cloud(this.g.p3(me.at)); ears.heap(this.g.p3(this.paw)); this.g.note('blow');
+    ears.cloud(this.g.p3(me.at)); ears.leafOpen(this.g.p3(this.paw)); ears.heap(this.g.p3(this.paw)); this.g.note('blow');
   }
   /** A breath begins, mine or somebody else's. */
   gustFrom(x: number, z: number, a: number, power: number): void { this.gust = { x, z, a, t: 0, power }; }
@@ -326,10 +331,24 @@ export class NestPlay {
     if (a.press > 0.4) {
       this.strokes.draw(x0, z0, a.x, a.z, PAW_WIDE, (a.press - 0.4) / 0.6);
       this.rubAt -= dt;
-      if (Math.hypot(a.x - x0, a.z - z0) > 1 && this.rubAt < 0) { this.rubAt = 0.17; this.g.ears.leafShut(this.g.p3(this.paw)); }
+      if (Math.hypot(a.x - x0, a.z - z0) > 1 && this.rubAt < 0) { this.rubAt = 0.17; this.feel(a.x, a.z); }
     }
     this.g.sendReach({ x: a.x, z: a.z, press: a.press, puff: a.puff, lean: a.lean });
     if (a.leap && a.t > 0.75 && this.held.mine) this.jumpIn(a.x, a.z);
+  }
+
+  /** Every place feels different under a paw, and sounds different. */
+  private feltAt = '';
+  private feel(x: number, z: number): void {
+    const { ears } = this.g, at = this.g.p3(this.paw), ground = groundHeight(x, z), step = STEPS.findIndex(([sx, sz, r]) => Math.hypot(x - sx, z - sz) < r + 11), town = Math.hypot(x, z) < 52, zone = zoneAt(x, z), wet = !town && wildWater(x, z, ground) !== null;
+    const what = town ? 'town' : step >= 0 ? `step${step}` : wet ? 'water' : zone === 'whitetooth' && ground > 34 ? 'tooth' : zone ?? 'grass', fresh = what !== this.feltAt;
+    this.feltAt = what;
+    // The stone steps are a scale, the town is a drawer full of bells, and the snow squeaks.
+    if (step >= 0 && !town) { if (fresh) ears.log(STEP_NOTES[step % STEP_NOTES.length]!, at, 0.85); }
+    else if (town) { ears.bell(at, fresh ? 0.42 : 0.12); }
+    else if (wet) { ears.splash(at, 0.22); }
+    else if (what === 'tooth') { ears.log(fresh ? 86 : 90, at, 0.3); if (fresh && !this.says) this.say(W.tooth, 4.5); }
+    else ears.leafShut(at);
   }
 
   private stepIn(a: In): void {
@@ -356,7 +375,8 @@ export class NestPlay {
     this.held.tick(dt);
     this.paws(dt);
     this.strokes.tick(dt);
-    if (this.gust) { const w = this.gust; w.t += dt; U.uGust.value.set(w.x, w.z, w.a, w.t * BREATH.speed); if (w.t > 5) { this.gust = null; U.uGust.value.w = -1; } }
+    if (this.gust) { const w = this.gust; w.t += dt; U.uGust.value.set(w.x, w.z, w.a, w.t * BREATH.speed); if (w.t > 5.6) { this.gust = null; U.uGust.value.w = -1; } }
+    this.blown.visible = !!this.gust;
     if (this.says && this.says.until < time) this.says = null;
     // While somebody else has the thread there is nothing to press but letting go.
     const quiet = riding || a?.do === 'pop' || a?.do === 'in' || this.held.quiet;

@@ -69,7 +69,8 @@ function soil(): MeshLambertMaterial {
         vec4 nap = texture2D(uStroke,uvLand);
         vec2 lay = nap.rg*2.-1., from = normalize(cameraPosition.xz-p+vec2(.01)+uSunDir.xz*60.);
         float shine = .46-.8*dot(lay,from), firm = nap.b*(1.-.7*rock);
-        c = mix(c, c*1.75+vec3(.055,.062,.022), firm*smoothstep(-.05,.9,shine)); c *= 1.-.52*firm*smoothstep(.05,.9,-shine);
+        c = mix(c, c*2.3+vec3(.26,.29,.13), firm*(.62+.38*smoothstep(-.4,.8,shine))); c *= 1.-.55*smoothstep(.12,.42,firm)*smoothstep(.75,.42,firm);
+        c = turned(c,p);
         diffuseColor.rgb = c;
         slope.xz += (texture2D(uDetailN,brush).xy-.5)*.28;`)
       .replace('#include <normal_fragment_maps>', 'normal = normalize(mat3(viewMatrix)*slope);')

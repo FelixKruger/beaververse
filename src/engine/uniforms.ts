@@ -120,6 +120,12 @@ vec3 pressed(vec2 p) {
   }
   return s;
 }
+// Bend a leaf over and it shows its pale side. A breath runs through the woods as a bright wave, and a paw stands in a ring of light.
+vec3 turned(vec3 c, vec2 p) {
+  vec3 s = pressed(p);
+  float day = max(max(uSkyMid.r, uSkyMid.g), uSkyMid.b);
+  return mix(c, c * 1.55 + vec3(0.21, 0.23, 0.13) * (0.3 + 0.7 * day), 0.85 * smoothstep(0.10, 0.80, length(s.xy)));
+}
 
 vec3 skyColor(vec3 d) {
   float h = clamp(d.y, -0.08, 1.0);
