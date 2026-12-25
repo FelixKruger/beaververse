@@ -67,7 +67,9 @@ function mammal(k:Kit,id:string) {
   }
   egg(k,0,.934,.42,.285,.19,.17,cream);
   egg(k,0,1,.58,mole?.19:.101,mole?.15:.075,.082,mole?'#f47d7f':pupil);
-  eyes(k,.216,1.14,badger?.484:.421,id==='snore-vole'?.038:.066);
+  // She sleeps through all of it, so hers are two closed lids.
+  if(id==='snore-vole') for(const s of sides) egg(k,s*.2,1.13,.43,.085,.02,.03,pupil,5);
+  else eyes(k,.216,1.14,badger?.484:.421,.066);
   if(beaver) {
     for(const s of sides) k.board(s*.077,.81,.55,.13,.22,.073,white);
     egg(k,0,1.41,-.03,.32,.14,.29,white);

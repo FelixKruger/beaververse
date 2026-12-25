@@ -31,7 +31,7 @@ export interface Hand {
 }
 export const jokes = new Map<string, number>();
 export function handOf(p: Page, phone: boolean, snap: (p: Page, name: string) => Promise<void>, label: () => string): Hand {
-  let cdp: CDPSession | null = null;
+  let cdp: CDPSession | null = null, finger = false;
   const wait = (ms: number) => p.waitForTimeout(ms), until = async (js: string, ms = 9000, what = js) => { await p.waitForFunction(js, undefined, { timeout: ms, polling: 60 }).catch(async () => { await snap(p, `${label()}-stuck`); throw new Error(`${label()}: waited in vain for ${what}. ${await run<string>(p, `JSON.stringify({at:beaver.me.at.toArray().map(v=>+v.toFixed(1)),mode:beaver.me.mode,state:beaver.me.state,on:beaver.quests?.log.on,current:beaver.current?.id,line:document.querySelector('.line')?.textContent})`)}`); }); };
   const h: Hand = {
     p, phone, began: Date.now(), wait, until,
@@ -42,7 +42,7 @@ export function handOf(p: Page, phone: boolean, snap: (p: Page, name: string) =>
       await b.waitFor({ state: 'visible', timeout: 7000 }).catch(async () => { await snap(p, `${label()}-no-answer`); throw new Error(`${label()}: nothing to answer${label_ ? ` called ${label_}` : ''}; ${await run<string>(p, 'JSON.stringify([beaver.current?.id,beaver.me.at.toArray(),beaver.quests.log.on])')}`); });
       if (phone) await b.tap({ force: true }); else if (label_) await b.click({ force: true }); else await p.keyboard.press('KeyE'); await wait(250);
     },
-    async hold(down) { if (phone) { cdp ??= await p.context().newCDPSession(p); const b = await p.locator('#grip').boundingBox(); if (!b) throw new Error('no round button'); await cdp.send('Input.dispatchTouchEvent', down ? { type: 'touchStart', touchPoints: [{ x: b.x + b.width / 2, y: b.y + b.height / 2 }] } : { type: 'touchEnd', touchPoints: [] }); } else if (down) await p.keyboard.down('KeyF'); else await p.keyboard.up('KeyF'); },
+    async hold(down) { if (phone) { if (!down && !finger) return; finger = down; cdp ??= await p.context().newCDPSession(p); const b = await p.locator('#grip').boundingBox(); if (!b) throw new Error('no round button'); await cdp.send('Input.dispatchTouchEvent', down ? { type: 'touchStart', touchPoints: [{ x: b.x + b.width / 2, y: b.y + b.height / 2 }] } : { type: 'touchEnd', touchPoints: [] }); } else if (down) await p.keyboard.down('KeyF'); else await p.keyboard.up('KeyF'); },
     async tail(ms = 60) { await h.hold(true); await wait(ms); await h.hold(false); },
     async jump() { if (phone) await p.locator('.jump').tap({ force: true }); else { await p.keyboard.down('Space'); await wait(60); await p.keyboard.up('Space'); } },
     async keys(k, ms) { await p.keyboard.down(k); await wait(ms); await p.keyboard.up(k); },

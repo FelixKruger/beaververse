@@ -105,6 +105,8 @@ export class Snore extends Show implements Act {
   private streaks: Mesh[] = [];
   private leaf: Mesh | null = null;
   private asleep = 0;
+  /** How far she has rolled over: 0 sitting up, 1 on her side. */
+  private over = 0;
   private out = false;
   stands(): Stand[] {
     return [{ id: 'snore-cave-inside', at: CAVE, r: 75, lamps: [this.lamp], build: () => {
@@ -143,8 +145,11 @@ export class Snore extends Show implements Act {
   tick(dt: number, time: number, air: Air): void {
     const near = this.far(CAVE) < 40, k = this.blow(air.now), v = this.body('snore-vole'); this.asleep = Math.max(0, this.asleep - dt);
     this.lamp.y = near ? CAVE[1] + 1.1 : -99;
-    if (v) { v.rotation.y = Math.PI / 2; v.rotation.z = lerp(v.rotation.z, this.asleep > 0 ? 1.45 : 0.1, 0.2); const s = 0.44 * (1 + (this.asleep > 0 ? 0.04 * Math.sin(time * 1.5) : 0.34 * (1 - k) - 0.1)); v.scale.set(s, s, s); v.position.y = CAVE[1] + 0.22; }
-    if (this.leaf) { const c = this.asleep > 0; this.leaf.position.set(CAVE[0] + (c ? 0.05 : 0.9), CAVE[1] + (c ? 0.52 : 0.12), CAVE[2] + (c ? 0 : 0.9)); this.leaf.rotation.z = c ? 0.2 : 0; }
+    this.over += ((this.asleep > 0 ? 1 : 0) - this.over) * (1 - Math.exp(-3 * dt)); const o = this.over;
+    // The valley sets her upright again every frame, so all of her is said here.
+    if (v) { v.rotation.y = Math.PI / 2; v.rotation.z = lerp(0.1, 1.42, o); v.position.z = CAVE[2] - 0.26 * o; const s = 0.44 * (1 + (this.asleep > 0 ? 0.04 * Math.sin(time * 1.5) : 0.34 * (1 - k) - 0.1)); v.scale.set(s, s, s); v.position.y = CAVE[1] + 0.22 + 0.16 * o; }
+    // From the rug to her nose.
+    if (this.leaf) { this.leaf.position.set(CAVE[0] + lerp(0.9, 0.2, o), CAVE[1] + lerp(0.12, 0.5, o) + 0.3 * Math.sin(o * Math.PI), CAVE[2] + lerp(0.9, 0.2, o)); this.leaf.rotation.set(0.1 * o, 0.9 * o, -0.75 * o); this.leaf.scale.setScalar(lerp(1, 0.62, o)); }
     this.streaks.forEach((m, i) => { const u = (time * 1.9 + i * 0.37) % 1; m.visible = k > 0.05; m.position.set(CAVE[0] + u * (MOUTH + 3), CAVE[1] - 0.2 + (i % 4) * 0.55, CAVE[2] + Math.sin(i * 5.1) * 2); (m.material as MeshBasicMaterial).opacity = 0.5 * k; });
     const t = ((air.now % BREATH.every) + BREATH.every) % BREATH.every, was = (((air.now - dt * 1000) % BREATH.every) + BREATH.every) % BREATH.every;
     if (near && !this.asleep && t < was) { this.p.g.ears.bonk(CAVE, 6); this.p.g.ears.voice(CAVE, 'sneeze'); this.p.g.ears.creak(CAVE, 0.9); this.talk('snore-vole', W.snore, 1.8, 1.2); }
