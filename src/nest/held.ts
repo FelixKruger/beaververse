@@ -176,7 +176,7 @@ export class Held {
       if (d > 0.5) { const pace = Math.min(34, d * 1.1); tx = (dx / d) * pace; tz = (dz / d) * pace; } fast = 2.2;
     }
     this.v.x += (tx - this.v.x) * ease(fast); this.v.z += (tz - this.v.z) * ease(fast);
-    p.x = clamp(p.x + this.v.x * dt, -290, 290); p.z = clamp(p.z + this.v.z * dt, 62, 600);
+    p.x = clamp(p.x + this.v.x * dt, -290, 290); p.z = clamp(p.z + this.v.z * dt, 104, 600);
     // How high: over the trees, or lying in the grass with its edge at your feet.
     let low = -13; for (const [u, w] of [[0, 0], [11, 0], [-11, 0], [0, 11], [0, -11], [8, 8], [-8, -8]] as const) low = Math.max(low, groundHeight(p.x + u, p.z + w));
     const flying = this.state === 'in' || this.state === 'thrown', first = flying && this.catches < 2 && this.since < 9;
@@ -279,7 +279,7 @@ export class Held {
     }
     if (me.leaf || !(this.on || this.state === 'in')) return null;
     // First the one picture: you, the edge of your paw, and your face.
-    if (this.catches === 1 && this.landed < 3.4 && sinceLook > this.landed) return { at: at(11.5 * k, 2.1, -4.5), to: look(30, tall ? 15 : 9.5), hold: 4.2, wide: tall ? 4 : 0 };
+    if (this.catches === 1 && this.landed < 3.4 && sinceLook > this.landed) return tall ? { at: at(13, 4.6, 3.4), to: look(30, 11), hold: 4.2, wide: 6 } : { at: at(11.5, 2.1, -4.5), to: look(30, 9.5), hold: 4.2 };
     const back = 9.5 * k * (eye.reach / 4.7), dir = new Vector3(-Math.sin(eye.yaw) * Math.cos(eye.pitch), Math.sin(eye.pitch), -Math.cos(eye.yaw) * Math.cos(eye.pitch)), head = new Vector3(m.x, m.y + 1.5, m.z), place = head.clone().addScaledVector(dir, back);
     place.y = Math.max(place.y, (palmFloor(o.palm.at, place.x, place.z) ?? -99) + 1.1);
     head.y += 1.4 + 1.6 * Math.max(0, 0.3 - eye.pitch);
