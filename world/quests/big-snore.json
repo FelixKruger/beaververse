@@ -10,7 +10,7 @@
   "do": "Step in on the inhale and roll Midge onto her side.",
   "steps": [
     { "do": "reach", "at": "snore-vole", "r": 2.4, "say": "Walk in on the breath in. Hold on tight on the breath out.", "touch": "Walk in on the breath in. Hold the tail button on the breath out." },
-    { "do": "hush", "at": "snore-vole", "r": 3.4, "beats": 6, "say": "Turn her on her side and keep still." }
+    { "do": "hush", "at": "snore-vole", "r": 3.4, "beats": 6, "say": "Stay beside her while she rolls over. Hold on each time she breathes out.", "touch": "Stay beside her while she rolls over. Hold the tail button each time she breathes out." }
   ],
   "missed": ["She turned back. Keep still a moment longer."],
   "almost": "No bigger than a plum! Give her a gentle nudge.",

@@ -5,7 +5,7 @@ import { groundHeight } from './plan.ts';
 import type { P3 } from './plan.ts';
 import type { Mode } from './protocol.ts';
 import { ARMS, ahead, arc, freshProp, flight, gustAt, hops, moved, propAt, settle, silly, slapSpeed, slosh, sofaRide, under, viewOf, wayAt, wayLength, roadBeside } from './props.ts';
-import type { Mark, Prop, PropRule, PropView, Slosh, Under } from './props.ts';
+import type { Helper, Mark, Prop, PropRule, PropView, Slosh, Under } from './props.ts';
 import { FIRES, LAMP, nameOfProp, nextDawn, OARS_AT, OWN, ownPropId, ownRule, PROPS, ROOF_DOOR, SPRINGS } from './prop-list.ts';
 import { accept, aimOf, BEAT, beside, blank, cluesIn, drop, fogCell, further, gap, here, judge, learn, lightUp, newLog, readLogRow, readQuest, seenIn } from './quest.ts';
 import type { Did, Memory, Miss, PropSeen, Quest, QuestLog, Seen, Step } from './quest.ts';
@@ -62,7 +62,17 @@ export type QuestNews =
 
 export interface Rows { privateGet?(key: string): string | null; privateSet?(key: string, value: string | null): void }
 /** What a room lets the quests see of itself. */
-export interface Host { send(news: QuestNews): void; folk(): P3[]; pause(folk: number, seconds: number): void }
+export interface Host {
+  send(news: QuestNews): void; folk(): P3[]; pause(folk: number, seconds: number): void;
+  /** The friends' room somebody is in, or null in the open town. Whoever is in one is nobody's business outside it. */
+  room?: string | null;
+  /** Which home they play from, scrambled, or nothing where nobody knows. */
+  house?(): string;
+  /** Has the town written this beaver down? And please do, because they finished something. False when it cannot. */
+  known?(): boolean; remember?(): boolean;
+}
+/** The town's paper. Quests may use some of it, never so much that nobody can build any more. */
+export interface Paper { room(now: number): boolean; wrote(): void }
 
 // ---------------------------------------------------------------- the book
 
@@ -76,12 +86,16 @@ export function openBook(files: readonly unknown[]): string[] {
 
 // ---------------------------------------------------------------- the room's side
 
-interface Named { by: string; name: string; at: number; until?: number; n?: number }
-interface Row { v: 1; props: Record<string, { at: P3; yaw: number; helped: { id: string; name: string }[] }>; marks: Record<string, Named>; fires: number[]; lamp: Named | null; knock: (Named & { beats: number[] }) | null; echo: (Named & { beats: number[] }) | null; dam: { by: string; name: string; at: number }[]; lake: number | null }
+interface Named { by: string; name: string; at: number; until?: number; n?: number; room?: string }
+interface Row { v: 1; props: Record<string, { at: P3; yaw: number; helped: Helper[] }>; marks: Record<string, Named>; fires: number[]; lamp: Named | null; knock: (Named & { beats: number[] }) | null; echo: (Named & { beats: number[] }) | null; dam: { by: string; name: string; at: number; room?: string }[]; lake: number | null; /** How many logs came from each home today. */ today?: { day: number; from: Record<string, number> } }
 const newRow = (): Row => ({ v: 1, props: {}, marks: {}, fires: [], lamp: null, knock: null, echo: null, dam: [], lake: null });
 /** Old Plonk knocked first. He says so. */
 const PLONKS = { knock: { beats: [0, 1, 3], name: 'Old Plonk' }, echo: { beats: [0, 1, 2, 3], name: 'nobody yet' } };
-export const DAM_LOGS = 52, LOGS_A_DAY = 3;
+export const DAM_LOGS = 52, LOGS_A_DAY = 3, LOGS_A_HOUSE = 9;
+/** A notebook and the valley are each written at most this often, and one home may fill so many pages in a day. */
+export const PAGE_MS = 60_000, PAGES_A_HOUSE = 2000;
+/** What somebody from a friends' room is called outside it. */
+const SOMEBODY = 'a beaver';
 /** The lake takes ten minutes to come back. */
 export const LAKE_RISE = 10 * 60_000;
 export const lakeFill = (since: number | null, now: number): number => (since === null ? 0 : Math.min(1, Math.max(0, (now - since) / LAKE_RISE)));
@@ -92,7 +106,8 @@ const NEARBY = 90, TOGETHER = 32;
 
 export interface Watcher {
   id: string; name: string; host: Host;
-  log: QuestLog; dirty: boolean;
+  /** `owed`: they finished something, so it has to be written, and `kept` says when it last was. */
+  log: QuestLog; dirty: boolean; owed: boolean; kept: number;
   mem: Map<string, Memory>;
   at: P3; yaw: number; mode: Mode; then: number; stirred: number; speed: number; joined: number;
   top: number | null; flopped: number; fast: number;
@@ -102,9 +117,19 @@ export interface Watcher {
   landed: number; rides: number;
 }
 
+const sameRoom = (a: Watcher, b: Watcher): boolean => (a.host.room ?? null) === (b.host.room ?? null);
+/** May this one hear about that one? Everybody in the open town may be heard of; friends only among friends. */
+const mayMeet = (who: Watcher, w: Watcher): boolean => !who.host.room || sameRoom(who, w);
+
 export class Quests {
   private readonly rows: Rows;
-  private readonly wrote: () => void;
+  private readonly paper: Paper;
+  /** Notebooks of people who have gone, which are not written: nothing in them lasts, or there was no room. Kept in mind for whoever comes straight back. */
+  private readonly late = new Map<string, Watcher>();
+  private sweepAt = 0;
+  private pages = { day: -1, from: new Map<string, number>() };
+  private wroteAt = -Infinity;
+  private due = false;
   readonly props = new Map<string, Prop>();
   readonly people = new Map<string, Watcher>();
   readonly visits: Visit[];
@@ -119,8 +144,8 @@ export class Quests {
   private last = 0;
   readonly random: () => number;
 
-  constructor(rows: Rows, wrote: () => void = () => {}, random: () => number = Math.random) {
-    this.rows = rows; this.wrote = wrote; this.random = random; this.under = under(this.walk);
+  constructor(rows: Rows, paper: Paper = { room: () => true, wrote() {} }, random: () => number = Math.random) {
+    this.rows = rows; this.paper = paper; this.random = random; this.under = under(this.walk);
     this.visits = VISITS.map((V) => new V(this));
   }
 
@@ -144,16 +169,17 @@ export class Quests {
   has(id: string): boolean { return this.people.has(id); }
   private open(id: string, name: string, at: P3, yaw: number, mode: Mode, host: Host, now: number): void {
     this.wake(now);
-    const was = this.people.get(id);
+    const was = this.people.get(id), late = this.late.get(id);
+    this.late.delete(id);
     const w: Watcher = was ?? {
-      id, name, host, log: readLogRow(this.rows.privateGet?.(`quest:${id}`) ?? null), dirty: false, mem: new Map(), at, yaw, mode, then: now, stirred: now, speed: 0, joined: now, top: null, flopped: 0, fast: 0,
+      id, name, host, log: late?.log ?? readLogRow(this.rows.privateGet?.(`quest:${id}`) ?? null), dirty: !!late, owed: !!late?.owed, kept: -Infinity, mem: new Map(), at, yaw, mode, then: now, stirred: now, speed: 0, joined: now, top: null, flopped: 0, fast: 0,
       look: null, hands: [], seat: null, slosh: { swing: 0, level: 1 }, blown: 0, told: 0, saw: 0, cell: null, landed: 0, rides: 0,
     };
     w.host = host; w.name = name;
     this.people.set(id, w);
     // A quest that is no longer in the book is quietly taken off the list.
     for (const k of Object.keys(w.log.on)) { const q = BOOK.get(k); if (!q || w.log.on[k]!.s >= q.steps.length) drop(w.log, k); }
-    host.send({ k: 'book', log: w.log, world: this.view(), props: [...this.props.values()].map(viewOf), now });
+    host.send({ k: 'book', log: w.log, world: this.view(host.room), props: this.viewsFor(this.props.values(), host.room), now });
   }
   leave(id: string, now: number): void {
     const w = this.people.get(id);
@@ -162,47 +188,94 @@ export class Quests {
     for (const v of this.visits) v.left?.(w, now);
     for (const [k, p] of this.props) if (p.rule.own && p.by === id) this.vanish(k);
     this.people.delete(id);
-    if (w.dirty) this.keep(w);
+    if (!w.dirty || this.keep(w, now)) return;
+    this.late.set(id, w);
+    if (this.late.size > 400) this.late.delete(this.late.keys().next().value!);
   }
-  private keep(w: Watcher): void { try { this.rows.privateSet?.(`quest:${w.id}`, JSON.stringify(w.log)); w.dirty = false; this.wrote(); } catch (error) { console.error(error); } }
-  /** Written when something is finished, and otherwise only when somebody leaves. */
-  private noted(w: Watcher, write = false): void { w.dirty = true; if (write) this.keep(w); w.host.send({ k: 'log', log: w.log }); }
-  logOf(id: string): QuestLog { return this.people.get(id)?.log ?? readLogRow(this.rows.privateGet?.(`quest:${id}`) ?? null); }
+  /** Pages that had to wait, for people who have gone since. */
+  private catchUp(now: number): void { for (const [id, w] of this.late) if (this.keep(w, now)) this.late.delete(id); }
+  /** They sail away. The valley's things stay in the valley. */
+  putDown(id: string, now: number): void { const w = this.people.get(id); if (w) { this.letGo(w, now); this.standUp(w); } }
+  /** Write a notebook down, for somebody the town knows or who has just finished something. False when it has to wait. */
+  private keep(w: Watcher, now: number): boolean {
+    const { host } = w;
+    if (!(w.owed || (host.known?.() ?? true)) || !this.paper.room(now)) return false;
+    const day = Math.floor(now / 86_400_000), house = host.house?.() ?? '', n = this.pages.from.get(house) ?? 0;
+    if (this.pages.day !== day) this.pages = { day, from: new Map() }; else if (house && n >= PAGES_A_HOUSE) return false;
+    if (!(host.remember?.() ?? true)) return false;
+    // Also after a mishap: once a minute is often enough to try again.
+    w.kept = now;
+    try { this.rows.privateSet?.(`quest:${w.id}`, JSON.stringify(w.log)); } catch (error) { console.error(error); return false; }
+    w.dirty = w.owed = false;
+    if (house) this.pages.from.set(house, (this.pages.from.get(house) ?? 0) + 1);
+    this.paper.wrote();
+    return true;
+  }
+  /** Written when something is finished, once a minute at most, and otherwise only when somebody leaves. */
+  private noted(w: Watcher, write = false): void {
+    w.dirty = true; w.owed ||= write;
+    if (write && this.last - w.kept >= PAGE_MS) this.keep(w, this.last);
+    w.host.send({ k: 'log', log: w.log });
+  }
+  logOf(id: string): QuestLog { return this.people.get(id)?.log ?? this.late.get(id)?.log ?? readLogRow(this.rows.privateGet?.(`quest:${id}`) ?? null); }
   /** The one line people say about somebody, if they show one. */
   saying(id: string): string | null { const s = this.people.get(id)?.log.saying; return (s && BOOK.get(s)?.gives.saying) || null; }
 
   /** Everything about somebody goes: their notebook, and their name wherever it was carved. */
   forget(id: string): void {
     this.leave(id, Date.now());
+    this.late.delete(id);
     this.rows.privateSet?.(`quest:${id}`, null);
     if (!this.loaded) { try { const kept = JSON.parse(this.rows.privateGet?.('quests:world') ?? 'null') as Row | null; if (!kept) return; this.world = { ...newRow(), ...kept }; } catch { return; } }
-    const gone = 'a beaver', w = this.world;
+    const gone = SOMEBODY, w = this.world;
     for (const p of Object.values(w.props)) p.helped = p.helped.filter((h) => h.id !== id);
     for (const p of this.props.values()) { const n = p.helped.length; p.helped = p.helped.filter((h) => h.id !== id); if (p.helped.length !== n) this.news.set(p.id, true); }
     for (const m of [...Object.values(w.marks), w.lamp, w.knock, w.echo, ...w.dam]) if (m?.by === id) { m.by = ''; m.name = gone; }
     this.worldNews = true;
-    this.write();
+    this.write(this.last, true);
   }
 
   // ------------------------------------------------------------ what everybody shares
 
-  view(): WorldView {
-    const { marks, fires, lamp, knock, echo, dam, lake } = this.world;
+  view(room: string | null = null): WorldView {
+    const { marks, fires, lamp, knock, echo, dam, lake } = this.world, called = (m: { name: string; room?: string }): string => (!m.room || m.room === room ? m.name : SOMEBODY);
     return {
-      marks: Object.fromEntries(Object.entries(marks).map(([k, m]) => [k, { name: m.name, ...(m.until ? { until: m.until } : {}), ...(m.n ? { n: m.n } : {}) }])), fires, lamp: lamp && { name: lamp.name, until: lamp.until! },
-      knock: knock ? { beats: knock.beats, name: knock.name } : PLONKS.knock, echo: echo ? { beats: echo.beats, name: echo.name } : PLONKS.echo, door: this.door, dam: dam.map((d) => d.name), lake,
+      marks: Object.fromEntries(Object.entries(marks).map(([k, m]) => [k, { name: called(m), ...(m.until ? { until: m.until } : {}), ...(m.n ? { n: m.n } : {}) }])), fires, lamp: lamp && { name: called(lamp), until: lamp.until! },
+      knock: knock ? { beats: knock.beats, name: called(knock) } : PLONKS.knock, echo: echo ? { beats: echo.beats, name: called(echo) } : PLONKS.echo, door: this.door, dam: dam.map(called), lake,
     };
   }
-  /** Something everybody can see is different. Written at once, because it is rare. */
-  changed(lasting = true): void { this.worldNews = true; if (lasting) this.write(); }
-  private write(): void {
-    this.dirty = 0;
+  /** Who did it, for everybody to read. From a friends' room only the friends may. */
+  signed(w: Watcher, now: number): Named { return { by: w.id, name: w.name, at: now, ...(w.host.room ? { room: w.host.room } : {}) }; }
+  /** Things as somebody in this room may know them. Whoever is in a friends' room is nobody, outside it. */
+  private viewsFor(props: Iterable<Prop>, room: string | null = null): PropView[] {
+    const mayKnow = (id: string): boolean => { const w = this.people.get(id); return !!w && (!w.host.room || w.host.room === room); };
+    return [...props].flatMap((p) => {
+      // A torch or a lump of clay goes by the name of whoever has it, so all of it stays inside.
+      if (p.rule.own && p.by && !mayKnow(p.by)) return [];
+      const v = viewOf(p), s = v.now;
+      const now = s.s === 'rest' ? s : s.s === 'go' ? { ...s, by: mayKnow(s.by) ? s.by : '' } : { ...s, by: mayKnow(s.by) ? s.by : '', ...(s.two ? { two: mayKnow(s.two) ? s.two : '' } : {}) };
+      return [{ ...v, now, riders: v.riders.filter(mayKnow), helped: p.helped.map((h) => (!h.room || h.room === room ? h.name : SOMEBODY)) }];
+    });
+  }
+  /** Something everybody can see is different. It is written soon, and never more than once a minute. */
+  changed(lasting = true): void { this.worldNews = true; if (lasting) { this.due = true; this.dirty ||= this.last; this.writeSoon(this.last); } }
+  private writeSoon(now: number): void { if (this.dirty && (this.due || now - this.dirty > 20_000) && now - this.wroteAt >= PAGE_MS) this.write(now); }
+  /** `must`: somebody wants to be forgotten, and that never waits. */
+  private write(now: number, must = false): void {
+    if (!must && !this.paper.room(now)) return;
+    this.dirty = 0; this.due = false; this.wroteAt = now;
+    if (this.world.today && this.world.today.day !== Math.floor(now / 86_400_000)) delete this.world.today;
     for (const p of this.props.values()) if (!p.rule.own && p.now.s === 'rest' && (p.helped.length || moved([[0, ...p.rule.home], [1, ...p.now.at]]) > 0.3)) this.world.props[p.id] = { at: p.now.at, yaw: p.now.yaw, helped: p.helped }; else if (p.now.s === 'rest') delete this.world.props[p.id];
-    try { this.rows.privateSet?.('quests:world', JSON.stringify(this.world)); this.wrote(); } catch (error) { console.error(error); }
+    try { this.rows.privateSet?.('quests:world', JSON.stringify(this.world)); this.paper.wrote(); } catch (error) { console.error(error); this.dirty = now; this.due = true; }
   }
   touch(p: Prop): void { this.news.set(p.id, true); }
-  all(news: QuestNews): void { for (const w of this.people.values()) w.host.send(news); }
-  near(at: P3, r: number, news: QuestNews, but?: string): void { for (const w of this.people.values()) if (w.id !== but && Math.hypot(w.at[0] - at[0], w.at[2] - at[2]) < r) w.host.send(news); }
+  /** For everybody, in the words that their own room may hear. */
+  all(news: (room: string | null) => QuestNews | null): void {
+    const said = new Map<string | null, QuestNews | null>();
+    for (const w of this.people.values()) { const room = w.host.room ?? null; if (!said.has(room)) said.set(room, news(room)); const n = said.get(room); if (n) w.host.send(n); }
+  }
+  /** `who`: this is about somebody, so it stays among people who may know them. */
+  near(at: P3, r: number, news: QuestNews, who?: Watcher, but?: string): void { for (const w of this.people.values()) if (w.id !== but && (!who || mayMeet(who, w)) && Math.hypot(w.at[0] - at[0], w.at[2] - at[2]) < r) w.host.send(news); }
 
   // ------------------------------------------------------------ things
 
@@ -221,9 +294,9 @@ export class Quests {
   private helped(p: Prop, w: Watcher): void {
     p.touched = this.last;
     if (p.rule.kind !== 'sofa') return;
-    p.helped = [...p.helped.filter((h) => h.id !== w.id), { id: w.id, name: w.name }].slice(-40);
+    p.helped = [...p.helped.filter((h) => h.id !== w.id), { id: w.id, name: w.name, ...(w.host.room ? { room: w.host.room } : {}) }].slice(-40);
   }
-  vanish(id: string): void { const p = this.props.get(id); if (!p) return; this.props.delete(id); for (const w of this.people.values()) { w.hands = w.hands.filter((h) => h !== id); w.host.send({ k: 'props', props: [{ ...viewOf(p), gone: true }] }); } }
+  vanish(id: string): void { const p = this.props.get(id); if (!p) return; this.props.delete(id); this.all((room) => { const [v] = this.viewsFor([p], room); return v ? { k: 'props', props: [{ ...v, gone: true }] } : null; }); for (const w of this.people.values()) w.hands = w.hands.filter((h) => h !== id); }
   /** Everything out of somebody's paws. It stays where it is, or slides until it can. */
   letGo(w: Watcher, now: number, only?: string): void {
     for (const id of [...w.hands]) {
@@ -314,8 +387,8 @@ export class Quests {
         return null;
       }
       case 'drop': if (quest) { drop(w.log, quest.id); w.mem.delete(quest.id); this.noted(w); } return null;
-      case 'follow': { const k = str(m.id); if (k && !w.log.on[k]) return null; w.log.follow = k || null; if (k) delete w.log.on[k]!.aside; this.noted(w); return null; }
-      case 'wear': case 'saying': { const k = str(m.id); if (k && !w.log.done[k]) return 'That is not in your pocket.'; w.log[m.do] = k || null; this.noted(w); return null; }
+      case 'follow': { const k = str(m.id); if (k && !Object.hasOwn(w.log.on, k)) return null; w.log.follow = k || null; if (k) delete w.log.on[k]!.aside; this.noted(w); return null; }
+      case 'wear': case 'saying': { const k = str(m.id); if (k && !Object.hasOwn(w.log.done, k)) return 'That is not in your pocket.'; w.log[m.do] = k || null; this.noted(w); return null; }
       case 'know': return this.know(w, str(m.id), now);
       case 'take': return this.take(w, str(m.what), now);
       case 'put': this.letGo(w, now); return null;
@@ -351,7 +424,7 @@ export class Quests {
   }
 
   private know(w: Watcher, clue: string, now: number): string | null {
-    const night = (now % 2_400_000) / 2_400_000 > 0.4, spots: Record<string, [string, number, boolean]> = { shells: ['shell-bank', 9, true], giant: ['giant-carving', 9, true], drinking: ['echo-step', 11, night] }, s = spots[clue];
+    const night = (now % 2_400_000) / 2_400_000 > 0.4, spots: Record<string, [string, number, boolean]> = { shells: ['shell-bank', 9, true], giant: ['giant-carving', 9, true], drinking: ['echo-step', 11, night] }, s = Object.hasOwn(spots, clue) ? spots[clue] : undefined;
     if (!s || !beside(w.at, here(s[0]), s[1], 7)) return null;
     if (!s[2]) return null;
     if (learn(w.log, clue)) { this.noted(w, true); w.host.send({ k: 'know', id: clue }); }
@@ -392,6 +465,9 @@ export class Quests {
     const s = p.now;
     if (s.s === 'held') {
       if (s.by === w.id || s.two === w.id) return null;
+      // They are among friends, where you cannot see them. So there is nobody to walk with.
+      const has = this.people.get(s.by);
+      if (has && !sameRoom(has, w)) return 'Somebody is using it right now. It will be free again soon.';
       if (p.rule.carry.two && !s.two) { this.letGo(w, now); p.now = { ...s, two: w.id }; w.hands = [p.id]; this.helped(p, w); this.touch(p); return null; }
       return p.rule.carry.how === 'follow' ? null : 'Somebody has it already. Walk with them, it counts for both of you.';
     }
@@ -449,7 +525,7 @@ export class Quests {
       else if (fell > 4.5 || w.mode === 'fling' || w.mode === 'glide' || (w.mode === 'slide' && w.speed > 11)) out('out');
       else if (w.blown > 450) out('gust');
       const i = FIRES.findIndex((f, k) => !f.always && (this.world.fires[k] ?? 0) < now + 60_000 && beside(f.at, w.at, 3.4, 4));
-      if (i >= 0 && p.level > 0) { while (this.world.fires.length < FIRES.length) this.world.fires.push(0); this.world.fires[i] = nextDawn(now); this.worldNews = true; this.dirty ||= now; this.near(w.at, NEARBY, { k: 'oops', what: 'fire', id: String(i), who: w.id }); }
+      if (i >= 0 && p.level > 0) { while (this.world.fires.length < FIRES.length) this.world.fires.push(0); this.world.fires[i] = nextDawn(now); this.worldNews = true; this.dirty ||= now; this.near(w.at, NEARBY, { k: 'oops', what: 'fire', id: String(i), who: w.id }, w); }
       return;
     }
     const friend = [...this.props.values()].some((q) => q !== p && q.rule.kind === 'torch' && q.level > 0 && gap(this.at(q, now), w.at) < 2.4);
@@ -484,7 +560,7 @@ export class Quests {
     }
     for (const v of this.visits) v.moved?.(w, dt, then, fell);
     this.wander(w, then);
-    if (fell > 0.6) { const flat = then - w.flopped < 900; w.landed = flat ? then : w.landed; const both = flat && [...this.people.values()].some((o) => o !== w && Math.abs(o.landed - then) < BEAT && gap(o.at, at) < 14); this.happened(w, { k: 'land', fell, flat, both }, then); }
+    if (fell > 0.6) { const flat = then - w.flopped < 900; w.landed = flat ? then : w.landed; const both = flat && [...this.people.values()].some((o) => o !== w && sameRoom(o, w) && Math.abs(o.landed - then) < BEAT && gap(o.at, at) < 14); this.happened(w, { k: 'land', fell, flat, both }, then); }
     this.look(w, then);
   }
   private slop(w: Watcher, p: Prop, dt: number, fell: number, now: number): void {
@@ -528,14 +604,14 @@ export class Quests {
     if (whole === was) return;
     (w.mem.get(quest.id) as Memory & { shown?: number }).shown = whole;
     w.host.send({ k: 'now', id: quest.id, s, n, say: 'n' });
-    this.near(w.at, NEARBY, { k: 'also', who: w.id, id: quest.id, s, n: whole }, w.id);
+    this.near(w.at, NEARBY, { k: 'also', who: w.id, id: quest.id, s, n: whole }, w, w.id);
     if (!lasting) return;
     o.n = whole; w.dirty = true;
     // A log that fits, or a crack in the ice, is there for everybody who is at it.
     for (const b of this.beside(w, quest, s)) { const m = b.mem.get(quest.id) ?? blank(); if (m.n < whole) { m.n = whole; b.mem.set(quest.id, m); b.log.on[quest.id]!.n = whole; b.dirty = true; b.host.send({ k: 'now', id: quest.id, s, n, say: 'n', with: w.name }); } }
     void now;
   }
-  private beside(w: Watcher, quest: Quest, s: number): Watcher[] { return [...this.people.values()].filter((b) => b !== w && b.log.on[quest.id]?.s === s && !b.log.on[quest.id]!.aside && gap(b.at, w.at) < TOGETHER); }
+  private beside(w: Watcher, quest: Quest, s: number): Watcher[] { return [...this.people.values()].filter((b) => b !== w && sameRoom(b, w) && b.log.on[quest.id]?.s === s && !b.log.on[quest.id]!.aside && gap(b.at, w.at) < TOGETHER); }
 
   /** Each of the six wants to be sat beside. One at a time, in any order. */
   private secrets(w: Watcher, quest: Quest, step: Extract<Step, { do: 'hush' }>, m: Memory, seen: Seen, folk: P3[], now: number): void {
@@ -580,7 +656,7 @@ export class Quests {
   }
   /** What is different in the valley afterwards. */
   private after(w: Watcher, quest: Quest, s: number, now: number, left?: number[]): void {
-    const mine: Named = { by: w.id, name: w.name, at: now }, last = s === quest.steps.length - 1;
+    const mine = this.signed(w, now), last = s === quest.steps.length - 1;
     if (quest.id === 'door-in-the-bridge' && quest.steps[s]!.do === 'answer') this.door = now + 90_000;
     if (left) { const kept = { ...mine, beats: left }, step = quest.steps[s]!; if (step.do === 'leave' && step.what === 'echo') this.world.echo = kept; else this.world.knock = kept; }
     for (const v of this.visits) v.after?.(w, quest, s, now);
@@ -591,8 +667,8 @@ export class Quests {
     if (quest.id === 'one-match') { this.world.lamp = { ...mine, until: nextDawn(now) }; this.letGo(w, now); this.vanish(`torch-${w.id}`); }
     if (quest.id === 'tooth-marks') this.vanish(`clay-${w.id}`);
     if (quest.id === 'boat-in-the-tree') for (const o of ['oar-1', 'oar-2']) { const p = this.props.get(o)!; p.touched = now; }
-    if (quest.id === 'ear-to-the-tree') this.near(w.at, 45, { k: 'scene', what: 'ending', at: now, name: w.name });
-    if (quest.id === 'count-to-eight') this.near(w.at, 90, { k: 'scene', what: 'below', at: now, name: w.name });
+    if (quest.id === 'ear-to-the-tree') this.near(w.at, 45, { k: 'scene', what: 'ending', at: now, name: w.name }, w);
+    if (quest.id === 'count-to-eight') this.near(w.at, 90, { k: 'scene', what: 'below', at: now, name: w.name }, w);
     this.changed();
   }
 
@@ -600,11 +676,12 @@ export class Quests {
 
   /** Twenty times a second is plenty; most of it is nothing. */
   tick(now: number): void {
+    if (this.late.size && now >= this.sweepAt) { this.sweepAt = now + PAGE_MS; this.catchUp(now); }
     if (!this.people.size) return;
     if (now - this.last >= 100 || now < this.last) {
       const before = this.last;
       this.last = now;
-      for (const w of this.people.values()) { for (const h of w.hands) { const p = this.props.get(h); if (p?.rule.trouble === 'burns') this.burn(w, p, Math.min(400, now - before), now, 0); } this.look(w, now); }
+      for (const w of this.people.values()) { for (const h of w.hands) { const p = this.props.get(h); if (p?.rule.trouble === 'burns') this.burn(w, p, Math.min(400, now - before), now, 0); } this.look(w, now); if (w.owed && now - w.kept >= PAGE_MS) { w.kept = now; this.keep(w, now); } }
       for (const p of [...this.props.values()]) this.mind(p, now);
       if (this.door && this.door - now < 20_000) {
         // Never shut on anybody.
@@ -613,10 +690,10 @@ export class Quests {
       }
       if (this.world.lamp && this.world.lamp.until! < now) { this.world.lamp = null; this.changed(); }
       for (const v of this.visits) v.tick?.(now);
-      if (this.dirty && now - this.dirty > 20_000) this.write();
+      this.writeSoon(now);
     }
-    if (this.news.size) { const props = [...this.news.keys()].flatMap((id) => { const p = this.props.get(id); return p ? [viewOf(p)] : []; }); this.news.clear(); if (props.length) this.all({ k: 'props', props }); }
-    if (this.worldNews) { this.worldNews = false; this.all({ k: 'world', world: this.view() }); }
+    if (this.news.size) { const news = [...this.news.keys()].flatMap((id) => this.props.get(id) ?? []); this.news.clear(); this.all((room) => { const props = this.viewsFor(news, room); return props.length ? { k: 'props', props } : null; }); }
+    if (this.worldNews) { this.worldNews = false; this.all((room) => ({ k: 'world', world: this.view(room) })); }
   }
   private mind(p: Prop, now: number): void {
     const s = p.now;
@@ -639,7 +716,11 @@ export class Quests {
     if (((sunk && idle > 6000) || (p.rule.backMs && idle > p.rule.backMs)) && gap(s.at, p.rule.home) > 0.5) this.goHome(p, now);
   }
   /** Before the lights go out. */
-  close(now: number): void { for (const w of this.people.values()) if (w.dirty) this.keep(w); if (this.loaded && this.dirty) this.write(); void now; }
+  close(now: number): void {
+    for (const w of this.people.values()) if (w.dirty) this.keep(w, now);
+    this.catchUp(now);
+    if (this.loaded && this.dirty) this.write(now);
+  }
 
   /** Where somebody's open steps want them, for tests and for their AI. */
   aim(id: string, quest: string): P3 | null {

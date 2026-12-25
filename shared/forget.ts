@@ -18,7 +18,8 @@ export function forgotten(world: World, owner: string, take: boolean): World {
   for (const i of [...Object.values(w.isles), ...Object.values(w.links), ...Object.values(w.removed)]) standing.add(i.id);
   for (const [key, ids] of Object.entries(w.reports)) { const left = ids.filter(id => id !== owner); if (left.length && standing.has(key)) w.reports[key] = left; else delete w.reports[key]; }
   for (const key of Object.keys(w.verdicts)) if (!standing.has(key)) delete w.verdicts[key];
-  const logs = <T extends { by: string; maker?: string; mark: number }>(all: T[]) => all.filter(n => !(take && n.by === owner)).map(n => n.by === owner ? { ...n, by: 'forgotten', maker: undefined, mark: 0 } : n);
+  // The name of their AI is something they chose to show, so it goes with them.
+  const logs = <T extends { by: string; maker?: string; mark: number }>(all: T[]) => all.filter(n => !(take && n.by === owner)).map(n => n.by === owner ? { ...n, by: 'forgotten', maker: undefined, mark: 0, how: undefined, ai: undefined } : n);
   w.rim = logs(w.rim); for (const b of w.bands) b.logs = logs(b.logs);
   // Only a ring that really lost a log starts waiting again. One that is still full goes up as it should.
   if (w.rim.length < world.rim.length) w.full = null;

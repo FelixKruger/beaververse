@@ -189,7 +189,8 @@ export function judge(step: Step, s: Seen, m: Memory): Verdict {
       if (step.what === 'echo' && !lively(beats)) return { n: 0, missed: 'second' };
       return { done: true, n: beats.length, left: beats };
     }
-    case 'hush': return stay(m, beside(me.at, at(step.at), step.r) && (step.sit ? me.mode === 'sit' : REST.has(me.mode)), me.still > 150, step.beats, now);
+    // Holding on with your tail up is keeping still too: in the snoring cave there is no other way.
+    case 'hush': return stay(m, beside(me.at, at(step.at), step.r) && (step.sit ? me.mode === 'sit' : REST.has(me.mode) || me.mode === 'rear'), me.still > 150, step.beats, now);
     case 'pose': return stay(m, beside(me.at, at(step.at), step.r) && (step.as === 'flat' ? me.mode === 'lie' : me.mode === 'stand' || me.mode === 'sit'), me.still > 150, step.beats, now);
     case 'reach': {
       const to = at(step.at);

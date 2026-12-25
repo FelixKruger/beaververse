@@ -59,6 +59,8 @@ export const RULES = {
   versions: 80, wishesEach: 12, wishes: 20_000, beavers: 60_000, isles: 4_000, isleLetters: 30_000_000,
   /** Lasting facts in one UTC day, from everybody together. Cloudflare's free day has room for about four times as many rows. */
   factsADay: 24_000,
+  /** Of those, at most so many for the notebooks and signs of the valley. The rest is always there for whoever builds. */
+  questsADay: 12_000,
 } as const;
 export const RIVER = 'river';
 /** Whoever builds wishes while everyone sleeps. */
@@ -460,7 +462,7 @@ export class Ledger {
   private since = 0;
   private weight = 0;
   private readonly heavy = new Map<string, number>();
-  private spent = { day: 0, facts: 0 };
+  private spent: { day: number; facts: number; quests?: number } = { day: 0, facts: 0 };
   private nextLook = 0;
   private nextFlush = 0;
   // Absolute centimetres let the last stroke on a cell win, even across undo.
@@ -469,14 +471,14 @@ export class Ledger {
   constructor(store: Store, now: number, random: () => number) {
     this.store = store; this.random = random;
     this.homes = new Homes(store);
-    this.quests = new Quests(store, () => this.wrote(), random);
+    this.quests = new Quests(store, { room: (at) => !this.full(at) && !(this.spent.day === dayOf(at) && (this.spent.quests ?? 0) >= RULES.questsADay), wrote: () => this.wrote(true) }, random);
     const { base, facts } = store.load();
     if (base) Object.assign(this.world, base);
     for (const f of facts) change(this.world, f);
     this.since = facts.length;
     if (this.world.rim.length === SLOTS && this.world.full === null) this.world.full = now;
     for (const i of [...Object.values(this.world.isles), ...Object.values(this.world.removed)]) this.heavy.set(i.id, JSON.stringify(i.isle).length);
-    try { const kept = JSON.parse(store.privateGet?.('spent') ?? 'null') as { day: number; facts: number } | null; if (kept && Number.isSafeInteger(kept.day) && Number.isSafeInteger(kept.facts)) this.spent = kept; } catch { /* counted afresh */ }
+    try { const kept = JSON.parse(store.privateGet?.('spent') ?? 'null') as { day: number; facts: number; quests?: number } | null; if (kept && Number.isSafeInteger(kept.day) && Number.isSafeInteger(kept.facts)) this.spent = kept; } catch { /* counted afresh */ }
     for (const k of Object.values(this.world.people)) if (k.hash) this.byHash.set(k.hash, k);
     if (!base && !facts.length) this.record(readTown(store.seed, now) ?? { k: 'begin', at: now, ring: 1, rim: firstRing(now), bands: [], pieces: [], people: [] });
   }
@@ -522,9 +524,9 @@ export class Ledger {
   }
 
   /** Every lasting write counts towards the day, also those that are not facts of the town, like a page of somebody's notebook. */
-  wrote(): void {
-    const day = dayOf(Date.now());
-    this.spent = { day, facts: (this.spent.day === day ? this.spent.facts : 0) + 1 };
+  wrote(quest = false): void {
+    const day = dayOf(Date.now()), today = this.spent.day === day;
+    this.spent = { day, facts: (today ? this.spent.facts : 0) + 1, quests: ((today && this.spent.quests) || 0) + (quest ? 1 : 0) };
     if (this.spent.facts % 100 === 0) this.store.privateSet?.('spent', JSON.stringify(this.spent));
   }
   /** New clothes at the door: a few times, then now and then. */
@@ -819,7 +821,7 @@ export class Room {
     if (p?.hidden.size) {
       if ('by' in m && p.hidden.has(m.by) || 'from' in m && p.hidden.has(m.from) ||
           m.t === 'join' && p.hidden.has(m.person.id) ||
-          (m.t === 'place' || m.t === 'coat') && p.hidden.has(m.id) ||
+          (m.t === 'place' || m.t === 'coat' || m.t === 'reach' || m.t === 'palm') && p.hidden.has(m.id) ||
           m.t === 'wave' && m.wave.by.some(id => p.hidden.has(id)) ||
           m.t === 'ripple' && p.hidden.has(m.ripple.by) ||
           m.t === 'arrive' && m.a.wave.by.some(id => p.hidden.has(id))) return;
@@ -972,7 +974,7 @@ export class Room {
       case 'home': return this.atHome(p, m, now);
       case 'quest': return this.quest(p, m, now);
       case 'leak': return this.leak.act(p.me, m, now);
-      case 'reach': return this.nest.reach(p.me, m);
+      case 'reach': return this.nest.reach(p.me, m, now);
       case 'gust': return this.nest.gust(p.me, m, now);
       case 'palm': return this.nest.palm(p.me, m, now);
       case 'slap': return this.slap(p, m);
@@ -1129,7 +1131,9 @@ export class Room {
   private quest(p: Here, m: Fields, now: number): string | null {
     if (p.me.place) return null;
     const { client, me } = p, folk = this.folk.sim;
-    return this.ledger.quests.act(me.id, me.name, me.at, me.yaw, me.mode, m, now, { send: (news) => { if (this.people.get(client) === p) this.send(client, { t: 'quest', ...news }); }, folk: () => (me.place ? [] : folk.folk.map((f) => f.at)), pause: (i, seconds) => folk.pause(i, seconds) });
+    return this.ledger.quests.act(me.id, me.name, me.at, me.yaw, me.mode, m, now, { send: (news) => { if (this.people.get(client) === p) this.send(client, { t: 'quest', ...news }); }, folk: () => (me.place ? [] : folk.folk.map((f) => f.at)), pause: (i, seconds) => folk.pause(i, seconds),
+      room: this.friends ? this.id : null, house: () => this.household(client), known: () => this.known(p.keeper),
+      remember: () => { if (!this.known(p.keeper)) try { this.remember(p, this.now()); } catch { return false; } return true; } });
   }
 
   private known(k: Keeper): boolean { return k.id in this.ledger.world.people; }
@@ -1176,7 +1180,7 @@ export class Room {
     p.me.yaw = round(Math.atan2(Math.sin(yaw), Math.cos(yaw)), 100); p.me.mode = mode;
     p.moved = true;
     p.vy = round(clamp(vy, -64, 64), 100);
-    if (!p.me.place) this.ledger.quests.moved(p.me.id, p.me.at, p.me.yaw, mode, then);
+    if (!p.me.place) { this.ledger.quests.moved(p.me.id, p.me.at, p.me.yaw, mode, then); this.nest.stepped(p.me.id, p.me.at); }
     const pitch = within(tilt, -1000, 1000);
     if (pitch === null) { this.flops.forget(p.me.id); return null; }
     this.pitches.set(p.me.id, pitch);
@@ -1199,7 +1203,7 @@ export class Room {
     if (shot) p.thrown = shot;
     if (mode !== 'fling') p.thrown = null;
     if (mode !== 'drift') p.drift = null;
-    if (this.nest.holds(to) && this.nest.holds(p.me.at)) return true;
+    if (this.nest.holds(to, p.me.at)) return true;
     if (mode === 'fling') {
       if (!p.thrown) { const q = p.me.mode === 'nest' ? slingNear(p.me.at[0], p.me.at[2], 5) : friend?.thrown?.q; if (q) p.thrown = { q, at: p.me.mode === 'nest' ? then : friend!.thrown!.at }; }
       const { q, at } = p.thrown ?? { q: null, at: 0 };
@@ -1331,6 +1335,9 @@ export class Room {
     if (other?.held === p.me.id) { other.held = null; this.send(other.client, { t: 'meet-pair', with: null }); }
   }
 
+  /** Whatever they held or sat on in the valley is free again, and so is whoever stood in their paw. */
+  private outOfValley(p: Here): void { this.ledger.quests.putDown(p.me.id, this.now()); this.nest.away(p.me.id); }
+
   private goTo(p: Here, target: unknown): string | null {
     const o = typeof target === 'string' ? this.person(target) : null;
     if (!o || o === p || p.hidden.has(o.me.id) || o.hidden.has(p.me.id)) return 'They are not here any more.';
@@ -1345,10 +1352,12 @@ export class Room {
     // The approved destination and its door are decided together on this tick.
     if ((p.me.place ?? null) !== where) {
       this.ledger.finishEarth(p.me.id);
+      if (where) this.outOfValley(p);
       p.me.place = where; p.isle = isle;
       this.showPlaces(p, true);
     }
     p.me.at = landing.at; p.me.yaw = landing.yaw; p.me.mode = 'air'; p.vy = 0; p.moved = true; p.thrown = p.drift = null;
+    if (!where) this.nest.stepped(p.me.id, landing.at);
     this.flops.forget(p.me.id);
     this.send(p.client, { t: 'meet-trip', to: o.me.id, where, ...landing, ...(isle ? { isle } : {}) });
     this.send(o.client, { t: 'meet-coming', by: p.me.id });
@@ -1377,6 +1386,7 @@ export class Room {
     if (saved && (saved[1].by ?? saved[0]) !== p.me.id && (saved[1].isle.door === 'me' || offLake(this.ledger.world, saved[1].id))) return saved[1].isle.door === 'me' ? 'That island is only for its owner.' : 'That island is off the lake for now.';
     const isle = where && this.friends && saved?.[1].isle.door !== 'me' ? saved?.[1].isle ?? (m.isle && JSON.stringify(m.isle).length < ISLE_BYTES ? readIsle(m.isle) : null) : null;
     if (where !== p.me.place) this.ledger.finishEarth(p.me.id);
+    if (where) this.outOfValley(p);
     p.me.place = where; p.isle = isle; p.reach = Infinity;
     this.showPlaces(p, true);
     return null;
@@ -1722,7 +1732,7 @@ export class Room {
     const p = this.people.get(client);
     if (!p) return;
     try { this.ledger.finishEarth(p.me.id); } catch (error) { console.error(error); }
-    this.saveLater(p); this.releasePaw(p); this.gestures.leave(p.me.id); this.unplan(p.me.id); this.ledger.quests.leave(p.me.id, this.now());
+    this.saveLater(p); this.releasePaw(p); this.gestures.leave(p.me.id); this.unplan(p.me.id); this.ledger.quests.leave(p.me.id, this.now()); this.nest.away(p.me.id);
     p.me.mode = 'sit'; p.me.naps = true; p.vy = 0; p.moved = true;
     for (const o of this.people.values()) if (o !== p) this.send(o.client, { t: 'join', person: this.seenBy(p, o) });
   }

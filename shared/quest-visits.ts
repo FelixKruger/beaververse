@@ -20,7 +20,7 @@ export interface Visit {
   left?(w: Watcher, now: number): void;
   tick?(now: number): void;
 }
-/** A log ridden from the top of Red Creek to the hole in the Old Dam is a log in the dam, for good. Three a day, so that nobody closes it alone. */
+/** A log ridden from the top of Red Creek to the hole in the Old Dam is a log in the dam, for good. Three a day, and nine from one home, so that nobody closes it alone. */
 class LongLog implements Visit {
   private readonly all: Quests;
   private readonly since = new Map<string, number>();
@@ -31,10 +31,13 @@ class LongLog implements Visit {
     const from = this.since.get(w.id);
     if (from === undefined || now - from < SOONEST || gap(w.at, LOG_END) > 22) return null;
     this.since.delete(w.id);
-    const { dam } = this.all.world, day = Math.floor(now / 86_400_000), n = w.log.logs?.day === day ? w.log.logs.n : 0;
-    if (dam.length < DAM_SIZE && n < A_DAY) {
-      dam.push({ by: w.id, name: w.name, at: now }); w.log.logs = { day, n: n + 1 }; w.dirty = true;
-      if (dam.length === DAM_SIZE) { this.all.world.lake = now; this.all.all({ k: 'scene', what: 'lake', at: now, name: w.name }); }
+    const { world } = this.all, { dam } = world, day = Math.floor(now / 86_400_000), n = w.log.logs?.day === day ? w.log.logs.n : 0;
+    // A new beaver is made in a moment, so the home they come from counts too.
+    const house = w.host.house?.().slice(0, 12) ?? '', today = world.today?.day === day ? world.today : { day, from: {} as Record<string, number> }, others = today.from[house] ?? 0;
+    if (dam.length < DAM_SIZE && n < A_DAY && (!house || others < A_HOUSE)) {
+      dam.push(this.all.signed(w, now)); w.log.logs = { day, n: n + 1 }; w.dirty = true;
+      if (house) { today.from[house] = others + 1; world.today = today; }
+      if (dam.length === DAM_SIZE) { world.lake = now; this.all.all((room) => ({ k: 'scene', what: 'lake', at: now, name: !w.host.room || w.host.room === room ? w.name : 'a beaver' })); }
       this.all.changed();
     }
     this.all.rode(w, 'long-log', now);
@@ -48,6 +51,7 @@ class Bees implements Visit {
   private then = 0;
   private readonly hurry = new Map<string, number>();
   constructor(all: Quests) { this.all = all; }
+  left(w: Watcher): void { this.hurry.delete(w.id); }
   tick(now: number): void {
     const p = this.all.props.get('the-bees'), dt = Math.min(400, now - this.then); this.then = now;
     if (!p || p.now.s === 'go') return;
@@ -64,6 +68,6 @@ class Bees implements Visit {
     this.all.send(p, arc(at, [x, groundHeight(x, z), z], 2.5, 1.7), 'fly', 0, w.id, now); this.all.near(w.at, 60, { k: 'oops', what: 'race', id: p.id });
   }
 }
-const DAM_SIZE = 52, A_DAY = 3;
+const DAM_SIZE = 52, A_DAY = 3, A_HOUSE = 9;
 export const VISITS: (new (all: Quests) => Visit)[] = [LongLog, Bees];
 export type { P3 };

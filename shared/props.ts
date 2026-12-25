@@ -43,6 +43,8 @@ export type PropState =
   | { s: 'held'; by: string; two?: string; at: P3; yaw: number; since: number }
   | { s: 'go'; how: 'fly' | 'slide' | 'float' | 'sling' | 'ride' | 'back'; t0: number; way: Mark[]; yaw: number; by: string; since: number };
 
+/** Somebody who had a paw in it. `room`: they did it in a friends' room, and only that room may read their name. */
+export interface Helper { id: string; name: string; room?: string }
 export interface Prop {
   id: string;
   rule: PropRule;
@@ -53,7 +55,7 @@ export interface Prop {
   inside?: true;
   riders: string[];
   /** Names of everybody who moved it, the newest last. */
-  helped: { id: string; name: string }[];
+  helped: Helper[];
   touched: number;
   by?: string;
 }

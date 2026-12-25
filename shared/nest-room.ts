@@ -14,6 +14,8 @@ const num = (v: unknown, lo: number, hi: number): number | null => (typeof v ===
 
 /** One visit to your own paw, at the longest, in milliseconds. */
 const VISIT = 20 * 60_000;
+/** Metres a second for a paw that may have somebody in it, twice what an honest one does, and how long a pause can count. After `FRESH` it is a new paw, and may be anywhere. */
+const FAST = 60, PAUSE = 500, FRESH = 1500;
 
 export class NestRoom {
   private readonly breaths: (Breath & { since: number })[] = [];
@@ -21,26 +23,47 @@ export class NestRoom {
   /** Who has jumped in, and when. Only they are held by their own paw. */
   private readonly jumped = new Map<string, number>();
   private readonly palms = new Map<string, PalmAt>();
+  /** Where each open paw last was, also just after it closed. */
+  private readonly last = new Map<string, { p: PalmAt; at: number }>();
   private readonly everyone: (m: ToYou, but?: string) => void;
   constructor(everyone: (m: ToYou, but?: string) => void) { this.everyone = everyone; }
 
   /** A paw goes in, moves, or comes out again. */
-  reach(who: Who, m: Said): string | null {
+  reach(who: Who, m: Said, now: number): string | null {
     if (m.x === undefined) { this.leave(who.id); return null; }
     // Not there, or not there yet: then nothing happens, and nobody has to be told.
     if (who.place || !atNest(...who.at)) return null;
-    const x = num(m.x, -360, 360), z = num(m.z, -140, 700), press = num(m.press, 0, 1), puff = num(m.puff, -1, 1), lean = num(m.lean, 0, 1);
+    let x = num(m.x, -360, 360), z = num(m.z, -140, 700); const press = num(m.press, 0, 1), puff = num(m.puff, -1, 1), lean = num(m.lean, 0, 1);
     if (x === null || z === null || press === null || puff === null || lean === null || !inReach(x, z)) return null;
     this.in.add(who.id);
     // With a height it is held out open, and somebody may stand in it.
-    const y = m.y === undefined ? null : num(m.y, -30, 260), open = y !== null && y < groundHeight(x, z) + 130;
-    if (open) this.palms.set(who.id, { x, y, z, yaw: 0 }); else this.palms.delete(who.id);
-    this.everyone({ t: 'reach', id: who.id, x, z, press, puff, lean, ...(open ? { y } : {}) });
+    const y = m.y === undefined ? null : num(m.y, -30, 260), open = y !== null && y < groundHeight(x, z) + 130 ? this.along(who.id, { x, y, z, yaw: 0 }, now) : null;
+    if (open) { this.palms.set(who.id, open); ({ x, z } = open); } else this.palms.delete(who.id);
+    this.everyone({ t: 'reach', id: who.id, x, z, press, puff, lean, ...(open ? { y: open.y } : {}) });
     return null;
+  }
+  /** Towards where it wants to be, no faster than anybody in it could enjoy. */
+  private along(id: string, to: PalmAt, now: number): PalmAt {
+    const was = this.last.get(id), since = was ? now - was.at : Infinity;
+    let p = to;
+    if (was && since < (this.palms.has(id) ? Infinity : FRESH)) {
+      const dx = to.x - was.p.x, dy = to.y - was.p.y, dz = to.z - was.p.z, far = Math.hypot(dx, dy, dz), most = (FAST * Math.min(PAUSE, Math.max(0, since))) / 1000 + 3;
+      if (far > most) { const k = most / far; p = { x: was.p.x + dx * k, y: was.p.y + dy * k, z: was.p.z + dz * k, yaw: to.yaw }; }
+    }
+    this.last.set(id, { p, at: now });
+    return p;
   }
   /** Gone from the nest, for whatever reason. */
   leave(id: string): void { if (this.in.delete(id)) { this.palms.delete(id); this.everyone({ t: 'reach', id }); } }
-  forget(id: string): void { this.leave(id); this.letGo(id); this.jumped.delete(id); }
+  /** Asleep, or off to an island: no paw stays behind. */
+  away(id: string): void { this.leave(id); this.letGo(id); }
+  forget(id: string): void { this.away(id); this.jumped.delete(id); this.last.delete(id); }
+  /** Somebody took a step. A paw held out from the nest ends when they are not at the nest, and one's own when one is far from it. */
+  stepped(id: string, at: Readonly<P3>): void {
+    if (this.in.has(id)) { if (!atNest(...at)) this.leave(id); return; }
+    const p = this.palms.get(id);
+    if (p && Math.hypot(p.x - at[0], p.z - at[2]) > 130) this.letGo(id);
+  }
 
   /** The paw under somebody who has jumped in. It stays near them, and it is gone when they say so. */
   palm(who: Who, m: Said, now: number): string | null {
@@ -49,14 +72,18 @@ export class NestRoom {
     const x = num(m.x, -300, 300), z = num(m.z, 40, 620), y = num(m.y, -30, 260), yaw = num(m.yaw, -7, 7);
     if (x === null || y === null || z === null || yaw === null) return null;
     if (Math.hypot(x - who.at[0], z - who.at[2]) > 90 || y > groundHeight(x, z) + 130) return null;
-    const p = { x, y, z, yaw };
+    const p = this.along(who.id, { x, y, z, yaw }, now);
     this.palms.set(who.id, p);
     this.everyone({ t: 'palm', id: who.id, ...p }, who.id);
     return null;
   }
   private letGo(id: string): void { if (this.palms.delete(id)) this.everyone({ t: 'palm', id }, id); }
-  /** Is this place in a paw, or in the air it throws people through? */
-  holds(to: Readonly<P3>): boolean { for (const p of this.palms.values()) if (Math.hypot(to[0] - p.x, to[2] - p.z) < PALM.r + 12 && to[1] > p.y - 16 && to[1] < p.y + 150) return true; return false; }
+  /** Is this place in a paw, or in the air it throws people through? And were they in that same paw before? */
+  holds(to: Readonly<P3>, from: Readonly<P3> = to): boolean {
+    const has = (p: PalmAt, q: Readonly<P3>): boolean => Math.hypot(q[0] - p.x, q[2] - p.z) < PALM.r + 12 && q[1] > p.y - 16 && q[1] < p.y + 150;
+    for (const p of this.palms.values()) if (has(p, to) && has(p, from)) return true;
+    return false;
+  }
 
   gust(who: Who, m: Said, now: number): string | null {
     if (who.place || !atNest(...who.at)) return null;

@@ -57,11 +57,11 @@ test('whoever leaves takes the paw along', () => {
 
 test('a paw held out from the nest carries, and is gone with whoever held it out', () => {
   const { nest, said } = room(), giant = who('g', LANDING), small: P3 = [12, 45, 205];
-  nest.reach(giant, { x: 10, z: 200, press: 0, puff: 0, lean: 0.5, y: 44 });
+  nest.reach(giant, { x: 10, z: 200, press: 0, puff: 0, lean: 0.5, y: 44 }, 5000);
   assert.equal(nest.holds(small), true); assert.equal((said.at(-1) as { y?: number }).y, 44);
-  nest.reach(giant, { x: 10, z: 200, press: 0, puff: 0, lean: 0.5 }); assert.equal(nest.holds(small), false, 'turned over again');
-  nest.reach(giant, { x: 10, z: 200, press: 0, puff: 0, lean: 0.5, y: 250 }); assert.equal(nest.holds([10, 252, 200]), false, 'nobody has an arm that long');
-  nest.reach(giant, { x: 10, z: 200, press: 0, puff: 0, lean: 0.5, y: Infinity }); assert.equal(nest.holds(small), false);
-  nest.reach(who('far', [0, 0, 100]), { x: 10, z: 200, press: 0, puff: 0, lean: 0.5, y: 44 }); assert.equal(nest.holds(small), false, 'only from the nest');
-  nest.reach(giant, { x: 10, z: 200, press: 0, puff: 0, lean: 0.5, y: 44 }); nest.leave('g'); assert.equal(nest.holds(small), false);
+  nest.reach(giant, { x: 10, z: 200, press: 0, puff: 0, lean: 0.5 }, 10000); assert.equal(nest.holds(small), false, 'turned over again');
+  nest.reach(giant, { x: 10, z: 200, press: 0, puff: 0, lean: 0.5, y: 250 }, 15000); assert.equal(nest.holds([10, 252, 200]), false, 'nobody has an arm that long');
+  nest.reach(giant, { x: 10, z: 200, press: 0, puff: 0, lean: 0.5, y: Infinity }, 20000); assert.equal(nest.holds(small), false);
+  nest.reach(who('far', [0, 0, 100]), { x: 10, z: 200, press: 0, puff: 0, lean: 0.5, y: 44 }, 25000); assert.equal(nest.holds(small), false, 'only from the nest');
+  nest.reach(giant, { x: 10, z: 200, press: 0, puff: 0, lean: 0.5, y: 44 }, 30000); nest.leave('g'); assert.equal(nest.holds(small), false);
 });
