@@ -14,6 +14,7 @@ import { MAKERS as W } from '../ui/words.ts';
 import type { Game } from './game.ts';
 import type { Interest } from './interest.ts';
 
+const POST = { color: '#7b5236', kind: 'wood' } as const;
 export class MakersRoad {
   private readonly g: Game;
   private readonly here: { view: ThingView; thing: TownThing; at: Vector3 }[] = [];
@@ -32,7 +33,9 @@ export class MakersRoad {
       const read = readThing(f.thing), p = places.next().value;
       if (!read.ok || !p) continue;
       const view = buildThing(read.thing), at = stump(p);
-      view.group.position.copy(at); if (read.thing.parts.every((q) => q.p[1] <= 0.02)) view.group.position.y += view.height;
+      view.group.position.copy(at); 
+      // Something that hangs gets a hook to hang from.
+      if (read.thing.parts.every((q) => q.p[1] <= 0.02)) { const up = 0.12 - view.low; view.group.position.y += up; kit.at(at.x, at.y, at.z, p.yaw, () => { kit.log([0, -0.1, -0.64], [0, up + 0.2, -0.6], 0.06, 0.045, POST, 7); kit.log([0, up + 0.13, -0.68], [0, up + 0.05, 0.1], 0.045, 0.028, POST, 6); }); }
       view.group.rotation.y = p.yaw; this.g.town.group.add(view.group); this.g.stage.lamps.push(...view.lamps);
       this.here.push({ view, at, thing: { id: 'file-' + f.file, spot: `road:${this.here.length}`, thing: read.thing, by: 'file', mark: 0, at: 0, rings: [], state: 'shown', ...(f.by ? { maker: f.by } : {}), ...(f.ai ? { how: 'ai' as const, ai: f.ai } : {}) } });
       await new Promise((ok) => setTimeout(ok, 30));

@@ -11,6 +11,9 @@
 
   <p>
     <a href="#your-first-five-minutes">First five minutes</a> &middot;
+    <a href="#see-what-others-made">What others made</a> &middot;
+    <a href="#go-up">The nest</a> &middot;
+    <a href="#walk-out">The valley</a> &middot;
     <a href="#your-own-island-on-your-own-github">Your own island</a> &middot;
     <a href="#bring-your-ai">Bring your AI</a> &middot;
     <a href="#add-something">Add something</a> &middot;
@@ -18,7 +21,7 @@
   </p>
 
   <p>
-    <a href="https://github.com/FelixKruger/beaververse/actions/workflows/check.yml"><img src="https://img.shields.io/github/actions/workflow/status/FelixKruger/beaververse/check.yml?branch=nearly&label=check&style=flat" alt="Status of the checks"></a>
+    <a href="https://github.com/FelixKruger/beaververse/actions/workflows/check.yml"><img src="https://img.shields.io/github/actions/workflow/status/FelixKruger/beaververse/check.yml?branch=main&label=check&style=flat" alt="Status of the checks"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/licence-AGPL--3.0-c9803a?style=flat" alt="Licence AGPL-3.0"></a>
     <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-5c8a4a?style=flat" alt="Pull requests welcome"></a>
   </p>
@@ -42,6 +45,34 @@ Chew a log and its shape becomes a note. Put it in the rim and every ring that p
 
 If somebody's around, wave, or say hello in the town chat (press Enter). If nobody is, try the Dusk Bell, every day at 08:00 and 20:00 UTC. It's there so people who want to meet can pick the same moment.
 
+## See what others made
+
+<img src="docs/made.jpg" width="100%" alt="On a tree stump by the road a teapot with a door and a round window builds itself up from a chalk outline, while a glowing moth watches">
+
+Behind the south gate starts the Makers' Road. Whatever somebody makes gets a stump there with their name on it, and it stays when they leave. Walk up to one, or tap **What others made** and jump there. Then tap **See how it was made**. It falls apart and builds itself again while you watch, and most of it turns out to be pretty simple.
+
+The next stump is free. Say what you want in your own words, change it by hand until it's right, or let your own AI build it with you. No account needed.
+
+## Go up
+
+<img src="docs/nest.jpg" width="100%" alt="The whole valley lies in a nest at the top of the tree, with a mountain, a river and red woods, and a big paw reaches into it">
+
+There's a biscuit on a thread hanging over the pond. Bite it. Up you go, all the way to the top of the big tree, and in the nest up there lies the whole valley, small enough to put your paw in.
+
+It's the real one, not a model. What you do up there happens down there. Blow, and there's a storm in it. Somebody walking around in the valley sees a paw the size of a hill come out of the sky.
+
+Then jump in. A giant beaver catches you, and it's you.
+
+<img src="docs/catch.jpg" width="100%" alt="A small beaver stands in the open paw of an enormous beaver with the same scarf, who waves at it">
+
+If a friend stays up in the nest, they can hold out their paw instead, carry you around and throw you.
+
+## Walk out
+
+Past the Makers' Road the valley is full size: a marsh, a red forest, a frozen pond, a mountain, and an old dam with a hole in it that takes 52 logs to close. There are 24 small quests out there. You walk a swarm of bees to their new home, slowly, because when you run they think it's a race. You get a sofa up a mountain, because it has been facing a wall for forty years and wants to see the view. You judge the last metre of a snail race that started in spring.
+
+Some of it stays for whoever comes next. Every log somebody rides down to the dam is still in the dam tomorrow, with their name on it.
+
 ## Your own island, on your own GitHub
 
 You can have a place of your own out on the lake, with rain that falls up if you want. The whole island is one text file, and that file can live in your own repository.
@@ -62,7 +93,7 @@ https://nearly.palm-oxygen.workers.dev/?isle=your-name/your-repo
 
 And here's a badge for your own README:
 
-[![Sail to my island](https://img.shields.io/badge/sail_to-my_island-c9803a)](https://nearly.palm-oxygen.workers.dev/?isle=https://github.com/FelixKruger/beaververse/blob/nearly/world/isles/rain-goes-home.json)
+[![Sail to my island](https://img.shields.io/badge/sail_to-my_island-c9803a)](https://nearly.palm-oxygen.workers.dev/?isle=https://github.com/FelixKruger/beaververse/blob/main/world/isles/rain-goes-home.json)
 
 ```markdown
 [![Sail to my island](https://img.shields.io/badge/sail_to-my_island-c9803a)](https://nearly.palm-oxygen.workers.dev/?isle=your-name/your-repo)
@@ -114,7 +145,7 @@ Open <http://127.0.0.1:4173>. To put one online for free, see [docs/GO-LIVE.md](
 
 Your browser keeps your key, your looks and your settings. The server only writes something down once you do something that lasts. No email, no passwords, no ads. Here's [the full list](docs/THE-TOWN.md#what-is-stored).
 
-I direct this, and AI agents (Claude Code, Codex, Gemini) do most of the typing. Every step is in the [history](https://github.com/FelixKruger/beaververse/commits/nearly). There's no third-party art in here, everything you see is made by code. The licence is [AGPL-3.0-only](LICENSE), with [the details here](LICENSING.md).
+I direct this, and AI agents (Claude Code, Codex, Gemini) do most of the typing. Every step is in the [history](https://github.com/FelixKruger/beaververse/commits/main). There's no third-party art in here, everything you see is made by code. The licence is [AGPL-3.0-only](LICENSE), with [the details here](LICENSING.md).
 
 It's free and it stays free. If you want to help keep it running, there's a [tip jar](https://ko-fi.com/felixthebuilder). A tip gets you my thanks and nothing else.
 

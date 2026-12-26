@@ -18,6 +18,8 @@ export interface ThingView {
   /** How far it reaches sideways from its middle, in metres. */
   radius: number;
   height: number;
+  /** How far it reaches below its own middle: 0, unless it hangs. */
+  low: number;
   /** Real lights for its glowing parts, kept in world space by `update`. Put them in `stage.lamps` and take them out on dispose. */
   lamps: Lamp[];
   hear(on: Hears, beat: number, strength?: number): void;
@@ -248,7 +250,7 @@ function bent(path: V3[], thick: number[], detail: number, blunt: boolean): Form
 /* ---------- joints ---------- */
 
 interface Joint { limb: number; parent: number; at: V3; /** Side it hangs on: mirrored pairs flap together. */ side: number; tilt: 'x' | 'y' | 'z'; axle: Vector3; lid: { at: V3; axis: 'x' | 'y'; sign: number }; blink?: boolean; tip: V3; out: V3 }
-interface Carving { geo: BufferGeometry; joints: Joint[]; radius: number; height: number; glows: { at: V3; tone: V3; big: number; joint: number; limb: number }[]; eyes: boolean; uses: number }
+interface Carving { geo: BufferGeometry; joints: Joint[]; radius: number; height: number; low: number; glows: { at: V3; tone: V3; big: number; joint: number; limb: number }[]; eyes: boolean; uses: number }
 
 const mean = (list: V3[]): V3 => { const s: V3 = [0, 0, 0]; for (const p of list) for (let k = 0; k < 3; k++) s[k]! += p[k]! / list.length; return s; };
 function boxOf(list: Piece[]): { min: V3; max: V3 } {
@@ -472,7 +474,7 @@ function carve(thing: Thing): Carving {
   geo.setAttribute('skinWeight', new BufferAttribute(weight, 4));
   geo.setAttribute('aLimb', new BufferAttribute(new Float32Array(shine), 1));
   const glows = pieces.filter((p) => p.part.m === 'glow').sort((a, b) => b.big - a.big).slice(0, 2).map((p) => ({ at: [...p.part.p] as V3, tone: p.tone, big: p.big, joint: jointOf.get(p) ?? 0, limb: p.part.limb ?? 8 }));
-  const c: Carving = { geo, joints, radius: Math.max(-whole.min[0], whole.max[0], -whole.min[2], whole.max[2]), height: whole.max[1], glows, eyes: eyes.length > 1, uses: 1 };
+  const c: Carving = { geo, joints, radius: Math.max(-whole.min[0], whole.max[0], -whole.min[2], whole.max[2]), height: whole.max[1], low: Math.min(0, whole.min[1]), glows, eyes: eyes.length > 1, uses: 1 };
   geo.boundingSphere = new Sphere(new Vector3(0, (whole.min[1] + whole.max[1]) / 2, 0), size * 1.25);
   carvings.set(key, c);
   return c;
@@ -631,7 +633,7 @@ export function buildThing(thing: Thing, options: { ghost?: boolean; size?: numb
   };
 
   const view: ThingView = {
-    group, radius: c.radius * scale, height: c.height * scale, lamps,
+    group, radius: c.radius * scale, height: c.height * scale, low: c.low * scale, lamps,
     hear(on, beat, strength = 1) {
       if (amount < 1) return;
       // Nightfall is noticed in `update`. Being told as well must not ring everything twice.
@@ -667,7 +669,7 @@ export function buildThing(thing: Thing, options: { ghost?: boolean; size?: numb
     fill(a) {
       amount = clamp(a);
       if (!living || !chalks.length) return;
-      living.fill.value = amount >= 1 ? 1e3 : lerp(-0.2, c.height + 0.25, amount);
+      living.fill.value = amount >= 1 ? 1e3 : lerp(c.low - 0.2, c.height + 0.25, amount);
       mesh.visible = amount > 0;
       if (amount >= 1) { for (const m of chalks) { body.remove(m); (m.material as Material).dispose(); } chalks.length = 0; mesh.castShadow = true; body.scale.setScalar(scale); }
     },

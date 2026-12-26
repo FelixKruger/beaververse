@@ -70,7 +70,7 @@ export class Makers {
     this.g.ears.ui('open');
     // From where you stand, close enough to see one piece after the other.
     const at = q.view.group.position, me = this.g.me.at, d = new Vector3(me.x - at.x, 0, me.z - at.z); if (d.length() < 0.5) d.set(0, 0, 1); d.normalize();
-    const side = new Vector3(d.z, 0, -d.x), hang = spotOf(q.thing.spot)?.hangs, mid = at.y + (hang ? -0.45 : 0.75);
+    const side = new Vector3(d.z, 0, -d.x), hang = spotOf(q.thing.spot)?.hangs || (q.view.height < 0.1 && q.view.low < -0.3), mid = at.y + (hang ? -0.45 : 0.75);
     this.g.look([at.x + d.x * 3.1 + side.x * 1.3, mid + 0.85, at.z + d.z * 3.1 + side.z * 1.3], [at.x, mid, at.z], APART + this.show.long + REST);
   }
 
