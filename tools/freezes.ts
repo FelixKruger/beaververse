@@ -1,6 +1,6 @@
-// What still freezes the game? Five films of real play, frame by frame, and what stood behind every long one.
-//   node tools/freezes.ts [name]     all five on a phone tier with the processor slowed four times
-//   --film=ride,growing,homes,leak,far   only these. --times=3 repeats each one and keeps every run.
+// What still freezes the game? Seven films of real play, frame by frame, and what stood behind every long one.
+//   node tools/freezes.ts [name]     all of them on a phone tier with the processor slowed four times
+//   --film=ride,growing,homes,leak,far,nest,makers   only these. --times=3 repeats each one and keeps every run.
 //   --high       the wide screen instead, slowed by --rate (1 unless you say so)
 //   --why        a second kind of run: samples the processor and names the functions. Slower, so never quote its numbers.
 //   --quiet=45   wait until the machine is less busy than this, and film again what was filmed on a busier one. Other work makes freezes of its own.
@@ -9,7 +9,7 @@
 // Only the page's own thread is slowed. Workers and the graphics driver run at the speed of this machine.
 import { chromium } from 'playwright-core';
 import type { CDPSession, Page } from 'playwright-core';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { constants, cpus, setPriority, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { bundle } from './build.ts';
@@ -19,11 +19,12 @@ import { hillAt } from '../shared/hill.ts';
 import { starter } from '../shared/home-starters.ts';
 import type { Lodge } from '../shared/home-starters.ts';
 import { HOLES, PLUG } from '../shared/leak.ts';
+import { SPOTS, onRoad } from '../shared/plan.ts';
 import type { P3 } from '../shared/plan.ts';
 
 const root = resolve(import.meta.dirname, '..'), flags = process.argv.slice(2), flag = (name: string) => flags.find((f) => f.startsWith(`--${name}=`))?.slice(name.length + 3);
 const label = flags.find((f) => !f.startsWith('--')) ?? 'now', high = flags.includes('--high'), why = flags.includes('--why'), rate = Number(flag('rate') ?? (high ? 1 : 4)), times = Number(flag('times') ?? 1), quiet = Number(flag('quiet') ?? 101);
-const FILMS = ['ride', 'growing', 'homes', 'leak', 'far'] as const;
+const FILMS = ['ride', 'growing', 'homes', 'leak', 'far', 'nest', 'makers'] as const;
 type Film = (typeof FILMS)[number];
 const wanted = (flag('film')?.split(',') ?? FILMS) as Film[];
 /** A gap is a whole number of screen refreshes, so 50 ms is three of them and a hair. */
@@ -106,6 +107,10 @@ const put = async (p: Page, at: P3, yaw = Math.PI) => {
 };
 const PLOTS = LOTS.map((lot, i) => ({ owner: `test-${i}`, lot: lot.id, name: `Lodge ${i + 1}`, row: 0, rev: 1, parts: starter((i % 6) as Lodge).flatMap((s) => (s.do === 'place' ? [{ ...s.part, by: `test-${i}` }] : [])) }));
 
+/** Something of somebody's on every place along the road. */
+const MADE = readdirSync(join(root, 'world/things')).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(join(root, 'world/things', f), 'utf8')) as { kind: string }).filter((t) => t.kind === 'thing');
+const ALONG = SPOTS.filter((q) => onRoad(q.id)).map((q, i) => ({ id: `made-${i}`, spot: q.id, thing: MADE[i % MADE.length], by: `test-${i}`, mark: i, at: 1, rings: [], state: 'shown', maker: `Maker ${i + 1}`, how: 'words' }));
+
 /** Everything a film shows. It returns when it started, so that what came before it does not count. */
 const films: Record<Film, (p: Page, wake: () => Promise<void>) => Promise<number>> = {
   async ride(p, wake) {
@@ -159,6 +164,30 @@ const films: Record<Film, (p: Page, wake: () => Promise<void>) => Promise<number
     // The hill does not wait. Go up to where it is now, and round it.
     const h = hillAt(await run<number>(p, 'beaver.link.now'));
     await rail(p, [[h.x + 34, h.z - 34], [h.x + 30, h.z + 26], [h.x - 28, h.z + 30], [h.x - 6, h.z - 40]], 9);
+    return from;
+  },
+  /** Up the wrong bite, a look over the edge at the whole valley, a paw through it, and back in under a leaf. */
+  async nest(p, wake) {
+    await until(p, 'beaver.town.hill && beaver.leak.state.built && !!beaver.nest'); await wake(); await run(p, 'beaver.straightIn()'); await run(p, 'beaver.save.done.push("jump-key","tail-key","light","log","looks","saw-myself"); beaver.taught = true'); await wait(1500);
+    await run(p, 'beaver.me.place(-1.2, 0.7, 6.4, Math.PI); beaver.eye.yaw = Math.PI; beaver.eye.cut()'); await wait(900);
+    const from = await run<number>(p, 'performance.now()');
+    await p.keyboard.down('w'); await until(p, '!!beaver.nest.act', 15_000).catch(() => undefined); await p.keyboard.up('w');
+    if (!(await run<boolean>(p, '!!beaver.nest.act'))) await run(p, 'beaver.press(); beaver.release()');
+    await until(p, 'beaver.nest.act', 5000); await until(p, '!beaver.nest.act', 60_000); await wait(1500);
+    await p.keyboard.press('f', { delay: 60 }); await until(p, 'beaver.nest.act?.do === "lean"', 6000); await wait(2500);
+    await p.mouse.move(195, 520); await p.mouse.down(); for (const [x, y] of [[120, 430], [260, 400], [140, 360], [280, 470], [180, 420]] as const) await p.mouse.move(x, y, { steps: 40 }); await p.mouse.up(); await wait(2500);
+    await run(p, 'Object.assign(beaver.nest.act, { tx: 40, tz: 170, x: 40, z: 170, aimed: false })'); await wait(700);
+    await p.keyboard.press('Space', { delay: 60 }); await wait(3000); await p.keyboard.press('Space', { delay: 60 });
+    await until(p, '!beaver.me.inAir && !beaver.me.leaf', 90_000); await wait(4000);
+    return from;
+  },
+  /** Everybody's work along the road from the south gate: it arrives all at once, we walk past it, and jump from one to the next. */
+  async makers(p, wake) {
+    await until(p, 'beaver.town.hill && beaver.leak.state.built'); await wake(); await run(p, 'beaver.straightIn()'); await run(p, 'beaver.save.done.push("jump-key","tail-key","light","log","looks"); beaver.taught = true'); await rail(p, [[-4, 30]], 12); await wait(1500);
+    const from = await run<number>(p, 'performance.now()');
+    for (const thing of ALONG) await run(p, `beaver.hear(${JSON.stringify({ t: 'thing', thing })})`);
+    await rail(p, [[-10, 55], [-12, 90], [-12, 125], [-9, 165], [-12, 125], [-10, 55], [-4, 30]], 6);
+    for (const i of [0, 9, 20]) { await run(p, `beaver.makers.visit('made-${i}')`); await wait(6000); }
     return from;
   },
 };
