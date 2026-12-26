@@ -1,4 +1,4 @@
-import { CREEK, CROWN, INNER, JETTY, LADDER, OUTER, ROOF_STEPS, here } from '../../../shared/far-solids.ts';
+import { BRANCH, CREEK, CROWN, INNER, JETTY, LADDER, OUTER, ROOF_STEPS, here } from '../../../shared/far-solids.ts';
 import { OLD_SHORE } from '../../../shared/far-places.ts';
 import { groundHeight as h } from '../../../shared/plan.ts';
 import { Kit } from '../../engine/kit.ts';
@@ -9,7 +9,8 @@ function* maple(y:Yard) {
   const {k}=y,[x,b,z]=here('great-maple');
   for(let i=1;i<16;i++){
     const a=i*tau/16,dx=Math.sin(a),dz=Math.cos(a);
-    k.tube([[x+dx*9,h(x+dx*9,z+dz*9)-.6,z+dz*9],[x+dx*3,b-1,z+dz*3],
+    // The roots on the side of the road stay under it.
+    k.tube([[x+dx*9,h(x+dx*9,z+dz*9)-(i>4&&i<8?1.7:.6),z+dz*9],[x+dx*3,b-1,z+dz*3],
       [x+dx*3,b+8,z+dz*3],[x+dx*3,b+19,z+dz*3],[x+dx*6,b+25,z+dz*6],[x+dx*11,b+27,z+dz*11]],
       t=>.83-.26*t+.096*Math.sin(a*7),i%3?dark:wood,8);
     if(i%3===0) k.lantern(x+dx*3.6,b+3+i,z+dz*3.6,.99,0);
@@ -27,6 +28,9 @@ function* maple(y:Yard) {
     yield;
   }
   k.tube([[x,b+17,z],[x-6,b+9,z+3],[x-11,b+8,z+4]],t=>1-.68*t,dark);
+  // The first branch, over the road: this is where the bees want to live.
+  k.tube(BRANCH.map(q=>[...q]),t=>.46-.36*t,dark);
+  for(let i=0;i<16;i++){const u=.3+i*.05,q=BRANCH[2]!,o=BRANCH[1]!,s=i%2?1:-1,w=.35+.5*((i*.37)%1);k.at(o[0]+(q[0]-o[0])*u+s*w,o[1]+(q[1]-o[1])*u+.2+.25*((i*.61)%1),o[2]+(q[2]-o[2])*u+s*w,i*1.7,()=>egg(k,0,0,0,.52,.09,.34,i%3?'#cd321d':'#f5881e',7),.35*s,.3);}
 }
 function* swinging(y:Yard){
   const [x,b,z]=here('great-maple'), q=new Kit();

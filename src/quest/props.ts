@@ -65,6 +65,8 @@ export interface Holder { at: Vector3; yaw: number; speed: number }
 export class PropDraw {
   readonly group = new Group();
   readonly all = new Map<string, Drawn>();
+  /** How long this frame took, so that a swarm is as fast on a slow computer as on a quick one. */
+  private took = 0.017;
   private readonly stage: Stage;
   private readonly floor: (x: number, z: number, y: number) => number;
   private readonly slope: (x: number, z: number) => { s: number; x: number; z: number };
@@ -97,12 +99,13 @@ export class PropDraw {
       const x = a.at.x + Math.sin(a.yaw) * PUSH, z = a.at.z + Math.cos(a.yaw) * PUSH; return { at: [x, this.floor(x, z, a.at.y + 0.6), z], yaw: a.yaw + Math.PI, moving: a.speed };
     }
     // The swarm comes along behind, at its own pace. Everybody works that out for themselves.
-    if (d.v.kind === 'bees') { const from = d.at.lengthSq() ? d.at : new Vector3(...s.at), gap = from.distanceTo(a.at), k = gap > 1.9 ? Math.min(1, (Math.min(5, gap * 1.5) * 0.017) / gap) : 0, p = from.clone().lerp(a.at, k); return { at: [p.x, p.y, p.z], yaw: 0, moving: 1 }; }
+    if (d.v.kind === 'bees') { const from = d.at.lengthSq() ? d.at : new Vector3(...s.at), gap = from.distanceTo(a.at), k = gap > 1.9 ? Math.min(1, (Math.min(5, gap * 1.5) * this.took) / gap) : 0, p = from.clone().lerp(a.at, k); return { at: [p.x, p.y, p.z], yaw: 0, moving: 1 }; }
     const side = d.v.kind === 'torch' ? 0.34 : d.v.id === 'oar-2' ? -0.36 : d.v.id === 'oar-1' ? 0.36 : 0, out = d.v.kind === 'torch' ? 0.42 : d.v.kind === 'clay' ? 0.46 : d.v.kind === 'oar' ? 0.1 : 0.66, up = d.v.kind === 'torch' ? 0.86 : d.v.kind === 'clay' ? 0.74 : d.v.kind === 'oar' ? 0.95 : 0.42;
     return { at: [a.at.x + Math.sin(a.yaw) * out + Math.cos(a.yaw) * side, a.at.y + up, a.at.z + Math.cos(a.yaw) * out - Math.sin(a.yaw) * side], yaw: a.yaw, moving: a.speed };
   }
 
   update(dt: number, time: number, now: number, eye: Vector3, who: (id: string) => Holder | null, swing: number): void {
+    this.took = Math.min(0.12, dt);
     for (const d of this.all.values()) {
       const { at, yaw, moving } = this.place(d, now, who), s = d.v.now, held = s.s === 'held', { group } = d, kind = d.v.kind;
       d.at.set(...at);

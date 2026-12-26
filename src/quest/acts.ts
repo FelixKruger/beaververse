@@ -1,5 +1,6 @@
 // A few quests put something of their own on the stage: a stump that is slapped from below, a swarm, a table on a creek. One small class each, and each
 // only speaks up about its own place. The rules are in shared/quest-visits.ts.
+import type { Vector3 } from 'three';
 import type { Interest } from '../game/interest.ts';
 import type { Shot } from '../play/eye.ts';
 import type { GripLook } from '../ui/grip.ts';
@@ -27,6 +28,8 @@ export interface Act {
   readonly busy?: boolean;
   slapped?(hold: number): void;
   meter?(quest: Quest, step: Step, near: boolean): Meter | null;
+  /** Where somebody is, if they are not where the valley thinks. */
+  where?(who: string): Vector3 | null;
   happened?(quest: Quest, news: Extract<QuestNews, { k: 'now' }>): void;
   scene?(what: string, at: number, name: string): void;
   oops?(what: Oops, id: string): boolean;

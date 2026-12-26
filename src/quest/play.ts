@@ -192,7 +192,7 @@ export class QuestPlay {
   asWho(q: Quest, text: string): void {
     if (q.body && !q.who) { const at = new Vector3(...here(q.at)); if (at.distanceTo(this.me.at) < 16) { this.say(`who-${q.id}`, () => at, q.body.name, text, 5.5, 1.6); return; } }
     const p = q.who ? this.body(q.who) : null; if (p && p.distanceTo(this.me.at) < 16) this.say(`who-${q.who}`, () => p, FOLK[q.who!]?.name ?? '', text, 5.5, 1.9); else this.g.ui.line(text, 6); }
-  private body(who: string): Vector3 | null { const prop = Object.entries(STANDS_FOR).find(([, w]) => w === who)?.[0], d = prop ? this.props.all.get(prop) : null; return d ? d.at : PEOPLE[who] ? new Vector3(...PEOPLE[who]) : null; }
+  private body(who: string): Vector3 | null { for (const a of this.acts) { const at = a.where?.(who); if (at) return at; } const prop = Object.entries(STANDS_FOR).find(([, w]) => w === who)?.[0], d = prop ? this.props.all.get(prop) : null; return d ? d.at : PEOPLE[who] ? new Vector3(...PEOPLE[who]) : null; }
   private stepped(q: Quest, s: number): void {
     const { me } = this;
     if (q.id === 'hill-jetty' && s === 1) this.lookTo(new Vector3(182, 15.6, 253.5), 9, -6);

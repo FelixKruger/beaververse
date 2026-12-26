@@ -130,6 +130,9 @@ sockets('fish-bowl',[158,h(158,462)+1,462],here('fish-bowl'),here('hat-wind'));
 sockets('last-stump',[-16,STUMP.y,640],here('last-stump',-3,0),[-16,STUMP.y,640],[-14,-29,665]);
 sockets('drop-bench',SEAT.points[0],here('drop-bench',0,-2),[-36,-13.12,638],[-36,-25,670]);
 sockets('picnic',[222,19.5,199],[222,19.5,199],[204,19,206]);
+/** The first branch of the great maple: it reaches out over the road, with a hive on a rope. */
+export const BRANCH:readonly P3[]=[[238,40.1,242],[241.4,40.9,238.6],[245.6,40.3,234.4]];
+export const HIVE:P3=[243.4,37.7,236.6];
 export const PEOPLE:Record<string,P3>={
   scarecrow:here('scarecrow-field'), bees:here('scarecrow-field',-3,1),
   'racing-snail-a':SOCKETS.crossroads.giver,'racing-snail-b':here('crossroads',-.7,.75),

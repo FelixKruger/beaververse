@@ -222,7 +222,9 @@ Object.assign(PLAYS, {
       const stuck = Math.hypot(w.x - was[0]!, w.z - was[1]!) < 0.8; was = [w.x, w.z];
       const to = road[stuck ? i : Math.min(road.length - 1, i + 3)]!; await h.walk(to[0], to[1], 0.6, 2500); await h.wait(550); if (k === 14) await h.snap('along');
     }
-    console.log('bees at the maple after', Math.round((Date.now() - from) / 1000), 's, fetched', races); await done(h, 'bees'); await h.wait(500); await h.snap('end');
+    console.log('bees at the maple after', Math.round((Date.now() - from) / 1000), 's, fetched', races); await done(h, 'bees');
+    // They let go of us, line up, go in one by one, and the hive lights up.
+    await h.until('beaver.quests.props.all.get("the-bees").v.now.s==="rest"', 3000); await h.wait(1700); await h.snap('line-up'); await h.wait(1900); await h.snap('going-in'); await h.wait(3300); await h.snap('all-in'); await h.wait(3500); await h.snap('end');
   },
   async 'see-saw'(h) {
     const { p } = h; await h.at(3.4, 433.6, 1.5, 0, 15); await h.wait(900); h.funny('see-saw'); await h.snap('ask'); await h.answer(); await h.until('beaver.quests.log.on["see-saw"]');

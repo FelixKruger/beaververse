@@ -137,6 +137,12 @@ function fish(k:Kit,bowl:boolean){
     for(const s of sides) k.tube([[s*.36,-.1,0],[s*.58,.14,0],[s*.59,.51,0],[s*.43,.81,0]],.022,white,5);
   }
 }
+/** One bee, nose to the front. */
+export function bee(k:Kit,x:number,y:number,z:number){
+  egg(k,x,y,z,.125,.112,.15,gold,6);
+  for(const d of [-.075,.02]) egg(k,x,y,z+d,.129,.117,.03,pupil,6);
+  for(const s of sides){ egg(k,x+s*.12,y+.13,z-.02,.11,.02,.06,white,5); egg(k,x+s*.055,y+.035,z+.125,.026,.03,.02,pupil,5); }
+}
 export function sculpt(k:Kit,id:string){
   if(id.includes('snail')) snail(k,id);
   else if(id==='moose'||id==='deer') ungulate(k,id==='moose');
@@ -151,8 +157,7 @@ export function sculpt(k:Kit,id:string){
   } else if(id==='bees'){
     for(let i=0;i<9;i++){
       const x=Math.sin(i*2.4)*.66,z=Math.cos(i*2.4)*.66,h=1+i*.096;
-      egg(k,x,h,z,.125,.112,.15,gold,5);egg(k,x,h,z-.05,.131,.121,.052,pupil,5);
-      for(const s of sides) egg(k,x+s*.1,h+.116,z,.1,.106,.034,white,4);
+      bee(k,x,h,z);
     }
   } else if(id==='echo'){
     for(const s of sides) egg(k,s*1.2,1.5,-1,1.22,2.35,1.23,stone,9);
