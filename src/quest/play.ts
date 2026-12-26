@@ -331,7 +331,8 @@ export class QuestPlay {
     for (const id of Object.keys(this.log.on)) {
       const s = this.step(id), q = BOOK.get(id);
       if (!s || !q) continue;
-      if (s.do === 'hush' && !s.folk && !me.sitting) offer(`do-${id}`, here(s.at), s.r, id === 'hill-jetty' ? Q.fish : id === 'ear-to-the-tree' ? Q.listen : Q.sit, s.say, () => this.sit(here(s.at), id));
+      // Once it has begun, the card would only be in the way of what there is to see.
+      if (s.do === 'hush' && !s.folk && !me.sitting && (this.n.get(id) ?? 0) < 0.5) offer(`do-${id}`, here(s.at), s.r, id === 'hill-jetty' ? Q.fish : id === 'ear-to-the-tree' ? Q.listen : Q.sit, s.say, () => this.sit(here(s.at), id));
       if (s.do === 'show' && !s.what && !me.sitting) offer(`do-${id}`, here(s.at), s.r, Q.sit, s.say, () => this.sit(here(s.at), id));
       if (s.do === 'pose' && !this.boxed) offer(`do-${id}`, here(s.at), s.r, s.as === 'flat' ? Q.lie : s.wear ? Q.bucket : Q.yes, s.say, () => { if (s.as === 'flat') this.lie(); else { this.boxed = true; g.ears.bonk(at, 3); me.yaw = 0; this.stepAt = this.time; } });
       if (s.do === 'fit' && s.press) offer(`do-${id}`, here(s.at), s.r, Q.take.clay, s.say, () => { this.send({ do: 'press' }); g.ears.dig(at, 'sand'); g.ears.voice(at, 'effort'); });
@@ -651,7 +652,7 @@ export class QuestPlay {
     if (this.aim || this.g.panelOpen) this.banner.hide();
     if (!z || this.g.current || this.g.chewing || this.ending.on || this.aim || this.watching || this.g.panelOpen || this.me.state !== 'free' && this.me.state !== 'slung') { if (z && z.until < this.time) this.arriving = null; return; }
     // Up in the air it is only a word in the way. It comes when feet touch the ground.
-    if (this.g.nest?.aloft || this.g.makers.busy || this.g.making.active) return;
+    if (this.g.nest?.aloft || this.g.makers.busy || this.g.makers.card() || this.g.making.active) return;
     this.arriving = null; this.banner.show(z.name, z.line); this.g.ears.log(50, P(this.me.at), 0.5); this.g.ears.log(57, P(this.me.at), 0.45, 0.3);
   }
 

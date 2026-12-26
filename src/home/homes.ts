@@ -75,11 +75,12 @@ export class HomeController {
 
   /** What the button by the lantern does. */
   onGo: () => void = () => this.visit();
+  onMake: () => void = () => {};
   constructor(stage: Stage, canvas: HTMLElement, paws: Paws) {
     this.stage = stage;
     this.view = new HomeView(stage);
     this.paws = paws;
-    this.panel.go.onclick = () => this.onGo();
+    this.panel.go.onclick = () => this.onGo(); this.panel.make.onclick = () => this.onMake();
     canvas.addEventListener('contextmenu', e => { if (this.editing || this.founding) e.preventDefault(); });
     canvas.addEventListener('pointerdown', e => this.down(e), true);
     canvas.addEventListener('pointermove', e => this.move(e), true);
@@ -177,7 +178,7 @@ export class HomeController {
   private draw(): void {
     const ui = this.panel, p = this.current;
     document.body.classList.toggle('building-home', this.open);
-    ui.go.hidden = this.open;
+    ui.row.hidden = this.open;
     ui.pad.replaceChildren();
     if (!this.open) { ui.chalk.replaceChildren(); this.buttons = []; return; }
     const top = ui.controls();

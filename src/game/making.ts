@@ -63,6 +63,8 @@ export class Making {
     if (!this.game.town.built) return;
     const keep = new Set(list.map((t) => t.id));
     for (const [id, v] of this.views) if (!keep.has(id)) { this.takeDown(v.view); this.views.delete(id); }
+    // The same thing may have been let in, or changed hands, since it went up.
+    for (const t of list) { const v = this.views.get(t.id); if (v) v.thing = t; }
     const me = this.game.me.at, far = (t: TownThing) => placeOf(t.spot)!.at.distanceToSquared(me);
     this.coming = list.filter((t) => placeOf(t.spot) && !this.views.has(t.id)).sort((a, b) => far(a) - far(b));
     // One new thing is there at once. A whole town of them comes a little at a time, the nearest first.
@@ -334,6 +336,7 @@ export class Making {
     if (!d) return;
     if (choice === 'keep') {
       const { offer } = d;
+      if (game.link.state === 'lost') { game.ui.line(lines.thing.away, 7); return; }
       // What you changed is not what they suggested. Then it goes up as your own, and the suggestion is answered with a no.
       if (offer) { delete d.offer; if (!d.mine && this.place.spot) game.placed(); game.answerOffer(!d.mine, offer.id); if (!d.mine) return; }
       if (kind === 'hat') game.link.send({ t: 'plonk-hat', thing: d.thing });

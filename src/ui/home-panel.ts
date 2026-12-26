@@ -7,6 +7,9 @@ export class HomePanel {
   readonly chalk = document.createElement('div');
   readonly notice = document.createElement('p');
   readonly go = document.createElement('button');
+  /** Next to it: the shortest way to something of your own. */
+  readonly make = document.createElement('button');
+  readonly row = document.createElement('div');
   constructor() {
     this.el.className = 'home-hud';
     this.pad.className = 'home-pad';
@@ -16,15 +19,16 @@ export class HomePanel {
     this.go.type = 'button';
     this.go.className = 'home-go';
     this.el.hidden = true;
-    this.el.append(this.go, this.chalk, this.pad, this.notice);
-    this.go.textContent = HOME_WORDS.go;
-    cut(this.go,'board',{bite:8});
+    this.make.type = 'button'; this.make.className = 'home-make'; this.row.className = 'home-row'; this.row.append(this.make, this.go);
+    this.el.append(this.row, this.chalk, this.pad, this.notice);
+    this.go.textContent = HOME_WORDS.go; this.make.textContent = HOME_WORDS.make;
+    cut(this.go,'board',{bite:8}); cut(this.make,'board',{bite:8,seed:3});
     const root = document.getElementById('ui')!;
     root.append(this.el);
     queueMicrotask(() => {
       const lamp = root.querySelector<HTMLElement>('.lamp-peg');
       if (lamp) new ResizeObserver(() => {
-        this.go.style.top = Math.max(64,lamp.getBoundingClientRect().bottom+6) + 'px';
+        this.row.style.top = Math.max(64,lamp.getBoundingClientRect().bottom+6) + 'px';
       }).observe(lamp);
     });
   }

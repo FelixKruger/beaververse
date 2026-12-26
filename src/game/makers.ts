@@ -103,7 +103,7 @@ export class Makers {
     // Every piece lands with a small knock.
     const n = Math.floor(Math.max(0, k) * t.thing.parts.length); if (n > this.heard && k < 1) this.g.ears.log(57 + ((n * 5) % 24), this.g.p3(s.view.group.position), 0.16); this.heard = n;
     if (s.t < APART + s.long + REST) return;
-    s.real.group.visible = true; s.view.group.removeFromParent(); s.view.dispose(); this.show = null; this.heard = 0;
+    s.real.group.visible = true; s.view.group.removeFromParent(); s.view.dispose(); this.show = null; this.heard = 0; this.g.ui.line('');
     this.turn = { until: this.g.clock + 26, at: this.g.me.at.clone() };
     this.g.done('knows-how');
   }
@@ -114,7 +114,7 @@ export class Makers {
     const s = spotOf(t.spot);
     if (s && !s.hangs) { const x = s.at[0] + Math.sin(s.yaw) * 2.7, z = s.at[2] + Math.cos(s.yaw) * 2.7; this.g.me.place(x, this.g.town.walk.floor(x, z, s.at[1] + 0.3).y, z, s.yaw + Math.PI); this.g.eye.yaw = s.yaw + Math.PI; }
     this.g.ui.line(waits ? W.keptWaits(t.thing.name) : W.kept(t.thing.name), 4.4); this.g.done('saw-made');
-    this.turn = null; this.proud = { until: this.g.clock + 40, at: this.g.me.at.clone(), from: this.g.clock + 4.6, name: t.thing.name, waits };
+    this.turn = null; this.proud = { until: this.g.clock + (matchMedia('(pointer: coarse)').matches ? 18 : 40), at: this.g.me.at.clone(), from: this.g.clock + 4.6, name: t.thing.name, waits };
   }
   private proud: { until: number; from: number; at: Vector3; name: string; waits: boolean } | null = null;
 

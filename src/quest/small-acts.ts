@@ -165,7 +165,7 @@ export class Snore extends Show implements Act {
 
 /** Which way the hive's door looks, and which way the road comes. */
 const DOOR = new Vector3(0.993, 0, 0.117), ROADWARDS = new Vector3(0.707, 0, -0.707), HOME = new Vector3(...HIVE), SILL = HOME.clone().addScaledVector(DOOR, 0.66).add(new Vector3(0, -0.18, 0));
-const BEES = 9, QUEUE = 1.9, EACH = 0.4, LAST = 1.1, MOVED_IN = QUEUE + EACH * BEES + LAST;
+const ROOT = here('great-maple/start'), BEES = 9, QUEUE = 1.9, EACH = 0.4, LAST = 1.1, MOVED_IN = QUEUE + EACH * BEES + LAST;
 /** The swarm. When you walk on and on, your feet want to run. At the maple they line up in front of a hive, as slowly as they came, and go in one by one. */
 export class Bees extends Show implements Act {
   private walked = 0;
@@ -184,6 +184,8 @@ export class Bees extends Show implements Act {
   private bump = 0;
   /** Until when the picture is ours. It is over sooner when you let go and walk on. */
   private look = -1;
+  /** Until when a swarm that comes to rest here is the one I brought. */
+  private mine = -1;
   private idle = false;
   private wait = -1;
   private readonly voice = new Vector3();
@@ -240,14 +242,15 @@ export class Bees extends Show implements Act {
   }
   /** Where the room says the swarm is: with somebody, or left at the maple by whoever walked it there. */
   private follow(d: Drawn): void {
-    const s = d.v.now, near = Math.hypot(d.at.x - HOME.x, d.at.z - HOME.z) < 19;
-    if (this.was === 'held' && s.s === 'rest' && near) { this.t = 0; this.inside = 0; this.resting = JSON.stringify(s); this.from.length = 0; for (let i = 0; i < BEES; i++) this.from.push(new Vector3(Math.sin(i * 2.4) * 0.66, 1 + i * 0.096, Math.cos(i * 2.4) * 0.66).applyAxisAngle(UP, d.group.rotation.y).add(d.group.position)); }
+    const s = d.v.now, near = s.s === 'rest' && Math.hypot(s.at[0] - ROOT[0], s.at[2] - ROOT[2]) < 12.5;
+    // Walked there or chased there, they move in. Whoever comes by later finds them at home.
+    if (near && this.was !== 'rest') { this.t = this.was ? 0 : MOVED_IN + 1; this.inside = this.was ? 0 : BEES; if (this.p.time < this.mine) this.look = this.p.time + MOVED_IN + 2.2; this.resting = JSON.stringify(s); this.from.length = 0; for (let i = 0; i < BEES; i++) this.from.push(new Vector3(Math.sin(i * 2.4) * 0.66, 1 + i * 0.096, Math.cos(i * 2.4) * 0.66).applyAxisAngle(UP, d.group.rotation.y).add(d.group.position)); }
     this.was = s.s;
     if (this.t >= 0 && JSON.stringify(s) !== this.resting) { this.t = -1; this.resting = ''; }
     if (this.t >= 0) { d.group.visible = false; this.voice.copy(SILL).add(new Vector3(0, -0.2, 0)); } else this.voice.copy(d.at);
   }
   where(who: string): Vector3 | null { return who === 'bees' && this.voice.lengthSq() ? this.voice : null; }
-  happened(q: Quest, m: { say: string }): void { if (q.id === 'bees' && m.say === 'done') { this.look = this.p.time + MOVED_IN + 2.6; this.wait = this.p.time + 1.5; this.idle = false; } }
+  happened(q: Quest, m: { say: string }): void { if (q.id === 'bees' && m.say === 'done') { this.mine = this.p.time + 6; if (this.t >= 0 && this.t < 1) this.look = this.p.time + MOVED_IN + 2.2; this.wait = this.p.time + 1.5; this.idle = false; } }
   shot(tall: boolean): Shot | null {
     if (this.p.time > this.look || this.t < 0 || !this.hive || this.p.me.at.distanceTo(HOME) > 24) return null;
     // From low on the road: the hive, the line in front of it, and you underneath, looking up.

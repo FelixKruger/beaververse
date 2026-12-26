@@ -67,6 +67,14 @@ test('whoever only passes through leaves nothing behind; whoever finishes someth
   assert.deepEqual(t.rows.filter((k) => k.startsWith('quest:')), [`quest:${p.me.id}`]); assert.ok(r.ledger.world.people[p.me.id]);
 });
 
+test('an open quest outlives a town that is switched off, for people the town knows, at one page in four minutes', () => {
+  const t = new Town(), r = t.room(), p = t.come(r, 'z'); t.fish(r, 'z'); t.pass(70_000); t.rows = [];
+  assert.equal(r.handle('z', { t: 'quest', do: 'accept', id: 'bees' } as never), null);
+  t.pass(300_000); const written = t.rows.filter((k) => k === `quest:${p.me.id}`).length; assert.ok(written === 1 || written === 2, `${written} pages`);
+  // Nobody left, nothing was closed: the power went.
+  assert.ok(JSON.parse(t.store.privateGet(`quest:${p.me.id}`)!).on.bees, 'the bees are still in the book');
+});
+
 test('being forgotten takes the name of your AI along', () => {
   const t = new Town(), r = t.room(), key = 'a'.repeat(22), p = t.come(r, 'a', { key, name: 'Annabel' });
   const thing = { v: 1, kind: 'thing', name: 'A stool', parts: [{ s: 'rod', p: [0, 0.25, 0], z: [0.4, 0.5, 0.4], c: '#c9803a' }], habits: [] };

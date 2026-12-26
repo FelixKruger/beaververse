@@ -94,7 +94,7 @@ export const lines = {
     by: (name: string, mine: boolean, who?: string) => (mine ? `${name}. You made this.` : `${name}${who ? `, by ${who}` : ''}.`),
     change: 'Change it', copy: 'Copy to my island', poke: 'Poke it', report: 'Hide and report',
     waiting: 'Only you see this until it is checked.',
-    kept: 'Placed. It stays here after you leave.', waits: 'Placed. You can see it now. Others can once it is checked.', copied: 'Copied for your island. Sail there and stand still to place it.', reported: 'Hidden from you. Sent for a second look.', noIsle: 'Start an island first, at the dock or in Pockets.',
+    kept: 'Placed. It stays here after you leave.', waits: 'Placed. You can see it now. Others can once it is checked.', copied: 'Copied for your island. Sail there and stand still to place it.', away: 'The town is not answering right now. What you made is still here: try again in a moment.', reported: 'Hidden from you. Sent for a second look.', noIsle: 'Start an island first, at the dock or in Pockets.',
   },
   make: {
     title: (asks: string) => asks === 'anything you like' ? 'What should stand here? Say it in a few words.' : `What do you want to make? One idea: ${asks}.`,

@@ -365,9 +365,9 @@ body.shaping-earth #ui .low:not(:has(.note)) { bottom: calc(6rem + var(--sab)) !
   #ui .sheet > header { padding: 0 .6rem 0 1.5rem; }
   #ui .compose { padding-inline: 1.05rem; }
   /* With a sketch to look at, the paper keeps as low as it can. */
-  #ui .compose.noted h2 { display: none; }
-  #ui .compose.noted header { position: absolute; right: .9rem; top: .55rem; z-index: 1; }
-  #ui .compose.noted .field { margin: .2rem min(2.7rem, 15%) 0 0; }
+  #ui .compose.noted:has(.choices > *) h2 { display: none; }
+  #ui .compose.noted:has(.choices > *) header { position: absolute; right: .9rem; top: .55rem; z-index: 1; }
+  #ui .compose.noted:has(.choices > *) .field { margin: .2rem min(2.7rem, 15%) 0 0; }
   #ui .compose footer { flex-wrap: wrap; gap: .3rem .6rem; }
   #ui .compose .tip { order: 3; flex-basis: 100%; text-align: left; }
   #ui .compose footer > :last-child { margin-left: auto; }
@@ -600,7 +600,9 @@ body.shaping-earth #ui .low:not(:has(.note)) { bottom: calc(6rem + var(--sab)) !
 body.building-home #ui :is(#grip,.stick,.jump,.low) { display:none; }
 body.building-home #ui .light-target { z-index:6; }
 #ui .home-hud :is(button,input,select) { pointer-events:auto; font:inherit; min-height:44px; color:inherit; }
-#ui .home-go { position:absolute; left:max(.95rem,calc(var(--sal) + .5rem)); top:68px; padding:0 .95rem; isolation:isolate; }
+#ui .home-row { position:absolute; left:max(.95rem,calc(var(--sal) + .5rem)); top:68px; display:flex; gap:.5rem; }
+#ui .home-row[hidden] { display:none; }
+#ui .home-row button { position:relative; padding:0 .95rem; isolation:isolate; white-space:nowrap; }
 #ui .home-pad { position:absolute; right:max(12px,var(--sar)); bottom:max(12px,var(--sab)); width:min(384px,calc(100% - 24px)); max-height:48dvh; overflow:auto; padding:12px 14px; pointer-events:auto; background:repeating-linear-gradient(178deg,#f6b9630a 0 1px,transparent 2px 5px),linear-gradient(#754527,#41241a); border:3px ridge #ce9354; border-radius:5px 12px 5px 10px; box-shadow:inset 0 0 0 3px #371d11,0 5px #2f1b14,0 9px 20px #160e1180; }
 #ui .home-pad p { font:500 1rem/1.25 var(--plain); margin:5px 3px; }
 #ui .home-pad button { position:relative; isolation:isolate; padding:6px 12px; }
@@ -625,7 +627,8 @@ body.building-home #ui .light-target { z-index:6; }
   #ui .home-pad button { padding:4px 9px; }
   #ui .home-tabs button { font-size:.85rem; padding:4px; }
   #ui .home-shelf button { padding:0 1px 4px; }
-  #ui .home-go { left:max(.55rem,var(--sal)); font-size:.93rem; }
+  #ui .home-row { left:max(.55rem,var(--sal)); gap:.3rem; }
+  #ui .home-row button { font-size:.93rem; padding:0 .7rem; }
 }
 /* A moment to look at. What is said stays, and the one thing that can be done. */
 #ui > * { transition: opacity .3s; }

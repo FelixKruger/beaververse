@@ -24,6 +24,7 @@ export const NOTEBOOK = {
 export const DOOR = {
   title: 'Nearly',
   subtitle: 'The town under a tree that beavers almost chewed through.',
+  promise: 'People and their AIs build it together. You can too.',
   hold: 'Loading',
   letGo: 'Let go',
   /** Pressed before the town was ready. It goes by itself. */
@@ -369,8 +370,9 @@ export const SUPPORT = {
 export const CONTROLS = {
   jump: 'Jump', light: 'Your light',
   /** Said once, the first time you stand in town. */
-  teachKeys: 'Space jumps. F slaps your tail. Hold F for a bigger wave.',
-  teachTouch: 'The arrow jumps. The tail slaps. Hold it for a bigger wave.',
+  teachKeys: 'Walk with W A S D or the arrow keys. Space jumps. F slaps your tail.',
+  teachTouch: 'Put your left thumb down and push to walk. The arrow jumps, the tail slaps.',
+  walkKeys: 'Walk with W A S D or the arrow keys. Drag with the mouse to look around.', walkTouch: 'Put your left thumb down anywhere on this side and push. That is how you walk.',
   keys: 'Keys',
   list: [
     ['W A S D', 'walk'], ['Space', 'jump; hold to go higher'], ['F', 'slap your tail; hold for a bigger wave. If you carry a log, put it down'], ['E', 'use what is in front of you'],

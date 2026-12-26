@@ -52,14 +52,14 @@ canvas{display:block;touch-action:none}
 @media (prefers-reduced-motion:reduce){.held #grip .shiver,#ui #grip .jets path{animation:none}.unready.nearly #grip .charge{animation-duration:12s}#grip .log,#grip .paw{transition:none}}
 .door-title{position:absolute;left:1rem;right:1rem;top:max(7vh,env(safe-area-inset-top));text-align:center;text-shadow:0 2px 10px #000}
 .door-title::before{content:"";position:absolute;z-index:-1;inset:-9rem -20vw -6rem;background:linear-gradient(#0b090ce6 0,#0b090ccc 45%,#0b090c66 72%,transparent)}
-.door-title h1{font:500 clamp(2rem,6vmin,3.5rem)/1.1 var(--speak);margin:0 0 .4rem}.door-title p{margin:0;text-wrap:balance}
+.door-title h1{font:500 clamp(2rem,6vmin,3.5rem)/1.1 var(--speak);margin:0 0 .4rem}.door-title p{margin:0;text-wrap:balance}.door-title .promise{margin-top:.35rem;color:#ffcf83;font-size:1.12em}
 .door #grip .paw{opacity:1;transform:none}
 </style>
 </head>
 <body>
 <canvas id="world"></canvas>
 <div id="ui" class="door unready">
-  <div class="door-title"><h1>Nearly</h1><p>The town under a tree that beavers almost chewed through.</p></div>
+  <div class="door-title"><h1>Nearly</h1><p>The town under a tree that beavers almost chewed through.</p><p class="promise">People and their AIs build it together. You can too.</p></div>
   <button id="grip" type="button">
     <svg class="end" viewBox="0 0 200 200" aria-hidden="true">
       <defs><mask id="teeth"><circle cx="100" cy="100" r="98" fill="none" stroke="#fff" stroke-width="9" pathLength="140" stroke-dasharray="3.2 1.8"/></mask></defs>

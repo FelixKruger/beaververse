@@ -151,6 +151,7 @@ export class Game {
   private pressing = false;
   private firstFall = false;
   private flights = 0;
+  private walkHint = Infinity;
   private landedAt = 0;
   private still = 0;
   private sentAt = 0;
@@ -282,7 +283,7 @@ export class Game {
       bell: (s) => this.ring(s), splash: (at, size) => { this.town.pond.splash(at.x, at.z, size); this.ears.splash(this.p3(at), size); }, hat: () => this.making.tossHat(),
     });
     this.making = new Making(this);
-    this.homes.onGo = () => this.open('build');
+    this.homes.onGo = () => this.open('build'); this.homes.onMake = () => this.contributions.act('thing');
     this.sailing = new Sailing(this);
     this.sign = new SignBoard();
     this.flopJudges = new FlopJudges();
@@ -710,7 +711,7 @@ export class Game {
         break;
       }
       case 'kept': this.kept(m.what, m.id); break;
-      case 'no': if (m.out) { this.turnedAway(m.why, m.out); break; } this.ui.line(m.why, 6); if (m.what === 'leak') this.leak.refused(); this.making.refused(m.what); if (m.what === 'thing') this.morning.placed('town',false); if (m.what === 'log') { this.sent = null; this.ears.creak(this.p3(this.me.at), 0.5); } break;
+      case 'no': if (m.out) { this.turnedAway(m.why, m.out); break; } if (m.what === 'ping') break; this.ui.line(m.why, 6); if (m.what === 'leak') this.leak.refused(); this.making.refused(m.what); if (m.what === 'thing') this.morning.placed('town',false); if (m.what === 'log') { this.sent = null; this.ears.creak(this.p3(this.me.at), 0.5); } break;
       case 'thing': this.things = [...this.things.filter((t) => t.spot !== m.thing.spot), m.thing]; this.making.setThings(this.things); break;
       case 'gone': this.things = this.things.filter((t) => t.id !== m.id); this.rim = this.rim.filter((l) => l.id !== m.id); this.making.setThings(this.things); this.town.pond.setRim(this.rim); if (this.making.hatId === m.id) this.making.setHat(null); break;
       case 'hat': this.making.setHat(m.hat); break;
@@ -802,7 +803,7 @@ export class Game {
   get hasFlown(): boolean { return this.flights > 0 && !this.me.inAir && this.time - this.landedAt > 5; }
   /** Nothing is asked, held, open or said just now. */
   readonly makers = new Makers(this);
-  get quietNow(): boolean { return this.phase === 'town' && !this.nest?.aloft && !this.asking && !this.panel && !this.chew && !this.carried && !this.making.active && !this.ui.busy && !this.lightSays && !this.lead && !this.stare && this.me.state === 'free' && !this.morning.greeting && !this.flopJudges.watching; }
+  get quietNow(): boolean { return this.phase === 'town' && !this.nest?.aloft && !this.asking && !this.panel && !this.chew && !this.carried && !this.making.active && !this.ui.busy && !this.lightSays && !this.current && !this.lead && !this.stare && this.me.state === 'free' && !this.morning.greeting && !this.flopJudges.watching && !this.makers.busy && !this.makers.card(); }
   /** Seconds since somebody turned the view by hand. */
   get lookIdle(): number { return this.input.sinceLook; }
   /** Not right yet: back between the teeth with it. */
@@ -939,8 +940,10 @@ export class Game {
     this.ui.prompt(this.promptOf(i));
   }
   private promptOf(i: Interest): Prompt { return { key: i.id, text: i.text, small: i.small, choices: i.choices, at: this.screen(i.at, 1.5) }; }
-  private pick(choice: string): void { const i = this.current; if (!i) return; this.ears.ui('tap'); this.note(i.kind); this.show(null); this.dismissed.set(i.id, this.time + 1.2); i.pick(choice); }
-  dismiss(): void { if (this.asking) { this.dropQuestion(); return; } if (this.current) this.dismissed.set(this.current.id, this.time + 90); this.show(null); }
+  private pick(choice: string): void { const i = this.current; if (!i) return; this.ears.ui('tap'); this.note(i.kind); this.show(null); this.dismissed.set(i.id, this.time + 1.2); this.refusing = i.choices.find((c) => c.id === choice)?.quiet ? i.id : null; i.pick(choice); this.refusing = null; }
+  /** The card that somebody is saying no to at this moment. It has left the page already, and it stays away for a while. */
+  private refusing: string | null = null;
+  dismiss(): void { if (this.asking) { this.dropQuestion(); return; } const id = this.current?.id ?? this.refusing; if (id) this.dismissed.set(id, this.time + 90); this.show(null); }
 
   /** Tapping something in the world is the same as walking up to it, if it is not too far. */
   private point(x: number, y: number): void {
@@ -1243,7 +1246,11 @@ export class Game {
     if (!this.taught && this.phase === 'town' && !this.me.inAir && !this.me.inWater && !this.ui.busy && !this.chew && !this.making.active) {
       this.taught = true;
       if(!this.save.done.includes('jump-key') || !this.save.done.includes('tail-key')) this.ui.line(matchMedia('(pointer: coarse)').matches ? CONTROLS.teachTouch : CONTROLS.teachKeys, 9);
+      this.walkHint = this.time + 24;
     }
+    // Whoever has still not taken a step may not know how.
+    const push = this.input.axis; if (Math.hypot(push.x, push.y) > 0.3) this.walkHint = Infinity;
+    if (this.time > this.walkHint && this.quietNow) { this.walkHint = this.time + 45; this.ui.line(matchMedia('(pointer: coarse)').matches ? CONTROLS.walkTouch : CONTROLS.walkKeys, 9); }
     if (!this.chew && !this.making.active) {
       const { me } = this;
       this.ui.jump(this.nest?.jumpLabel ?? this.feet.jumpLabel);
@@ -1289,10 +1296,12 @@ export class Game {
     this.stare = null;
     if (me.sitting) { const s = eye.follow(me.at, this.town.walk, 0.8); return { ...s, hold: 2.5 }; }
     // On a stump the pond frames itself: ring, victim, bell and tree in one line.
-    const near = this.phase === 'town' && !this.nest?.baited && this.pondSide();
+    const near = this.phase === 'town' && (!this.nest?.baited || this.stillFor > 4) && this.pondSide();
     if (near && this.input.sinceLook > 3.5) {
       const south = near === 'A', z = south ? 1 : -1, lift = Math.max(0, me.at.y - 1.4) * 0.4;
       eye.settle(south ? Math.PI : 0, dt, 1.6, 0.18);
+      // In the water, close to the stones: look over them, or nobody is to be seen.
+      if (me.inWater && me.at.z * z > 4.5) return { at: new Vector3(me.at.x * 0.6, 6.4, z * (tall ? 19 : 17.2)), to: new Vector3(me.at.x * 0.3, tall ? 3.4 : 3, south ? -10 : 10), hold: 2.2, wide: tall ? 0 : 4 };
       return { at: new Vector3(me.at.x * 0.25, 3.7 + lift, z * (tall ? 17 : 14.6)), to: new Vector3(south ? 0.9 : 0, south ? 6.3 + lift * 1.4 : 4 + lift, south ? -20 : 18), hold: 3.4, wide: tall ? 0 : 5 };
     }
     if (this.input.sinceLook > 1.6 && me.speed > 1.5 && !me.inAir) eye.settle(me.yaw, dt, 1.15);
@@ -1497,7 +1506,8 @@ export class Game {
     }
     if (this.says) { if (this.says.until < this.time) this.says = null; else add('me', this.me.at, 1.6, '', 'person', this.says.text, false, true); }
     if (this.phase === 'town' && !this.nest?.aloft) this.makers.tags((id, at, up, name, kind) => add(id, at, up, name, kind));
-    if (this.lightSays) add('light', this.light.group.position, 0.28, this.agent.state === 'here' ? this.agent.name ?? '' : '', 'companion', this.lightSays.text, this.agent.state === 'here', true);
+    // A card that waits for an answer comes first. Only somebody's own agent may speak beside it.
+    if (this.lightSays && (this.agent.state === 'here' || (!this.current && !this.makers.busy))) add('light', this.light.group.position, 0.28, this.agent.state === 'here' ? this.agent.name ?? '' : '', 'companion', this.lightSays.text, this.agent.state === 'here', true);
     const speech = this.flopJudges.speech;
     if (speech && this.phase === 'town' && speech.at.distanceTo(cam) < 23) {
       const p = this.screen(speech.at, 0);

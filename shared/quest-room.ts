@@ -93,6 +93,8 @@ const newRow = (): Row => ({ v: 1, props: {}, marks: {}, fires: [], lamp: null, 
 const PLONKS = { knock: { beats: [0, 1, 3], name: 'Old Plonk' }, echo: { beats: [0, 1, 2, 3], name: 'nobody yet' } };
 export const DAM_LOGS = 52, LOGS_A_DAY = 3, LOGS_A_HOUSE = 9;
 /** A notebook and the valley are each written at most this often, and one home may fill so many pages in a day. */
+/** An open quest is worth a page of its own now and then, for people the town already writes about: a restart takes everything that is only in memory. */
+const OPEN_MS = 240_000;
 export const PAGE_MS = 60_000, PAGES_A_HOUSE = 2000;
 /** What somebody from a friends' room is called outside it. */
 const SOMEBODY = 'a beaver';
@@ -681,7 +683,7 @@ export class Quests {
     if (now - this.last >= 100 || now < this.last) {
       const before = this.last;
       this.last = now;
-      for (const w of this.people.values()) { for (const h of w.hands) { const p = this.props.get(h); if (p?.rule.trouble === 'burns') this.burn(w, p, Math.min(400, now - before), now, 0); } this.look(w, now); if (w.owed && now - w.kept >= PAGE_MS) { w.kept = now; this.keep(w, now); } }
+      for (const w of this.people.values()) { for (const h of w.hands) { const p = this.props.get(h); if (p?.rule.trouble === 'burns') this.burn(w, p, Math.min(400, now - before), now, 0); } this.look(w, now); if (w.owed ? now - w.kept >= PAGE_MS : w.dirty && now - w.kept >= OPEN_MS && Object.keys(w.log.on).length && (w.host.known?.() ?? true)) { w.kept = now; this.keep(w, now); } }
       for (const p of [...this.props.values()]) this.mind(p, now);
       if (this.door && this.door - now < 20_000) {
         // Never shut on anybody.

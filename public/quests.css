@@ -74,7 +74,8 @@
 #ui .map-card .peg { flex: none; }
 
 @media (max-width: 760px) {
-  #ui .guide { top: calc(max(.8rem, var(--sat) + .4rem) + 3.7rem); max-width: calc(100vw - 2rem); padding: .4rem .95rem .5rem; }
+  /* Under both rows of buttons. */
+  #ui .guide { top: calc(max(.8rem, var(--sat) + .4rem) + 6.9rem); max-width: calc(100vw - 2rem); padding: .4rem .95rem .5rem; }
   #ui .guide p { font-size: 1.0625rem; }
   #ui.outside .wave-peg { display: none; }
   #ui .zone-name { top: 24%; }

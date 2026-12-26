@@ -47,7 +47,7 @@ export class Link {
     this.hello = hello; this.hear = hear; this.change = change;
     const url = townUrl();
     if (url) this.dial(url); else void this.alone();
-    setInterval(() => { this.send({ t: 'ping', at: Date.now() }); }, 4000);
+    setInterval(() => { this.send({ t: 'ping', at: Date.now() }); if (url && this.state === 'live' && Date.now() - this.heardAt > 20_000) this.back(url); }, 4000);
     // A phone puts a page to sleep while another app is open, and the line often dies meanwhile without anybody saying so.
     if (typeof document !== 'undefined' && 'addEventListener' in document) document.addEventListener('visibilitychange', () => { if (!document.hidden && url) this.back(url); });
   }
@@ -121,7 +121,7 @@ export class Link {
     const s = new WebSocket(url);
     let open = false;
     const slow = setTimeout(() => { if (!open) s.close(); }, 3500);
-    s.onopen = () => { open = true; clearTimeout(slow); this.socket = s; this.tries = 0; s.send(JSON.stringify({ t: 'hello', v: PROTOCOL, ...this.hello } satisfies ToRoom)); this.set('live'); };
+    s.onopen = () => { open = true; clearTimeout(slow); this.heardAt = Date.now(); this.socket = s; this.tries = 0; s.send(JSON.stringify({ t: 'hello', v: PROTOCOL, ...this.hello } satisfies ToRoom)); this.set('live'); };
     s.onmessage = (e) => { if (this.socket !== s) return; try { this.take(JSON.parse(String(e.data)) as ToYou); } catch (err) { console.error('unreadable message', err); } };
     s.onclose = () => {
       clearTimeout(slow);

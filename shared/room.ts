@@ -36,6 +36,7 @@ import { readThing } from './thing.ts';
 import type { Thing } from './thing.ts';
 import type { Ruling, Sharing } from './ruling.ts';
 import { keepRuling, wishFor } from './town-decisions.ts';
+import { rng } from './noise.ts';
 import { friendlyName, hasBadWords, hasLink, isFriendlyName, readLine, readName } from './words.ts';
 
 export { AWAY, PLONK, isleWords, newId, newKey, sha256, thingSize, tooBig } from './small.ts';
@@ -849,7 +850,7 @@ export class Room {
       const hash = sha256(key);
       // The tag is public and short, so a patient stranger could craft a key that lands on somebody else's. Then they get another.
       const id = this.ledger.visitorTag(key) ?? newId('b');
-      keeper = { id, hash, name: friendlyName(this.random), chosen: false, coat: PLAIN_COAT, mark: 1 + parseInt(hash.slice(13, 17), 16) % 999, slapped: false, seen: 0, logs: 0 };
+      keeper = { id, hash, name: friendlyName(rng(parseInt(sha256(id).slice(0, 8), 16))), chosen: false, coat: PLAIN_COAT, mark: 1 + parseInt(hash.slice(13, 17), 16) % 999, slapped: false, seen: 0, logs: 0 };
     }
     const wanted = h.name === null || h.name === undefined || h.name === keeper.name ? null : readName(h.name), coat = readCoat(h.coat) ?? keeper.coat;
     const name = wanted?.ok ? wanted.name : keeper.name, chosen = wanted?.ok ? !isFriendlyName(name) : keeper.chosen;

@@ -94,7 +94,7 @@ export class ValleyMap {
     const by = (k: number, label: string, sign: string) => cut(h('button', { type: 'button', class: 'slip', 'aria-label': label, onclick: () => { this.zoomTo(this.zoom * k); } }, sign), 'card');
     this.box = h('div', { class: 'map-box' }, this.canvas, this.names, this.pins, h('div', { class: 'map-zoom' }, by(1.5, W.closer, '+'), by(1 / 1.5, W.further, '\u2212'), cut(h('button', { type: 'button', class: 'slip', 'aria-label': W.you, onclick: () => { const you = this.read().pins.find((p) => p.kind === 'you'); if (you) { this.x = you.x; this.z = you.z; this.draw(); } } }, '\u25CE'), 'card')), this.card);
     const { box } = this;
-    box.addEventListener('pointerdown', (e) => { if ((e.target as Element).closest('button')) return; box.setPointerCapture(e.pointerId); this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY }); this.moved = 0; });
+    box.addEventListener('pointerdown', (e) => { if ((e.target as Element).closest('button')) { this.pressed = true; addEventListener('pointerup', () => setTimeout(() => { this.pressed = false; }, 0), { once: true }); return; } box.setPointerCapture(e.pointerId); this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY }); this.moved = 0; });
     box.addEventListener('pointermove', (e) => {
       const was = this.touches.get(e.pointerId); if (!was) return;
       const others = [...this.touches].filter(([id]) => id !== e.pointerId).map(([, p]) => p), dx = e.clientX - was.x, dy = e.clientY - was.y;
@@ -102,7 +102,7 @@ export class ValleyMap {
       this.x -= (dx / this.zoom) * (others.length ? 0.5 : 1); this.z -= (dy / this.zoom) * (others.length ? 0.5 : 1); this.moved += Math.hypot(dx, dy);
       this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY }); this.draw();
     });
-    for (const t of ['pointerup', 'pointercancel']) box.addEventListener(t, (e) => { this.touches.delete((e as PointerEvent).pointerId); if (t === 'pointerup' && this.moved < 7) this.pick(null); });
+    for (const t of ['pointerup', 'pointercancel']) box.addEventListener(t, (e) => { const mine = this.touches.delete((e as PointerEvent).pointerId); if (mine && t === 'pointerup' && this.moved < 7) this.pick(null); });
     box.addEventListener('wheel', (e) => { e.preventDefault(); this.zoomTo(this.zoom * Math.exp(-e.deltaY * 0.0016)); }, { passive: false });
     new ResizeObserver(() => this.draw()).observe(box);
   }
@@ -119,7 +119,9 @@ export class ValleyMap {
     return [this.box];
   }
   /** Somebody walked, or a door opened. */
-  refresh(): void { if (this.box.isConnected) this.draw(); }
+  refresh(): void { if (this.box.isConnected && !this.pressed) this.draw(); }
+  /** A finger or the mouse is down on one of its buttons. */
+  private pressed = false;
 
   private pick(id: string | null): void {
     this.picked = id;

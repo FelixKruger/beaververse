@@ -1,7 +1,7 @@
 {
   "v": 1,
   "kind": "hat",
-  "name": "Do not throw, nesting",
+  "name": "A hat with a nest on it",
   "by": "The first builders",
   "parts": [
     {"s":"ring","p":[0,0.1,0],"z":[0.86,0.22,0.82],"c":"#7a5a3c","m":"bark"},

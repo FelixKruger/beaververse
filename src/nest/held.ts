@@ -214,7 +214,7 @@ export class Held {
   /** The other button: down to the grass, and up again. */
   press(): boolean {
     if (!this.on || this.wind >= 0) return false;
-    if (this.state === 'in') { this.go('down'); return true; }
+    if (this.state === 'in') { this.go('down'); if (!this.g.save.done.includes('set-down')) { this.g.done('set-down'); this.g.ui.line(W.walkOff, 9); } return true; }
     if (this.state === 'down') { this.go('in'); return true; }
     return false;
   }

@@ -215,8 +215,9 @@ export class Me {
     this.holding = null;
     this.jumping = false;
     this.vel.y = launchSpeed(height);
-    // The column leans a little, towards the bell from the far side and home from the near one.
-    this.vel.z += this.at.z < 0 ? -0.55 : 0.35;
+    // The column leans a little towards the bell from the far side. On the near side it sets you down where you stood: on the stump, wave after wave.
+    if (this.at.z < 0) this.vel.z -= 0.55;
+    else { const [x, z] = stumpAt('A'), long = (2 * this.vel.y) / GRAVITY; if (Math.hypot(this.at.x - x, this.at.z - z) < 1.4) { this.vel.x += (x - this.at.x) / long; this.vel.z += (z - this.at.z) / long; } }
     this.leave();
     this.flail = true;
     this.on.launch();
