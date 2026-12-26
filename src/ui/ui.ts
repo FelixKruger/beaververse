@@ -63,10 +63,10 @@ export const createUi: CreateUi = (root, on) => {
   const measure = () => {
     const s = getComputedStyle(inset), px = (v: string) => parseFloat(v) || 0;
     area = { l: 10 + px(s.paddingLeft), t: 10 + px(s.paddingTop), r: innerWidth - 10 - px(s.paddingRight), b: innerHeight - 10 - px(s.paddingBottom) };
-    keep = [pegs, lamp, grip.el, jump].filter((e) => !e.hidden && e.offsetParent !== null).map((e) => { const b = e.getBoundingClientRect(); return { l: b.left - 8, t: b.top - 8, r: b.right + 8, b: b.bottom + 8 }; });
+    keep = [pegs, lamp, grip.el, jump, panels.chat.latest, root.querySelector<HTMLElement>('.home-row')].filter((e) => e !== null).filter((e) => !e.hidden && e.offsetParent !== null).map((e) => { const b = e.getBoundingClientRect(); return { l: b.left - 8, t: b.top - 8, r: b.right + 8, b: b.bottom + 8 }; });
   };
   const resized = new ResizeObserver(measure);
-  resized.observe(root); resized.observe(pegs); resized.observe(lamp); resized.observe(grip.el);
+  resized.observe(root); resized.observe(pegs); resized.observe(lamp); resized.observe(grip.el); resized.observe(panels.chat.latest);
   // Lines still have to be readable while you type, so they stand on top of the composer.
   new ResizeObserver(() => root.style.setProperty('--over', composer.el.offsetHeight ? `${composer.el.offsetHeight + 34}px` : '0px')).observe(composer.el);
 

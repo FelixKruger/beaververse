@@ -19,7 +19,7 @@ export const lines = {
     lift: 'Up there is a diving board, high over the pond.', liftSmall: 'Jump off and land on your belly. Three judges give you points.', up: 'Take me up', climb: 'I will hop up myself',
   },
   notNow: 'Not now',
-  madeIt: 'Your log stays here now. You find everything you made under Pockets, then Build something.',
+  madeIt: 'Your log stays here now. You find everything you made again under “What others made”, at the top left.',
   /** The first thing somebody is asked, once. */
   looks: { text: (n: string) => `You are ${n}.`, small: 'You can change your name, your colours and your hat. Later too: Pockets, then My name and looks.', yes: 'Change my looks', no: 'Fine like this' },
   sit: 'Sit down',

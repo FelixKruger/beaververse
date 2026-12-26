@@ -499,11 +499,12 @@ body.shaping-earth #ui .low:not(:has(.note)) { bottom: calc(6rem + var(--sab)) !
 #ui .chat-note { color: #792519; font-weight: 600; }
 #ui .chat-note:empty { display: none; }
 #ui .phrases .slip { padding-inline: 12px; font-size: 1rem; }
-#ui .chat-latest { position: absolute; left: max(16px,var(--sal)); top: calc(var(--sat) + 16px); max-width: min(26rem, 48vw); padding: 8px 12px; background: #251911ed; color: var(--cream); border-radius: 8px; pointer-events: none; font: 1rem/1.3 var(--plain); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+/* Under the two rows of buttons, and on a phone under the line of a quest too. */
+#ui .chat-latest { position: absolute; left: max(16px,var(--sal)); top: calc(var(--sat) + 122px); max-width: min(26rem, 48vw); padding: 8px 12px; background: #251911ed; color: var(--cream); border-radius: 8px; pointer-events: none; font: 1rem/1.3 var(--plain); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 #ui .chat-latest b { color: #ffd690; margin-right: 4px; }
 #ui:not(.hud) .chat-latest, #ui.reading .chat-latest, #ui.composing .chat-latest { display: none; }
 @media (max-width: 760px) {
-  #ui .chat-latest { top: calc(var(--sat) + 84px); max-width: calc(100vw - 32px); }
+  #ui .chat-latest { top: calc(var(--sat) + 196px); max-width: calc(100vw - 32px); }
   #ui.typing .chat-log { height: 112px; }
 }
 
