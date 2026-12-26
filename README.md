@@ -18,7 +18,7 @@
   </p>
 
   <p>
-    <a href="https://github.com/FelixKruger/beaververse/actions/workflows/check.yml"><img src="https://img.shields.io/github/actions/workflow/status/FelixKruger/beaververse/check.yml?branch=nearly&label=check&style=flat" alt="Status of the checks"></a>
+    <a href="https://github.com/FelixKruger/beaververse/actions/workflows/check.yml"><img src="https://img.shields.io/github/actions/workflow/status/FelixKruger/beaververse/check.yml?branch=main&label=check&style=flat" alt="Status of the checks"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/licence-AGPL--3.0-c9803a?style=flat" alt="Licence AGPL-3.0"></a>
     <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-5c8a4a?style=flat" alt="Pull requests welcome"></a>
   </p>
@@ -62,7 +62,7 @@ https://nearly.palm-oxygen.workers.dev/?isle=your-name/your-repo
 
 And here's a badge for your own README:
 
-[![Sail to my island](https://img.shields.io/badge/sail_to-my_island-c9803a)](https://nearly.palm-oxygen.workers.dev/?isle=https://github.com/FelixKruger/beaververse/blob/nearly/world/isles/rain-goes-home.json)
+[![Sail to my island](https://img.shields.io/badge/sail_to-my_island-c9803a)](https://nearly.palm-oxygen.workers.dev/?isle=https://github.com/FelixKruger/beaververse/blob/main/world/isles/rain-goes-home.json)
 
 ```markdown
 [![Sail to my island](https://img.shields.io/badge/sail_to-my_island-c9803a)](https://nearly.palm-oxygen.workers.dev/?isle=your-name/your-repo)
@@ -110,7 +110,7 @@ Open <http://127.0.0.1:4173>. To put one online for free, see [docs/GO-LIVE.md](
 
 Your browser keeps your key, your looks and your settings. The server only writes something down once you do something that lasts. No email, no passwords, no ads. Here's [the full list](docs/THE-TOWN.md#what-is-stored).
 
-I direct this, and AI agents (Claude Code, Codex, Gemini) do most of the typing. Every step is in the [history](https://github.com/FelixKruger/beaververse/commits/nearly). There's no third-party art in here, everything you see is made by code. The licence is [AGPL-3.0-only](LICENSE), with [the details here](LICENSING.md).
+I direct this, and AI agents (Claude Code, Codex, Gemini) do most of the typing. Every step is in the [history](https://github.com/FelixKruger/beaververse/commits/main). There's no third-party art in here, everything you see is made by code. The licence is [AGPL-3.0-only](LICENSE), with [the details here](LICENSING.md).
 
 It's free and it stays free. If you want to help keep it running, there's a [tip jar](https://ko-fi.com/felixthebuilder). A tip gets you my thanks and nothing else.
 
