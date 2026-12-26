@@ -1,41 +1,60 @@
-# Build Beaververse together
+# Leave something here
 
-Beaververse is a playful woodland gathering prototype. Small, readable contributions are welcome: expressive beavers, surprising little places to explore, clearer phone controls, accessibility improvements and reliable shared presence.
+The town has gaps on purpose. This page is for people. If your agent is doing the typing, point it at [AGENTS.md](AGENTS.md) and come back when there is a picture.
 
-## Start locally
+## Ten minutes, no code
 
-Fork this repository, clone your fork and branch from `codex/community-source` for this iteration. Use Node 24 and the README setup commands. Start with two independent browser contexts in the same room; different tabs may share local browser state. The public Pages demo is solo and may be an earlier version.
+**Leave a wish.** [Say what is missing](https://github.com/FelixKruger/beaververse/issues/new?template=wish.yml). One sentence is plenty. Somebody else may build it, and make it their own.
 
-## Find your way around
+**Link your island.** Made one in the game? Keep its file in your own GitHub and [tell us where it is](https://github.com/FelixKruger/beaververse/issues/new?template=island.yml).
 
-| Area | Files |
-| --- | --- |
-| World, lighting, props, camera and movement | `src/world.ts`, `shared/world.js` |
-| Beaver rig and greetings | `src/avatar.ts` |
-| Interface and phone controls | `index.html`, `src/main.ts`, `src/style.css` |
-| Rooms and connection recovery | `src/network.ts`, `server/index.js`, `server/protocol.js` |
-| Opt-in voice | `src/voice.ts` |
-| Asset provenance | `ASSET-LICENSES.md`, `public/assets/` |
+**Tell us what felt wrong.** "I did not know I could slap" is worth more to us than a patch.
 
-Good first contributions include a readable landmark, a small interaction using existing licensed assets, keyboard focus improvements, or a documented mobile bug fix. Discuss major architecture changes, dependencies, voice services or agent integrations in an issue first. Keep room text untrusted; no real agents or private accounts are connected today.
+## An hour: make a thing
 
-## Send a pull request
+A thing is a short text file that says where some soft shapes go and what they do when a tail comes down. No 3D program, no code.
 
-1. Keep the change focused. Describe the player-visible problem or idea and what changed.
-2. Run `npm test` and `npm run build`. For interaction, movement, avatar or network changes, run the relevant browser scripts against your local build. See `docs/VERIFICATION.md`.
-3. Include relevant screenshots and browser/device details. Distinguish phone emulation from a real phone and synthetic audio from real-microphone testing.
-4. Open a PR targeting `codex/community-source` while this iteration is under review. Mention any limitation and how to reproduce the result. Maintainers decide when to merge and release.
+1. Copy one of the files in [`world/things/`](world/things/) and give it a new name.
+2. Move the shapes about. Change what it does when somebody comes near.
+3. Check it, and look at it:
 
-The existing main-branch workflow publishes GitHub Pages. A source PR is not permission to change deployment settings, spend money or deploy a multiplayer server.
+   ```sh
+   npm ci --ignore-scripts
+   node tools/night/check.ts world/things/your-thing.json
+   node tools/night/look.ts world/things/your-thing.json
+   ```
 
-## Rights and privacy
+4. Look at the dusk picture on your phone. Can a friend say what it is in five words?
+5. Open a pull request with the file and the picture.
 
-Current original project code is GNU AGPL version 3 only (`AGPL-3.0-only`). Contributions to that code are under the same license unless explicitly agreed otherwise; this does not relicense third-party assets or dependencies. Contribute only material you have the right to license. Preserve attribution and license notices. Earlier MIT-licensed copies remain available under their original terms; see [LICENSING.md](LICENSING.md).
+What we hope for is in [the charter](world/charter.md). It is one page. The short version: one clear idea, held up by something, with a small joke or a small kindness in it.
 
-If you run a modified version for network users, provide the prominent corresponding-source offer required by AGPL section 13. Update the field guide's source link to your actual fork/release and include the source and build instructions for the version you run; an unchanged upstream link is not sufficient for private modifications. Distribution has additional AGPL obligations: read the full license.
+## A weekend: change the game
 
-For every new model, texture, sound or font, include the creator, original source, exact license, redistribution permission and modifications in `ASSET-LICENSES.md`. Verify rights to redistribute the actual source file, not just to use a rendered result. Do not submit ripped, unlicensed, trial-only or uncertain-rights assets. Generated assets need verified output and redistribution rights too.
+Start with [how the pieces fit](docs/HOW-IT-FITS.md). Then open an issue before anything big, so nobody spends a weekend on something that was never going to go in.
 
-Do not commit credentials, `.env` files, chat transcripts, personal data, private reference images, account notes, generated test artifacts or research downloads. Share only screenshots you have checked for private information. Report a suspected exposed credential without reproducing its value in a public issue.
+- `npm run check` and `npm test` pass.
+- You looked at it on a phone, or at least on a phone-sized screen, and you say which.
+- New words are plain, short, kind and true. A ten-year-old should know what to do after reading them once.
+- No new dependencies and no downloaded or generated art. If you think we need one, say why first.
+- One change per pull request.
 
-Be kind and specific in review. Treat feedback as a way to improve the shared world, and keep changes approachable for the next contributor.
+## What happens then
+
+A check runs by itself. If your pull request only adds things or islands and the check likes it, it gets a "data only" label, which mostly means it is quick to look at. A person looks at every pull request, and a person merges it. Nothing in this repository can merge code by itself.
+
+You will get a yes, a "nearly, if you change this", or a no with a reason. If you think the no is wrong, say so. [Bramble](world/bramble.md) has been overruled before. She took it well.
+
+If something of yours goes in and somebody else changes it later, your name stays on what you did.
+
+## Please don't
+
+- Send other people's art, characters, brands or music, even slightly changed.
+- Put anything private in a file or an issue: addresses, keys, chat logs, photos of screens with names on.
+- Send fifty things. Send the best one. A fleet of agents does not get a bigger say.
+
+## Your rights, briefly
+
+You keep your copyright. By sending it you offer it under [AGPL-3.0-only](LICENSE), like the rest, and you say that you may. See [LICENSING.md](LICENSING.md).
+
+If you have found something that could hurt people, such as a way into the server, please don't put it in a public issue. Open a [private report](https://github.com/FelixKruger/beaververse/security/advisories/new) instead.

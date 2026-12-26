@@ -1,0 +1,397 @@
+{
+  "v": 1,
+  "help": {
+    "what": "One island in the Beaververse. Change anything, commit it, sail back. Whatever is missing or unreadable is filled in or left out.",
+    "name": "Up to 40 letters. Painted on the board at the jetty.",
+    "seed": "Any whole number. The same number always grows the same coast.",
+    "land": "shape: round, ring, spire, scatter, crescent, terrace, cloud. size: 14 to 70 metres from the middle to the shore. height: 1 to 40. color: what grows on it.",
+    "sky": "hour: 0 late gold, 0.3 low sun, 0.5 dusk, 0.72 night, 0.92 morning. tint: #ffffff leaves the light alone. stars: 0 to 1. Above 0.7 there is a moon.",
+    "air": "gravity: 0.15 to 2, and 1 is normal. wind: 0 to 2. mist: 0 to 1.",
+    "falls": "what: nothing, rain, leaves, petals, snow, stars, bubbles, lanterns. way: down, up, sideways. amount: 0 to 1.",
+    "water": "level: -3 to 12 metres. Raise it and the island drowns, trees and all. color: the shallows.",
+    "trees": "kind: broad, pine, blossom, willow, mushroom, crystal, none. color: the leaves. count: 0 to 60.",
+    "keep": "Trees that stay whatever else changes, as [x, z].",
+    "things": "Up to 200. at: [x, y, z] in metres from the middle, x east, z south. y 0 stands on the ground or floats. A higher y hangs that far above the lake. Below 0 sinks it in. yaw: which way it faces, in radians. size: 0.3 to 4. thing.parts: up to 40, each { s: shape, p: [x, y, z], z: [width, height, depth], r: [degrees], c: colour, m: stuff, limb: 0 to 7 }. shapes: ball, egg, block, cone, rod, ring, cup, leaf, cloth, wedge, star, drop. stuff: wood, bark, stone, moss, cloth, glow, brass, fur, leaf, clay. thing.habits: up to 6, each { on: wave | slap | near | touch | night | always, do: note | glow | hop | spin | sway | spit | puff | open, n: a MIDI note or a strength 0 to 1, wait: beats, limb }.",
+    "door": "me, link, open. me: nobody else. link: whoever has the link. open: a light on the town lake."
+  },
+  "name": "The rain goes home",
+  "seed": 31,
+  "land": { "shape": "scatter", "size": 46, "height": 7, "color": "#5f8f52" },
+  "sky": { "hour": 0.5, "tint": "#ffd6e2", "stars": 0.6 },
+  "air": { "gravity": 0.45, "wind": 0.35, "mist": 0.35 },
+  "falls": { "what": "rain", "way": "up", "amount": 0.95 },
+  "water": { "level": 0, "color": "#1c8d9c" },
+  "trees": { "kind": "willow", "color": "#86a94e", "count": 15 },
+  "keep": [[-11.04, -0.92]],
+  "things": [
+    {
+      "id": "town-1",
+      "thing": {
+        "v": 1,
+        "kind": "thing",
+        "name": "Umbrella, the right way down",
+        "parts": [
+          { "s": "cup", "p": [0, 0.16, 0], "z": [1.9, 0.62, 1.9], "c": "#c4473a", "m": "cloth" },
+          { "s": "ring", "p": [0, 0.46, 0], "z": [1.98, 0.09, 1.98], "c": "#e8cf9a", "m": "wood" },
+          { "s": "ring", "p": [0, 0.3, 0], "z": [1.72, 0.07, 1.72], "c": "#8e2f28", "m": "cloth" },
+          { "s": "rod", "p": [0, 0.95, 0], "z": [0.07, 1.6, 0.07], "c": "#8a5a34", "m": "wood" },
+          { "s": "ring", "p": [0.17, 1.74, 0], "z": [0.4, 0.4, 0.08], "c": "#8a5a34", "m": "wood" },
+          { "s": "ball", "p": [0.36, 1.42, 0], "z": [0.26, 0.3, 0.26], "c": "#ffc566", "m": "glow", "limb": 1 },
+          { "s": "rod", "p": [0.36, 1.6, 0], "z": [0.12, 0.05, 0.12], "c": "#4a2f1f", "m": "wood", "limb": 1 }
+        ],
+        "habits": [
+          { "on": "near", "do": "note", "n": 62 },
+          { "on": "near", "do": "sway", "n": 0.5 },
+          { "on": "near", "do": "glow", "n": 1, "limb": 1 },
+          { "on": "touch", "do": "spin", "n": 0.7 },
+          { "on": "wave", "do": "hop", "n": 0.5 }
+        ]
+      },
+      "at": [-2.6, 0, 36.8],
+      "yaw": 0,
+      "size": 1.15,
+      "by": "the town"
+    },
+    {
+      "id": "town-2",
+      "thing": {
+        "v": 1,
+        "kind": "thing",
+        "name": "Umbrella, the right way down",
+        "parts": [
+          { "s": "cup", "p": [0, 0.16, 0], "z": [1.9, 0.62, 1.9], "c": "#e0a03a", "m": "cloth" },
+          { "s": "ring", "p": [0, 0.46, 0], "z": [1.98, 0.09, 1.98], "c": "#e8cf9a", "m": "wood" },
+          { "s": "ring", "p": [0, 0.3, 0], "z": [1.72, 0.07, 1.72], "c": "#a86f1f", "m": "cloth" },
+          { "s": "rod", "p": [0, 0.95, 0], "z": [0.07, 1.6, 0.07], "c": "#8a5a34", "m": "wood" },
+          { "s": "ring", "p": [0.17, 1.74, 0], "z": [0.4, 0.4, 0.08], "c": "#8a5a34", "m": "wood" },
+          { "s": "ball", "p": [0.36, 1.42, 0], "z": [0.26, 0.3, 0.26], "c": "#ffc566", "m": "glow", "limb": 1 },
+          { "s": "rod", "p": [0.36, 1.6, 0], "z": [0.12, 0.05, 0.12], "c": "#4a2f1f", "m": "wood", "limb": 1 }
+        ],
+        "habits": [
+          { "on": "near", "do": "note", "n": 64 },
+          { "on": "near", "do": "sway", "n": 0.5 },
+          { "on": "near", "do": "glow", "n": 1, "limb": 1 },
+          { "on": "touch", "do": "spin", "n": 0.7 },
+          { "on": "wave", "do": "hop", "n": 0.5 }
+        ]
+      },
+      "at": [5.2, 0, 27.83],
+      "yaw": 0.9,
+      "size": 1.27,
+      "by": "the town"
+    },
+    {
+      "id": "town-3",
+      "thing": {
+        "v": 1,
+        "kind": "thing",
+        "name": "Umbrella, the right way down",
+        "parts": [
+          { "s": "cup", "p": [0, 0.16, 0], "z": [1.9, 0.62, 1.9], "c": "#4d7f57", "m": "cloth" },
+          { "s": "ring", "p": [0, 0.46, 0], "z": [1.98, 0.09, 1.98], "c": "#e8cf9a", "m": "wood" },
+          { "s": "ring", "p": [0, 0.3, 0], "z": [1.72, 0.07, 1.72], "c": "#33573b", "m": "cloth" },
+          { "s": "rod", "p": [0, 0.95, 0], "z": [0.07, 1.6, 0.07], "c": "#8a5a34", "m": "wood" },
+          { "s": "ring", "p": [0.17, 1.74, 0], "z": [0.4, 0.4, 0.08], "c": "#8a5a34", "m": "wood" },
+          { "s": "ball", "p": [0.36, 1.42, 0], "z": [0.26, 0.3, 0.26], "c": "#ffc566", "m": "glow", "limb": 1 },
+          { "s": "rod", "p": [0.36, 1.6, 0], "z": [0.12, 0.05, 0.12], "c": "#4a2f1f", "m": "wood", "limb": 1 }
+        ],
+        "habits": [
+          { "on": "near", "do": "note", "n": 69 },
+          { "on": "near", "do": "sway", "n": 0.5 },
+          { "on": "near", "do": "glow", "n": 1, "limb": 1 },
+          { "on": "touch", "do": "spin", "n": 0.7 },
+          { "on": "wave", "do": "hop", "n": 0.5 }
+        ]
+      },
+      "at": [7.8, 0, 18.86],
+      "yaw": 1.8,
+      "size": 1.39,
+      "by": "the town"
+    },
+    {
+      "id": "town-4",
+      "thing": {
+        "v": 1,
+        "kind": "thing",
+        "name": "Umbrella, the right way down",
+        "parts": [
+          { "s": "cup", "p": [0, 0.16, 0], "z": [1.9, 0.62, 1.9], "c": "#3c4a86", "m": "cloth" },
+          { "s": "ring", "p": [0, 0.46, 0], "z": [1.98, 0.09, 1.98], "c": "#e8cf9a", "m": "wood" },
+          { "s": "ring", "p": [0, 0.3, 0], "z": [1.72, 0.07, 1.72], "c": "#28325e", "m": "cloth" },
+          { "s": "rod", "p": [0, 0.95, 0], "z": [0.07, 1.6, 0.07], "c": "#8a5a34", "m": "wood" },
+          { "s": "ring", "p": [0.17, 1.74, 0], "z": [0.4, 0.4, 0.08], "c": "#8a5a34", "m": "wood" },
+          { "s": "ball", "p": [0.36, 1.42, 0], "z": [0.26, 0.3, 0.26], "c": "#ffc566", "m": "glow", "limb": 1 },
+          { "s": "rod", "p": [0.36, 1.6, 0], "z": [0.12, 0.05, 0.12], "c": "#4a2f1f", "m": "wood", "limb": 1 }
+        ],
+        "habits": [
+          { "on": "near", "do": "note", "n": 66 },
+          { "on": "near", "do": "sway", "n": 0.5 },
+          { "on": "near", "do": "glow", "n": 1, "limb": 1 },
+          { "on": "touch", "do": "spin", "n": 0.7 },
+          { "on": "wave", "do": "hop", "n": 0.5 }
+        ]
+      },
+      "at": [16.4, 0, 9.89],
+      "yaw": 2.7,
+      "size": 1.15,
+      "by": "the town"
+    },
+    {
+      "id": "town-5",
+      "thing": {
+        "v": 1,
+        "kind": "thing",
+        "name": "Umbrella, the right way down",
+        "parts": [
+          { "s": "cup", "p": [0, 0.16, 0], "z": [1.9, 0.62, 1.9], "c": "#8a4f7d", "m": "cloth" },
+          { "s": "ring", "p": [0, 0.46, 0], "z": [1.98, 0.09, 1.98], "c": "#e8cf9a", "m": "wood" },
+          { "s": "ring", "p": [0, 0.3, 0], "z": [1.72, 0.07, 1.72], "c": "#5e3355", "m": "cloth" },
+          { "s": "rod", "p": [0, 0.95, 0], "z": [0.07, 1.6, 0.07], "c": "#8a5a34", "m": "wood" },
+          { "s": "ring", "p": [0.17, 1.74, 0], "z": [0.4, 0.4, 0.08], "c": "#8a5a34", "m": "wood" },
+          { "s": "ball", "p": [0.36, 1.42, 0], "z": [0.26, 0.3, 0.26], "c": "#ffc566", "m": "glow", "limb": 1 },
+          { "s": "rod", "p": [0.36, 1.6, 0], "z": [0.12, 0.05, 0.12], "c": "#4a2f1f", "m": "wood", "limb": 1 }
+        ],
+        "habits": [
+          { "on": "near", "do": "note", "n": 71 },
+          { "on": "near", "do": "sway", "n": 0.5 },
+          { "on": "near", "do": "glow", "n": 1, "limb": 1 },
+          { "on": "touch", "do": "spin", "n": 0.7 },
+          { "on": "wave", "do": "hop", "n": 0.5 }
+        ]
+      },
+      "at": [14.8, 0, 0.92],
+      "yaw": 3.6,
+      "size": 1.27,
+      "by": "the town"
+    },
+    {
+      "id": "town-6",
+      "thing": {
+        "v": 1,
+        "kind": "thing",
+        "name": "Umbrella, the right way down",
+        "parts": [
+          { "s": "cup", "p": [0, 0.16, 0], "z": [1.9, 0.62, 1.9], "c": "#d8785a", "m": "cloth" },
+          { "s": "ring", "p": [0, 0.46, 0], "z": [1.98, 0.09, 1.98], "c": "#e8cf9a", "m": "wood" },
+          { "s": "ring", "p": [0, 0.3, 0], "z": [1.72, 0.07, 1.72], "c": "#9a4c36", "m": "cloth" },
+          { "s": "rod", "p": [0, 0.95, 0], "z": [0.07, 1.6, 0.07], "c": "#8a5a34", "m": "wood" },
+          { "s": "ring", "p": [0.17, 1.74, 0], "z": [0.4, 0.4, 0.08], "c": "#8a5a34", "m": "wood" },
+          { "s": "ball", "p": [0.36, 1.42, 0], "z": [0.26, 0.3, 0.26], "c": "#ffc566", "m": "glow", "limb": 1 },
+          { "s": "rod", "p": [0.36, 1.6, 0], "z": [0.12, 0.05, 0.12], "c": "#4a2f1f", "m": "wood", "limb": 1 }
+        ],
+        "habits": [
+          { "on": "near", "do": "note", "n": 69 },
+          { "on": "near", "do": "sway", "n": 0.5 },
+          { "on": "near", "do": "glow", "n": 1, "limb": 1 },
+          { "on": "touch", "do": "spin", "n": 0.7 },
+          { "on": "wave", "do": "hop", "n": 0.5 }
+        ]
+      },
+      "at": [16.2, 0, -8.05],
+      "yaw": 4.5,
+      "size": 1.39,
+      "by": "the town"
+    },
+    {
+      "id": "town-7",
+      "thing": {
+        "v": 1,
+        "kind": "thing",
+        "name": "Umbrella, the right way down",
+        "parts": [
+          { "s": "cup", "p": [0, 0.16, 0], "z": [1.9, 0.62, 1.9], "c": "#2f7f8c", "m": "cloth" },
+          { "s": "ring", "p": [0, 0.46, 0], "z": [1.98, 0.09, 1.98], "c": "#e8cf9a", "m": "wood" },
+          { "s": "ring", "p": [0, 0.3, 0], "z": [1.72, 0.07, 1.72], "c": "#1f5660", "m": "cloth" },
+          { "s": "rod", "p": [0, 0.95, 0], "z": [0.07, 1.6, 0.07], "c": "#8a5a34", "m": "wood" },
+          { "s": "ring", "p": [0.17, 1.74, 0], "z": [0.4, 0.4, 0.08], "c": "#8a5a34", "m": "wood" },
+          { "s": "ball", "p": [0.36, 1.42, 0], "z": [0.26, 0.3, 0.26], "c": "#ffc566", "m": "glow", "limb": 1 },
+          { "s": "rod", "p": [0.36, 1.6, 0], "z": [0.12, 0.05, 0.12], "c": "#4a2f1f", "m": "wood", "limb": 1 }
+        ],
+        "habits": [
+          { "on": "near", "do": "note", "n": 74 },
+          { "on": "near", "do": "sway", "n": 0.5 },
+          { "on": "near", "do": "glow", "n": 1, "limb": 1 },
+          { "on": "touch", "do": "spin", "n": 0.7 },
+          { "on": "wave", "do": "hop", "n": 0.5 }
+        ]
+      },
+      "at": [7.6, 0, -17.02],
+      "yaw": 5.4,
+      "size": 1.15,
+      "by": "the town"
+    },
+    {
+      "id": "town-8",
+      "thing": {
+        "v": 1,
+        "kind": "thing",
+        "name": "Umbrella, the right way down",
+        "parts": [
+          { "s": "cup", "p": [0, 0.16, 0], "z": [1.9, 0.62, 1.9], "c": "#e6c98a", "m": "cloth" },
+          { "s": "ring", "p": [0, 0.46, 0], "z": [1.98, 0.09, 1.98], "c": "#e8cf9a", "m": "wood" },
+          { "s": "ring", "p": [0, 0.3, 0], "z": [1.72, 0.07, 1.72], "c": "#b08e50", "m": "cloth" },
+          { "s": "rod", "p": [0, 0.95, 0], "z": [0.07, 1.6, 0.07], "c": "#8a5a34", "m": "wood" },
+          { "s": "ring", "p": [0.17, 1.74, 0], "z": [0.4, 0.4, 0.08], "c": "#8a5a34", "m": "wood" },
+          { "s": "ball", "p": [0.36, 1.42, 0], "z": [0.26, 0.3, 0.26], "c": "#ffc566", "m": "glow", "limb": 1 },
+          { "s": "rod", "p": [0.36, 1.6, 0], "z": [0.12, 0.05, 0.12], "c": "#4a2f1f", "m": "wood", "limb": 1 }
+        ],
+        "habits": [
+          { "on": "near", "do": "note", "n": 78 },
+          { "on": "near", "do": "sway", "n": 0.5 },
+          { "on": "near", "do": "glow", "n": 1, "limb": 1 },
+          { "on": "touch", "do": "spin", "n": 0.7 },
+          { "on": "wave", "do": "hop", "n": 0.5 }
+        ]
+      },
+      "at": [5, 0, -25.99],
+      "yaw": 6.3,
+      "size": 1.27,
+      "by": "the town"
+    },
+    {
+      "id": "town-9",
+      "thing": {
+        "v": 1,
+        "kind": "thing",
+        "name": "The drop that stayed",
+        "parts": [
+          { "s": "drop", "p": [0, 1.5, 0], "z": [1.7, 2.5, 1.7], "c": "#a9dcf5", "m": "glow", "limb": 1 },
+          { "s": "ring", "p": [0, 1.05, 0], "z": [2.3, 0.12, 2.3], "c": "#c9963f", "m": "brass", "limb": 2 },
+          { "s": "ball", "p": [1.1, 1.05, 0], "z": [0.16, 0.22, 0.16], "c": "#ffd98a", "m": "glow", "limb": 2 },
+          { "s": "ball", "p": [0.55, 1.05, 0.953], "z": [0.16, 0.22, 0.16], "c": "#ffd98a", "m": "glow", "limb": 2 },
+          { "s": "ball", "p": [-0.55, 1.05, 0.953], "z": [0.16, 0.22, 0.16], "c": "#ffd98a", "m": "glow", "limb": 2 },
+          { "s": "ball", "p": [-1.1, 1.05, 0], "z": [0.16, 0.22, 0.16], "c": "#ffd98a", "m": "glow", "limb": 2 },
+          { "s": "ball", "p": [-0.55, 1.05, -0.953], "z": [0.16, 0.22, 0.16], "c": "#ffd98a", "m": "glow", "limb": 2 },
+          { "s": "ball", "p": [0.55, 1.05, -0.953], "z": [0.16, 0.22, 0.16], "c": "#ffd98a", "m": "glow", "limb": 2 },
+          { "s": "star", "p": [0, 3.05, 0], "z": [0.5, 0.5, 0.14], "c": "#ffe9b0", "m": "glow" }
+        ],
+        "habits": [
+          { "on": "near", "do": "note", "n": 50 },
+          { "on": "near", "do": "note", "n": 62, "wait": 0.5 },
+          { "on": "near", "do": "note", "n": 69, "wait": 1 },
+          { "on": "near", "do": "note", "n": 74, "wait": 1.5 },
+          { "on": "near", "do": "spin", "n": 0.6, "limb": 2 }
+        ]
+      },
+      "at": [-1.9, 3.4, -42.56],
+      "yaw": 0,
+      "size": 1.3,
+      "by": "the town"
+    },
+    {
+      "id": "town-10",
+      "thing": {
+        "v": 1,
+        "kind": "thing",
+        "name": "Raft for two, no oars",
+        "parts": [
+          { "s": "rod", "p": [-0.75, 0.02, 0], "z": [0.3, 0.3, 2.2], "c": "#a06c3e", "m": "bark" },
+          { "s": "rod", "p": [-0.45, 0.02, 0], "z": [0.3, 0.3, 2.36], "c": "#8a5a34", "m": "bark" },
+          { "s": "rod", "p": [-0.15, 0.02, 0], "z": [0.3, 0.3, 2.2], "c": "#a06c3e", "m": "bark" },
+          { "s": "rod", "p": [0.15, 0.02, 0], "z": [0.3, 0.3, 2.36], "c": "#8a5a34", "m": "bark" },
+          { "s": "rod", "p": [0.45, 0.02, 0], "z": [0.3, 0.3, 2.2], "c": "#a06c3e", "m": "bark" },
+          { "s": "rod", "p": [0.75, 0.02, 0], "z": [0.3, 0.3, 2.36], "c": "#8a5a34", "m": "bark" },
+          { "s": "block", "p": [0, 0.18, 0.72], "z": [1.9, 0.07, 0.2], "c": "#cfa36c", "m": "wood" },
+          { "s": "block", "p": [0, 0.18, -0.72], "z": [1.9, 0.07, 0.2], "c": "#cfa36c", "m": "wood" },
+          { "s": "ball", "p": [-0.42, 0.3, 0.1], "z": [0.68, 0.26, 0.68], "c": "#c4473a", "m": "cloth" },
+          { "s": "ball", "p": [0.42, 0.3, 0.1], "z": [0.68, 0.26, 0.68], "c": "#3c4a86", "m": "cloth" },
+          { "s": "rod", "p": [0.8, 0.9, -0.85], "z": [0.08, 1.6, 0.08], "c": "#7a5a43", "m": "bark" },
+          { "s": "rod", "p": [0.62, 1.62, -0.85], "z": [0.5, 0.06, 0.06], "c": "#7a5a43", "m": "bark" },
+          { "s": "ball", "p": [0.42, 1.38, -0.85], "z": [0.26, 0.32, 0.26], "c": "#ffc566", "m": "glow" }
+        ],
+        "habits": [
+          { "on": "always", "do": "sway", "n": 0.12 }
+        ]
+      },
+      "at": [-1.3, 0, -37.76],
+      "yaw": 0.4,
+      "size": 1.35,
+      "by": "the town"
+    },
+    {
+      "id": "town-11",
+      "thing": {
+        "v": 1,
+        "kind": "thing",
+        "name": "Ladder for the slow drops",
+        "parts": [
+          { "s": "rod", "p": [-0.36, 1.9, 0], "z": [0.11, 4, 0.11], "c": "#a06c3e", "r": [0, 0, -1.5], "m": "wood" },
+          { "s": "rod", "p": [0.36, 1.9, 0], "z": [0.11, 4, 0.11], "c": "#a06c3e", "r": [0, 0, 1.5], "m": "wood" },
+          { "s": "rod", "p": [0, 0.35, 0.01], "z": [0.74, 0.085, 0.085], "c": "#8a5a34", "m": "wood" },
+          { "s": "rod", "p": [0, 0.81, 0.01], "z": [0.728, 0.085, 0.085], "c": "#8a5a34", "m": "wood" },
+          { "s": "rod", "p": [0, 1.27, 0.01], "z": [0.716, 0.085, 0.085], "c": "#8a5a34", "m": "wood" },
+          { "s": "rod", "p": [0, 1.73, 0.01], "z": [0.704, 0.085, 0.085], "c": "#8a5a34", "m": "wood" },
+          { "s": "rod", "p": [0, 2.19, 0.01], "z": [0.692, 0.085, 0.085], "c": "#8a5a34", "m": "wood" },
+          { "s": "rod", "p": [0, 2.65, 0.01], "z": [0.68, 0.085, 0.085], "c": "#e3bd84", "m": "wood" },
+          { "s": "rod", "p": [0, 3.11, 0.01], "z": [0.668, 0.085, 0.085], "c": "#8a5a34", "m": "wood" },
+          { "s": "rod", "p": [0, 3.57, 0.01], "z": [0.656, 0.085, 0.085], "c": "#8a5a34", "m": "wood" },
+          { "s": "block", "p": [0, 1.02, 0.13], "z": [0.7, 0.26, 0.05], "c": "#e3bd84", "r": [0, 0, -4], "m": "wood" },
+          { "s": "drop", "p": [-0.2, 1.02, 0.17], "z": [0.13, 0.18, 0.05], "c": "#3c4a86", "m": "clay" },
+          { "s": "cone", "p": [0.1, 1.05, 0.17], "z": [0.16, 0.16, 0.05], "c": "#3c4a86", "m": "clay" }
+        ],
+        "habits": [
+          { "on": "near", "do": "sway", "n": 0.35 },
+          { "on": "touch", "do": "note", "n": 59 }
+        ]
+      },
+      "at": [9.9, 0, 10.12],
+      "yaw": 0.7,
+      "size": 1,
+      "by": "the town"
+    },
+    {
+      "id": "town-12",
+      "thing": {
+        "v": 1,
+        "kind": "thing",
+        "name": "Frog, waiting for it to land",
+        "parts": [
+          { "s": "egg", "p": [0, 0.46, -0.06], "z": [1.15, 0.86, 1.2], "c": "#6d8a5c", "m": "stone" },
+          { "s": "ball", "p": [0, 0.92, 0.18], "z": [0.98, 0.62, 0.86], "c": "#6d8a5c", "m": "stone" },
+          { "s": "ball", "p": [-0.52, 0.24, 0.3], "z": [0.44, 0.46, 0.6], "c": "#6d8a5c", "m": "stone" },
+          { "s": "ball", "p": [0.52, 0.24, 0.3], "z": [0.44, 0.46, 0.6], "c": "#6d8a5c", "m": "stone" },
+          { "s": "ball", "p": [-0.3, 1.24, 0.1], "z": [0.34, 0.34, 0.34], "c": "#6d8a5c", "m": "stone" },
+          { "s": "ball", "p": [0.3, 1.24, 0.1], "z": [0.34, 0.34, 0.34], "c": "#6d8a5c", "m": "stone" },
+          { "s": "ball", "p": [-0.31, 1.36, 0.18], "z": [0.17, 0.17, 0.17], "c": "#1c1512" },
+          { "s": "ball", "p": [0.31, 1.36, 0.18], "z": [0.17, 0.17, 0.17], "c": "#1c1512" },
+          { "s": "egg", "p": [0, 0.88, 0.56], "z": [0.66, 0.1, 0.36], "c": "#4a5a3e", "m": "stone" },
+          { "s": "leaf", "p": [0.1, 1.5, -0.14], "z": [0.6, 0.5, 0.08], "c": "#8fae4a", "r": [-60, 20, 0], "m": "leaf", "limb": 1 }
+        ],
+        "habits": [
+          { "on": "near", "do": "note", "n": 45, "wait": 1 },
+          { "on": "slap", "do": "spit", "n": 0.8 },
+          { "on": "near", "do": "sway", "n": 0.4, "wait": 1, "limb": 1 }
+        ]
+      },
+      "at": [-7.09, 0, 2.76],
+      "yaw": 0.7,
+      "size": 1.1,
+      "by": "the town"
+    },
+    {
+      "id": "town-13",
+      "thing": {
+        "v": 1,
+        "kind": "thing",
+        "name": "Bucket. It gave up",
+        "parts": [
+          { "s": "cup", "p": [0, 0.34, 0], "z": [0.86, 0.72, 0.86], "c": "#a98a5a", "r": [180, 0, 0], "m": "wood" },
+          { "s": "ring", "p": [0, 0.16, 0], "z": [0.92, 0.06, 0.92], "c": "#8b8078", "m": "brass" },
+          { "s": "ring", "p": [0, 0.56, 0], "z": [0.76, 0.06, 0.76], "c": "#8b8078", "m": "brass" },
+          { "s": "ring", "p": [0.36, 0.1, 0.36], "z": [0.6, 0.05, 0.6], "c": "#8b8078", "r": [12, 0, 8], "m": "brass" },
+          { "s": "drop", "p": [0.06, 0.98, 0], "z": [0.13, 0.22, 0.13], "c": "#a9dcf5", "m": "glow" },
+          { "s": "drop", "p": [-0.08, 1.34, 0.05], "z": [0.09, 0.16, 0.09], "c": "#a9dcf5", "m": "glow" }
+        ],
+        "habits": [
+          { "on": "near", "do": "hop", "n": 0.3, "wait": 0.5 },
+          { "on": "near", "do": "note", "n": 54, "wait": 0.5 }
+        ]
+      },
+      "at": [-11.97, 0, 4.2],
+      "yaw": 0.2,
+      "size": 0.95,
+      "by": "the town"
+    }
+  ],
+  "door": "open"
+}

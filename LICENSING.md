@@ -1,29 +1,51 @@
-# Code and asset licensing
+# Who may do what with this
 
 Copyright (c) 2026 Beaververse contributors.
 
-Effective with this license-change commit on `codex/community-source`, original Beaververse project code is offered under GNU Affero General Public License version 3 **only**, SPDX `AGPL-3.0-only`. The complete, unmodified standard license text is in [LICENSE](LICENSE), obtained from https://www.gnu.org/licenses/agpl-3.0.txt. No additional licensing exception or later-version permission is granted here.
+## The short version
 
-This covers original code in `src/`, `server/`, `shared/`, `scripts/`, `tests/`, the original HTML/CSS/SVG source, configuration and accompanying original project documentation. Separate third-party notices take precedence for their identified material. This code-license change does not claim ownership of dependencies or third-party art.
+- The code, the words and the world data here are licensed under the GNU Affero General Public License, version 3 **only** (`AGPL-3.0-only`). The full text is in [LICENSE](LICENSE).
+- You may run it, change it, share it and charge for it. If you run a changed version where other people can reach it, you have to offer those people your changed source, for free.
+- Older copies that were MIT are still MIT.
+- There is no third-party art in here. Every leaf, plank and beaver is made by code or data in this repository.
+
+This page is a plain summary, not legal advice. Where it and [LICENSE](LICENSE) disagree, LICENSE wins.
+
+## What the licence covers
+
+Everything original in this repository: `src/`, `server/`, `shared/`, `tools/`, `bench/`, `tests/`, `world/`, `public/` and the documentation. No later version of the licence and no extra exception is granted.
+
+When you send a pull request, you offer your contribution under the same licence, and you confirm you have the right to do that. You keep your copyright.
+
+An island in your own repository is yours. Linking to it from here changes nothing about its licence. You decide what others may do with it, so it is kind to say so in a README next to it.
 
 ## Earlier MIT copies
 
-The published history through commit `0bf56041ee19f96311a98197d40b95ef68ccb46f` was offered under MIT. Those permissions are not revoked, and recipients can continue using that earlier material under MIT. Its copyright and permission notice is preserved in [LICENSES/Beaververse-MIT-through-0bf5604.txt](LICENSES/Beaververse-MIT-through-0bf5604.txt). That historical notice does not offer subsequent AGPL-only changes under MIT. Git history is preserved without rewriting.
+The project was published under MIT up to and including commit `0bf56041ee19f96311a98197d40b95ef68ccb46f`. Nobody is taking that back. If you have a copy from then, or fetch one from the history, you can keep using it under MIT. The notice is kept in [LICENSES/Beaververse-MIT-through-0bf5604.txt](LICENSES/Beaververse-MIT-through-0bf5604.txt).
 
-## Third-party assets
+The commit after it, `476cc24`, moved the project to AGPL-3.0-only. Work from then on, including this town, is not offered under MIT. The history has not been rewritten.
 
-Models, textures and other third-party art keep the licenses in [ASSET-LICENSES.md](ASSET-LICENSES.md) and the bundled author notices. Gobkit and KayKit/Kenney assets remain CC0; the older Poly by Google beaver remains CC BY 3.0. They are not relicensed to AGPL. Paid/private evaluation assets are not included in this public branch. Purchasing an asset alone does not establish permission to publish its files or derivatives.
+## Art, sound and fonts
 
-## Dependencies and notices
+Earlier versions carried models by other people, each under its own licence. They are still in the history with their notices, and those licences still apply to them there. **None of those files are in this codebase.** Shapes are built by code, textures are computed when the game starts, and sounds are made in the browser.
 
-The locked production dependency tree uses PlayCanvas 2.23.3 and ws 8.22.1 (MIT), with @types/webxr (MIT) and @webgpu/types (BSD-3-Clause) type packages. Their notices are preserved in [public/THIRD-PARTY-NOTICES.txt](public/THIRD-PARTY-NOTICES.txt); dependency packages retain their upstream licenses. No dependency code is being relicensed.
+If that ever changes, the file, its author, its source and its licence get listed here in the same pull request that adds it. We would rather it did not change.
 
-The 50 non-root package-lock entries declare MIT (30), Apache-2.0 (5), BSD-3-Clause (2), ISC (1), or MPL-2.0 (12). All MPL entries are Lightning CSS and its platform-specific packages, marked as development dependencies; they are build tools, not vendored application runtime source. Vite also includes bundled MIT, BSD-2-Clause, ISC and CC0 notices in its own license file. Keep all upstream notices if distributing dependencies or tooling. No incompatible application-runtime dependency or separate external project-code author was identified in this bounded review. This is not a warranty of ownership or a complete legal audit.
+## What we depend on
 
-Repository history at the decision point contains three commits attributed to the project owner's GitHub identity, with no merged external contributions. The owner explicitly selected AGPL-3.0. Existing permissive notices are retained, and future contributors must have rights to submit their changes under the current license. No third-party asset license was changed. See GNU's [license compatibility notes](https://www.gnu.org/licenses/license-list.en.html) and Mozilla's [MPL FAQ](https://www.mozilla.org/en-US/MPL/2.0/FAQ/) for the upstream explanations.
+These are fetched by npm and keep their own licences. Nothing in this repository relicenses them.
 
-## Running and distributing modified versions
+| Package | Used for | Licence |
+|---|---|---|
+| three 0.187.0 | drawing, in the browser | MIT |
+| ws 8.23.4 | live rooms, on the server | MIT |
+| esbuild 0.28.2 | building | MIT |
+| typescript 7.0.2 | checking types | Apache-2.0 |
+| playwright-core 1.66.1 | taking test pictures | Apache-2.0 |
+| @types/node, @types/three, @types/ws | checking types | MIT |
 
-AGPL section 13 requires a prominent, no-charge corresponding-source offer to remote users of a modified version. The field guide links this branch's source and includes the license; deployments and forks must point that offer to the source for the actual version served, including their modifications and required build material. Preserve required notices and satisfy the license's distribution obligations as well. Do not assume that merely linking the unchanged upstream repository covers an independently modified deployment.
+The built game contains three.js, so keep its notice when you pass a build on. This table is what the lock file declares. It is not a legal audit.
 
-Changing this branch's license does not change `main`, merge a PR, deploy the preview or establish production multiplayer readiness.
+## If you run your own changed version
+
+Section 13 of the licence asks for one thing people often miss: anyone who plays your changed version over a network must be offered its source, prominently and at no charge. A link in the game to **your** repository, at the version you are running, does it. A link to this one does not, unless you changed nothing.

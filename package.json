@@ -1,26 +1,36 @@
 {
   "name": "beaververse",
   "version": "0.1.0",
-  "license": "AGPL-3.0-only",
   "private": true,
   "type": "module",
+  "license": "AGPL-3.0-only",
+  "description": "A shared 3D world that people and their agents keep building. Every leaf of it is readable code or data.",
+  "engines": { "node": ">=24" },
   "scripts": {
-    "dev": "vite --host 127.0.0.1",
-    "server": "node server/index.js",
-    "build": "tsc --noEmit && vite build",
-    "preview": "vite preview --host 127.0.0.1",
-    "start": "node server/index.js",
-    "test": "node --test tests/*.test.js",
-    "test:browser": "node scripts/verify-browser.mjs"
+    "dev": "node tools/dev.ts",
+    "build": "node tools/build.ts",
+    "start": "node --disable-warning=ExperimentalWarning server/main.ts",
+    "check": "tsc --noEmit",
+    "test": "node --test --test-reporter=spec \"tests/**/*.test.ts\"",
+    "shot": "node tools/shot.ts",
+    "play": "node tools/play.ts",
+    "export": "node server/export.ts",
+    "steward": "node server/steward.ts",
+    "night": "node --disable-warning=ExperimentalWarning tools/night/run.ts",
+    "world": "node tools/night/check.ts",
+    "cloud": "node cloud/dev.ts",
+    "cloud:login": "node cloud/node_modules/wrangler/bin/wrangler.js login",
+    "cloud:deploy": "npm run build && node cloud/prepare.ts && node cloud/node_modules/wrangler/bin/wrangler.js deploy --config cloud/wrangler.jsonc",
+    "cloud:owner-key": "node cloud/node_modules/wrangler/bin/wrangler.js secret put OWNER_KEY --config cloud/wrangler.jsonc",
+    "look": "node tools/night/look.ts"
   },
-  "dependencies": {
-    "playcanvas": "2.23.3",
-    "ws": "8.22.1"
-  },
+  "dependencies": { "three": "0.187.0", "ws": "8.23.4" },
   "devDependencies": {
-    "@playwright/test": "1.64.1",
-    "@types/node": "24.10.1",
-    "typescript": "5.9.3",
-    "vite": "8.3.5"
+    "@types/node": "24.19.5",
+    "@types/three": "0.187.0",
+    "@types/ws": "8.18.2",
+    "esbuild": "0.28.2",
+    "playwright-core": "1.66.1",
+    "typescript": "7.0.2"
   }
 }

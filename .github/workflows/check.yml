@@ -1,0 +1,32 @@
+# Runs on every pull request. It can read the code and nothing else: no secrets, no write access.
+name: check
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Everything in world/ reads and fits
+        run: node tools/night/check.ts
+      - name: Types
+        run: npm run check
+      - name: Tests
+        run: npm test
+      - name: The game builds
+        run: npm run build

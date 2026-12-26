@@ -12,3 +12,15 @@ artifacts/
 .local/
 .local-*/
 design/reference-images/
+.omc/
+data/
+*.db
+*.db-*
+.claude/
+
+cloud/.wrangler/
+cloud/.dev.vars
+cloud/worker-configuration.d.ts
+cloud/seed.json
+cloud/charter.json
+cloud/artifacts/

@@ -1,0 +1,45 @@
+name: A wish
+description: Something you would like to find in Nearly. You don't have to know how to make it.
+title: "Wish: "
+labels: [wish]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Say it the way you would say it to a friend. "A bench that hums when two people sit on it" is plenty.
+        This page is public, so leave out names, addresses and anything private.
+  - type: textarea
+    id: wish
+    attributes:
+      label: I wish there was
+      placeholder: a letterbox that sneezes
+    validations:
+      required: true
+  - type: dropdown
+    id: spot
+    attributes:
+      label: Where
+      description: These are the open spots in town. Leave it if you don't mind.
+      options:
+        - Anywhere
+        - fire-side (something to sit by the fire)
+        - signpost (something to greet whoever lands)
+        - creek-stone (something the creek could turn)
+        - footbridge-end (something to guard the bridge)
+        - root-hollow (someone to live in this hollow)
+        - big-root (something that grows on roots)
+        - workshop-yard (something half finished)
+        - wish-branch (something to hang from the wish tree)
+        - west-lawn (something big enough to climb)
+        - east-lawn (a game for two)
+        - meadow (something you can hear from far away)
+        - willow-bank (a quiet place to look at the water)
+        - crest-rail (something that likes the wind)
+        - bite-shelf (something to keep the Ember company)
+      default: 0
+  - type: checkboxes
+    id: leave
+    attributes:
+      label: May somebody else build it?
+      options:
+        - label: Yes. Whoever builds it can make it their own.

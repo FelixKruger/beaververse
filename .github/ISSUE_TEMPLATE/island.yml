@@ -1,0 +1,38 @@
+name: An island link
+description: You made an island in your own GitHub. Tell us where, so people can sail to it.
+title: "Island: "
+labels: [island]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The file stays yours, in your repository. We only keep the way there.
+        It needs a public repository with a `beaververse.json` in it.
+  - type: input
+    id: repo
+    attributes:
+      label: Your repository
+      placeholder: your-name/your-island
+    validations:
+      required: true
+  - type: input
+    id: name
+    attributes:
+      label: What is it called?
+      placeholder: The slow island
+    validations:
+      required: true
+  - type: textarea
+    id: first
+    attributes:
+      label: What should somebody do first when they land?
+      placeholder: Walk to the top and wait for the rain to go up.
+  - type: checkboxes
+    id: fine
+    attributes:
+      label: Before you send it
+      options:
+        - label: I made it, or everyone who did is happy for it to be shown.
+          required: true
+        - label: It has no private details in it. Anyone can read the file.
+          required: true

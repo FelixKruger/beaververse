@@ -1,0 +1,50 @@
+# Adds "data only" to a pull request that passed the check and touches nothing but things and islands,
+# and takes it off again when that stops being true. A label is all it is: a person still merges.
+# It never checks out or runs anything from the pull request, and it cannot merge.
+# New commits take the label off at once. It only comes back when the check has passed again.
+name: label
+on:
+  workflow_run:
+    workflows: [check]
+    types: [completed]
+  pull_request_target:
+    types: [synchronize]
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  stale:
+    if: github.event_name == 'pull_request_target'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - name: Take the label off until the new commits are checked
+        run: gh api -X DELETE "repos/$REPO/issues/$PR/labels/data%20only" --silent 2>/dev/null || true
+  label:
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PASSED: ${{ github.event.workflow_run.conclusion == 'success' }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+      HEAD: ${{ github.event.workflow_run.head_repository.owner.login }}:${{ github.event.workflow_run.head_branch }}
+    steps:
+      - name: Label it if it is only data
+        run: |
+          pr=$(gh api -X GET "repos/$REPO/pulls" -f state=open -f head="$HEAD" --jq ".[] | select(.head.sha == \"$SHA\") | .number" | head -n 1)
+          if [ -z "$pr" ]; then echo "No open pull request at this commit."; exit 0; fi
+          # Fetch first, count second. If the list cannot be read, or is empty, nothing here is known to be data.
+          files=$(gh api --paginate "repos/$REPO/pulls/$pr/files" --jq '.[] | .filename, (.previous_filename // empty)') || files=
+          if [ -n "$files" ]; then other=$(printf '%s\n' "$files" | grep -Evc '^world/(things|isles)/[a-z0-9-]+\.json$' || true); else other=unknown; fi
+          gh label create "data only" --repo "$REPO" --color C9803A --description "Only things or islands. The world check passed." 2>/dev/null || true
+          if [ "$PASSED" = "true" ] && [ "$other" = "0" ]; then
+            gh api -X POST "repos/$REPO/issues/$pr/labels" -f "labels[]=data only" --silent
+          else
+            gh api -X DELETE "repos/$REPO/issues/$pr/labels/data%20only" --silent 2>/dev/null || true
+          fi

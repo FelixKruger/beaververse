@@ -1,0 +1,20 @@
+name: Something is broken
+description: A beaver is stuck, a phone is hot, a log won't sit.
+title: "Broken: "
+labels: [broken]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Which phone or computer, and which browser?
+      placeholder: An old Android, Chrome
+  - type: textarea
+    id: again
+    attributes:
+      label: Can you make it happen again? How?

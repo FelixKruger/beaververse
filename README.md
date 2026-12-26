@@ -1,5 +1,5 @@
 <div align="center">
-  <a href="https://nearly.palm-oxygen.workers.dev"><img src="https://raw.githubusercontent.com/FelixKruger/beaververse/nearly/docs/town.jpg" width="100%" alt="Nearly at dusk: a wooden beaver town under a giant tree that is almost chewed through"></a>
+  <a href="https://nearly.palm-oxygen.workers.dev"><img src="docs/town.jpg" width="100%" alt="Nearly at dusk: a wooden beaver town under a giant tree that is almost chewed through"></a>
 
   <h1>Nearly</h1>
 
@@ -18,9 +18,9 @@
   </p>
 
   <p>
-    <a href="https://github.com/FelixKruger/beaververse/actions/workflows/check.yml"><img src="https://img.shields.io/github/actions/workflow/status/FelixKruger/beaververse/check.yml?branch=nearly&label=check&style=flat" alt="Status of the checks"></a>
-    <a href="https://github.com/FelixKruger/beaververse/blob/nearly/LICENSE"><img src="https://img.shields.io/badge/licence-AGPL--3.0-c9803a?style=flat" alt="Licence AGPL-3.0"></a>
-    <a href="https://github.com/FelixKruger/beaververse/blob/nearly/CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-5c8a4a?style=flat" alt="Pull requests welcome"></a>
+    <a href="https://github.com/FelixKruger/beaververse/actions/workflows/check.yml"><img src="https://img.shields.io/github/actions/workflow/status/FelixKruger/beaververse/check.yml?branch=main&label=check&style=flat" alt="Status of the checks"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/licence-AGPL--3.0-c9803a?style=flat" alt="Licence AGPL-3.0"></a>
+    <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-5c8a4a?style=flat" alt="Pull requests welcome"></a>
   </p>
 </div>
 
@@ -34,7 +34,7 @@ It opened on 22 December 2026, so it might be pretty quiet when you walk in. Bri
 
 ## Your first five minutes
 
-<img src="https://raw.githubusercontent.com/FelixKruger/beaververse/nearly/docs/play.webp" width="100%" alt="A glowing ring closes across the pond around a beaver on a stump and launches it into the air on a column of water">
+<img src="docs/play.webp" width="100%" alt="A glowing ring closes across the pond around a beaver on a stump and launches it into the air on a column of water">
 
 You come down a flume and land by a pond with two stumps. Slap your tail on one. The ring runs out, closes under the other stump and throws whoever is standing there into the air. Usually that's Old Plonk, who is made of wood. Then the ring comes back for you.
 
@@ -62,7 +62,7 @@ https://nearly.palm-oxygen.workers.dev/?isle=your-name/your-repo
 
 And here's a badge for your own README:
 
-[![Sail to my island](https://img.shields.io/badge/sail_to-my_island-c9803a)](https://nearly.palm-oxygen.workers.dev/?isle=https://github.com/FelixKruger/beaververse/blob/nearly/world/isles/rain-goes-home.json)
+[![Sail to my island](https://img.shields.io/badge/sail_to-my_island-c9803a)](https://nearly.palm-oxygen.workers.dev/?isle=https://github.com/FelixKruger/beaververse/blob/main/world/isles/rain-goes-home.json)
 
 ```markdown
 [![Sail to my island](https://img.shields.io/badge/sail_to-my_island-c9803a)](https://nearly.palm-oxygen.workers.dev/?isle=your-name/your-repo)
@@ -70,7 +70,7 @@ And here's a badge for your own README:
 
 ## Bring your AI
 
-Claude Code, Codex and other agents can come in as a small light at your shoulder. Open **Pockets**, then **My light and AI agent**. It can look around, talk to you, try stuff out and suggest things. Nothing it makes exists until you say yes. It runs on your own plan. [How that works](https://github.com/FelixKruger/beaververse/blob/nearly/docs/THE-TOWN.md#bring-your-own-agent).
+Claude Code, Codex and other agents can come in as a small light at your shoulder. Open **Pockets**, then **My light and AI agent**. It can look around, talk to you, try stuff out and suggest things. Nothing it makes exists until you say yes. It runs on your own plan. [How that works](docs/THE-TOWN.md#bring-your-own-agent).
 
 ## Add something
 
@@ -79,14 +79,14 @@ Claude Code, Codex and other agents can come in as a small light at your shoulde
 **Here on GitHub**, depending on how much time you've got:
 
 - A minute: [leave a wish](https://github.com/FelixKruger/beaververse/issues/new?template=wish.yml). Somebody might build it.
-- An hour: make a thing as one small JSON file in [`world/things/`](https://github.com/FelixKruger/beaververse/tree/nearly/world/things/). [AGENTS.md](https://github.com/FelixKruger/beaververse/blob/nearly/AGENTS.md) explains it to your agent, and to you. Once it's merged it's part of the game's files, and somebody still has to carry it into town.
-- A weekend: change the game itself. Start with [CONTRIBUTING.md](https://github.com/FelixKruger/beaververse/blob/nearly/CONTRIBUTING.md).
+- An hour: make a thing as one small JSON file in [`world/things/`](world/things/). [AGENTS.md](AGENTS.md) explains it to your agent, and to you. Once it's merged it's part of the game's files, and somebody still has to carry it into town.
+- A weekend: change the game itself. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 A person looks at every pull request, and a person merges it.
 
 ## Who decides
 
-Mostly the Architect. He's a set of plain checks, not an AI (there's a switch for a small model, and it's off). He lets small things in by himself and writes down why. He also counts what everybody wishes for and picks the one thing the whole town makes next. Anything odd waits for me. [More about that](https://github.com/FelixKruger/beaververse/blob/nearly/docs/THE-TOWN.md#how-the-town-learns).
+Mostly the Architect. He's a set of plain checks, not an AI (there's a switch for a small model, and it's off). He lets small things in by himself and writes down why. He also counts what everybody wishes for and picks the one thing the whole town makes next. Anything odd waits for me. [More about that](docs/THE-TOWN.md#how-the-town-learns).
 
 ## Pass it on
 
@@ -97,20 +97,20 @@ If you know one person who'd like this, send it to them. [X](https://twitter.com
 You need [Node 24](https://nodejs.org) or newer. Nothing else.
 
 ```sh
-git clone --branch nearly https://github.com/FelixKruger/beaververse.git
+git clone https://github.com/FelixKruger/beaververse.git
 cd beaververse
 npm ci --ignore-scripts
 npm run build
 npm start
 ```
 
-Open <http://127.0.0.1:4173>. To put one online for free, see [docs/GO-LIVE.md](https://github.com/FelixKruger/beaververse/blob/nearly/docs/GO-LIVE.md). Settings and backups are in [docs/THE-TOWN.md](https://github.com/FelixKruger/beaververse/blob/nearly/docs/THE-TOWN.md#running-your-own-server).
+Open <http://127.0.0.1:4173>. To put one online for free, see [docs/GO-LIVE.md](docs/GO-LIVE.md). Settings and backups are in [docs/THE-TOWN.md](docs/THE-TOWN.md#running-your-own-server).
 
 ## Small print
 
-Your browser keeps your key, your looks and your settings. The server only writes something down once you do something that lasts. No email, no passwords, no ads. Here's [the full list](https://github.com/FelixKruger/beaververse/blob/nearly/docs/THE-TOWN.md#what-is-stored).
+Your browser keeps your key, your looks and your settings. The server only writes something down once you do something that lasts. No email, no passwords, no ads. Here's [the full list](docs/THE-TOWN.md#what-is-stored).
 
-I direct this, and AI agents (Claude Code, Codex, Gemini) do most of the typing. Every step is in the [history](https://github.com/FelixKruger/beaververse/commits/nearly). There's no third-party art in here, everything you see is made by code. The licence is [AGPL-3.0-only](https://github.com/FelixKruger/beaververse/blob/nearly/LICENSE), with [the details here](https://github.com/FelixKruger/beaververse/blob/nearly/LICENSING.md).
+I direct this, and AI agents (Claude Code, Codex, Gemini) do most of the typing. Every step is in the [history](https://github.com/FelixKruger/beaververse/commits/main). There's no third-party art in here, everything you see is made by code. The licence is [AGPL-3.0-only](LICENSE), with [the details here](LICENSING.md).
 
 It's free and it stays free. If you want to help keep it running, there's a [tip jar](https://ko-fi.com/felixthebuilder). A tip gets you my thanks and nothing else.
 

@@ -1,0 +1,102 @@
+// The line to the town. If no server answers, the same room runs right here in the tab, alone and honest about it.
+import type { Room } from '../../shared/room.ts';
+import { beatAt } from '../../shared/pond.ts';
+import { PROTOCOL } from '../../shared/protocol.ts';
+import type { Coat, ToRoom, ToYou } from '../../shared/protocol.ts';
+import { currentTown, usualTown } from './town.ts';
+
+export interface Hello { key: string | null; name: string | null; /** Null: look the way the town remembers. */ coat: Coat | null; room: string | null; hidden?: string[]; chat?: boolean }
+
+/** Where the town lives. A page can name another server; GitHub Pages has none of its own. */
+function townUrl(): string | null {
+  const town = currentTown();
+  if (!town || (location.hostname.endsWith('github.io') && town === location.origin)) return null;
+  return `${town.replace(/^http/, 'ws')}/live`;
+}
+
+export class Link {
+  private forgotten = false;
+  private askedOpen = false;
+  private resting = false;
+  forget(): void { this.forgotten=true;this.hello.key=null;this.socket?.close();this.socket=null;this.room=null; }
+  /** Stop dialling: the beaver is in another window, or this page is too old to come in. */
+  rest(): void { this.resting = true; this.socket?.close(); this.socket = null; }
+  /** Back to the same room in this window, with everything on the page as it was. */
+  wake(): void { const url = townUrl(); if (!this.resting || !url) return; this.resting = false; this.tries = 0; this.dial(url); }
+  state: 'opening' | 'live' | 'alone' | 'lost' = 'opening';
+  private zero = Date.now();
+  private offset = 0;
+  private best = Infinity;
+  private socket: WebSocket | null = null;
+  private room: Room | null = null;
+  private tries = 0;
+  private hello: Hello;
+  private readonly hear: (m: ToYou) => void;
+  private readonly change: (state: Link['state']) => void;
+  sent: (m: ToRoom) => void = () => {};
+
+  constructor(hello: Hello, hear: (m: ToYou) => void, change: (state: Link['state']) => void) {
+    this.hello = hello; this.hear = hear; this.change = change;
+    const url = townUrl();
+    if (url) this.dial(url); else void this.alone();
+    setInterval(() => { this.send({ t: 'ping', at: Date.now() }); }, 4000);
+  }
+
+  /** The town's clock, in beats. */
+  get beat(): number { return beatAt(Date.now() + this.offset, this.zero); }
+  get now(): number { return Date.now() + this.offset; }
+
+  send(m: ToRoom): void {
+    if(this.forgotten || this.resting)return;
+    if (this.socket?.readyState === WebSocket.OPEN) { this.sent(m); this.socket.send(JSON.stringify(m)); }
+    else if (this.room) { if (navigator.locks) void navigator.locks.request('beaver.town.write', () => { this.room?.handle('me', m); }); else this.room.handle('me', m); }
+  }
+  pulse(m: import('../../shared/pulse.ts').PulseBatch): boolean {
+    if (this.socket?.readyState !== WebSocket.OPEN || this.socket.bufferedAmount > 8192) return false;
+    this.socket.send(JSON.stringify(m));
+    return true;
+  }
+  remember(hello: Partial<Hello>): void { this.hello = { ...this.hello, ...hello }; }
+
+  private set(state: Link['state']): void { if (this.state !== state) { this.state = state; this.change(state); } }
+
+  private take(m: ToYou): void {
+    if (m.t === 'welcome') { this.askedOpen = false; this.zero = m.zero; this.offset = m.now - Date.now(); this.best = Infinity; this.hello.key = m.key; this.hello.room = m.room; for (const wait of [50, 350, 900]) setTimeout(() => this.send({ t: 'ping', at: Date.now() }), wait); }
+    // That friends' room will not do. The open town will, but ask only once, so a refusal can never go round in circles.
+    if (m.t === 'no' && m.out === 'room' && !this.askedOpen) { this.askedOpen = true; this.hello.room = null; this.send({ t: 'hello', v: PROTOCOL, ...this.hello }); }
+    // Trust the quickest round trip: it has the least guesswork in it.
+    if (m.t === 'pong') { const trip = Date.now() - m.at; if (trip <= this.best + 4) { this.best = trip; this.offset = m.now + trip / 2 - Date.now(); } else this.best += 2; return; }
+    this.hear(m);
+  }
+
+  private dial(url: string): void {
+    if(this.forgotten || this.resting)return;
+    const s = new WebSocket(url);
+    let open = false;
+    const slow = setTimeout(() => { if (!open) s.close(); }, 3500);
+    s.onopen = () => { open = true; clearTimeout(slow); this.socket = s; this.tries = 0; s.send(JSON.stringify({ t: 'hello', v: PROTOCOL, ...this.hello } satisfies ToRoom)); this.set('live'); };
+    s.onmessage = (e) => { try { this.take(JSON.parse(String(e.data)) as ToYou); } catch (err) { console.error('unreadable message', err); } };
+    s.onclose = () => {
+      clearTimeout(slow);
+      // A line that was let go, or that another one has taken over from, has nothing left to do.
+      if (this.forgotten || this.resting || (open && this.socket !== s)) return;
+      this.socket = null;
+      // Never been in: play alone. Dropped out: keep trying, the town is probably restarting.
+      if (!open && this.state === 'opening') { void this.alone(); return; }
+      this.set('lost');
+      setTimeout(() => this.dial(url), Math.min(8000, 400 * 2 ** this.tries++) * (0.7 + Math.random() * 0.6));
+    };
+  }
+
+  private async alone(): Promise<void> {
+    const {KeyValueStore,Room}=await import('../../shared/room.ts');
+    // With no server the page still shows the town as it was last saved to GitHub.
+    let seed: unknown;
+    try { const r = await fetch('world/town.json'); if (r.ok) seed = await r.json(); } catch { /* start from the tree alone */ }
+    const kv = { get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private window */ } }, remove: (k: string) => { try { localStorage.removeItem(k); } catch { /* private window */ } } };
+    this.room = new Room({ id: 'alone', friends: true, store: new KeyValueStore(kv, 'beaver.town', seed), now: () => Date.now(), send: (_to, m) => queueMicrotask(() => this.take(m)) });
+    this.set('alone');
+    this.room.join('me', { t: 'hello', v: PROTOCOL, ...this.hello });
+    setInterval(() => this.room?.tick(), 50);
+  }
+}
