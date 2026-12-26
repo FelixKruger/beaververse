@@ -331,8 +331,8 @@ export class QuestPlay {
     for (const id of Object.keys(this.log.on)) {
       const s = this.step(id), q = BOOK.get(id);
       if (!s || !q) continue;
-      // Once it has begun, the card would only be in the way of what there is to see.
-      if (s.do === 'hush' && !s.folk && !me.sitting && (this.n.get(id) ?? 0) < 0.5) offer(`do-${id}`, here(s.at), s.r, id === 'hill-jetty' ? Q.fish : id === 'ear-to-the-tree' ? Q.listen : Q.sit, s.say, () => this.sit(here(s.at), id));
+      // Once the race is on, the card would only be in the way of the snails.
+      if (s.do === 'hush' && !s.folk && !me.sitting && !(id === 'the-race' && (this.n.get(id) ?? 0) > 0.5)) offer(`do-${id}`, here(s.at), s.r, id === 'hill-jetty' ? Q.fish : id === 'ear-to-the-tree' ? Q.listen : Q.sit, s.say, () => this.sit(here(s.at), id));
       if (s.do === 'show' && !s.what && !me.sitting) offer(`do-${id}`, here(s.at), s.r, Q.sit, s.say, () => this.sit(here(s.at), id));
       if (s.do === 'pose' && !this.boxed) offer(`do-${id}`, here(s.at), s.r, s.as === 'flat' ? Q.lie : s.wear ? Q.bucket : Q.yes, s.say, () => { if (s.as === 'flat') this.lie(); else { this.boxed = true; g.ears.bonk(at, 3); me.yaw = 0; this.stepAt = this.time; } });
       if (s.do === 'fit' && s.press) offer(`do-${id}`, here(s.at), s.r, Q.take.clay, s.say, () => { this.send({ do: 'press' }); g.ears.dig(at, 'sand'); g.ears.voice(at, 'effort'); });

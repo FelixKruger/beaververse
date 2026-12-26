@@ -38,7 +38,7 @@ export function handOf(p: Page, phone: boolean, snap: (p: Page, name: string) =>
     snap: (name) => snap(p, `${label()}-${name}`),
     async at(x, z, yaw = 0, up = 0, y) { await turn(); await stand(p, x, z, yaw, 0); if (y !== undefined) await run(p, `beaver.me.place(${x},beaver.town.walk.floor(${x},${z},${y + 0.6}).y+${up},${z},${yaw})`); else if (up) await run(p, `beaver.me.at.y+=${up}`); await run(p, 'beaver.dismissed.clear();beaver.me.sitting=false');
       // The room lets nobody jump up twenty metres, so it needs a moment to believe a place high above the ground.
-      await wait(y === undefined ? 350 : 1300); },
+      await wait(y === undefined || up ? 350 : 1300); },
     async answer(label_) {
       const b = label_ ? p.locator('.note:not(.gone) button', { hasText: label_ }).first() : p.locator('.note:not(.gone) .peg').first();
       await b.waitFor({ state: 'visible', timeout: 7000 }).catch(async () => { await snap(p, `${label()}-no-answer`); throw new Error(`${label()}: nothing to answer${label_ ? ` called ${label_}` : ''}; ${await run<string>(p, 'JSON.stringify([beaver.current?.id,beaver.me.at.toArray(),beaver.quests.log.on])')}`); });

@@ -31,7 +31,7 @@ function plan(p: [number, number, number]): { yaw: number; power: number } {
 export const PLAYS: Record<string, Play> = {
   /** Somebody who has been thrown by the pond once and then stands still. They follow the light, and nothing else. */
   async newcomer(h) {
-    const { p } = h; await h.at(-6, 14, 2); await run(p, 'beaver.dismissed.clear();beaver.save.done=beaver.save.done.filter(d=>d!=="valley-shown");beaver.flights=1;beaver.landedAt=beaver.time-9'); h.began = Date.now();
+    const { p } = h; await h.at(-6, 14, 2); await run(p, 'beaver.dismissed.clear();beaver.save.done=beaver.save.done.filter(d=>d!=="valley-shown");beaver.save.done.push("saw-made");beaver.flights=1;beaver.landedAt=beaver.time-9'); h.began = Date.now();
     await h.until('beaver.lightSays?.text.includes("south gate")', 30_000, 'the light to say so'); console.log('the light speaks after', ((Date.now() - h.began) / 1000).toFixed(1), 's'); await h.wait(500); await h.snap('says-so'); await h.wait(2500); await h.snap('flies-ahead'); const from = Date.now(); let gate = false;
     for (let i = 0; i < 60 && !await run(p, 'beaver.current?.id==="ask-door-in-the-bridge"'); i++) { const to = await run<{ x: number; z: number } | null>(p, 'beaver.lead?{x:beaver.lead.to.x,z:beaver.lead.to.z}:null'); if (!to) { await h.wait(400); continue; } await h.walk(to.x, to.z, 3, 6000); const z = await run<number>(p, 'beaver.me.at.z'); if (z > 60 && !gate) { gate = true; await h.snap('out-of-the-gate'); } }
     await h.wait(500); await h.snap('first-ask'); console.log('from the pond to the first ask in', Math.round((Date.now() - from) / 1000), 's'); assert.ok(await run(p, 'beaver.current?.id==="ask-door-in-the-bridge"'), 'nobody asked anything: ' + await run<string>(p, 'JSON.stringify([beaver.me.at.toArray(),beaver.current?.id,beaver.lead,beaver.stillFor,[...beaver.dismissed]])'));
@@ -141,8 +141,9 @@ Object.assign(PLAYS, {
     const { p } = h; h.began = Date.now(); let tries = 0;
     for (let i = 0; i < 6; i++) {
       const w = await run<{ id: number; x: number; z: number }>(p, '(()=>{const t=beaver.quests.log.on["everybodys-secret"]?.n??0;const f=beaver.folk.views.filter(f=>!(t&(1<<f.id))&&f.at[1]<1&&Math.hypot(f.at[0],f.at[2])>9)[0]??beaver.folk.views.filter(f=>!(t&(1<<f.id)))[0];return{id:f.id,x:f.at[0],z:f.at[2]}})()');
-      const r = Math.hypot(w.x, w.z), k = (r + 1.5) / r; await h.at(w.x * k, w.z * k, Math.atan2(w.x - w.x * k, w.z - w.z * k)); await h.wait(500); const i_ = `beaver.quests.interests().find(q=>q.id==='secret-${w.id}')`; if (!await run(p, `!!${i_}`)) { if (tries++ < 14) i--; continue; } await run(p, `beaver.show(${i_})`); if (!i) await h.snap('ask'); await run(p, `beaver.pick('sit')`);
-      await h.until(`((beaver.quests.log.on["everybodys-secret"]?.n??0)&${1 << w.id}) || beaver.quests.log.done["everybodys-secret"]`, 12_000, `${w.id} to tell`); await h.wait(700); if (!i) h.funny('everybodys-secret'); if (i < 3) await h.snap(`told-${w.id}`); await run(p, 'beaver.me.sitting=false');
+      const r = Math.hypot(w.x, w.z), k = (r + 1.5) / r; await h.at(w.x * k, w.z * k, Math.atan2(w.x - w.x * k, w.z - w.z * k)); await h.wait(500); const i_ = `beaver.quests.interests().find(q=>q.id==='secret-${w.id}')`; if (!await run(p, `!!${i_}`)) { if (tries++ < 14) i--; continue; } await run(p, `beaver.show(${i_})`); if (!i) await h.snap('ask'); const told = await run<number>(p, 'beaver.quests.log.on["everybodys-secret"]?.n??0'); await run(p, `beaver.pick('sit')`);
+      // Whoever is nearest tells. That may be somebody else, if the first one walks on.
+      await h.until(`(beaver.quests.log.on["everybodys-secret"]?.n??0)>${told} || beaver.quests.log.done["everybodys-secret"]`, 12_000, `${w.id} or another to tell`); await h.wait(700); if (!i) h.funny('everybodys-secret'); if (i < 3) await h.snap(`told-${w.id}`); await run(p, 'beaver.me.sitting=false');
     }
     await done(h, 'everybodys-secret'); await h.wait(500); await h.snap('end');
   },
