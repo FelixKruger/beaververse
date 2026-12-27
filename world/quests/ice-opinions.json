@@ -1,0 +1,31 @@
+{
+  "v": 1,
+  "kind": "quest",
+  "id": "ice-opinions",
+  "zone": "whitetooth",
+  "name": "The Ice Has Opinions",
+  "who": "ice-fish",
+  "at": "ice-pond/land",
+  "ask": [
+    "Hello up there! Not seen real sky since the freeze.",
+    "Belly flop from higher up until this ice cracks like a star!"
+  ],
+  "do": "Belly flop onto the pond ice until it cracks open.",
+  "steps": [
+    { "do": "flop", "at": "ice-pond/land", "r": 6.4, "force": 5, "say": "Land flat on your belly on the ice, from as high as you can.", "touch": "Jump high, then press the tail button in the air to land flat." }
+  ],
+  "missed": [
+    "Feet first! Rory holds up a polite 3 out of 10.",
+    "Too low. It only left a neat beaver print in the frost.",
+    "Wrong patch. The clear middle is where he waits."
+  ],
+  "almost": "Star cracks shoot out! One bigger flop opens it!",
+  "done": "CRACK! Rory pokes his nose up. 'Blue! Still blue!'",
+  "gives": {
+    "souvenir": {
+      "name": "Star-Cracked Ice Chip",
+      "line": "Never quite melts. Looks nice held up to a lamp."
+    },
+    "saying": "cracked the ice for a fish"
+  }
+}

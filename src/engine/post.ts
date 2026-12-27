@@ -1,10 +1,11 @@
-import { BufferAttribute, BufferGeometry, Camera, Color, DepthTexture, HalfFloatType, LinearFilter, Mesh, NoToneMapping, OrthographicCamera, PerspectiveCamera, Scene, ShaderMaterial, UnsignedIntType, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget } from 'three';
-import type { IUniform } from 'three';
+import { BufferAttribute, BufferGeometry, Camera, Color, DepthTexture, FloatType, HalfFloatType, LinearFilter, Mesh, NoToneMapping, OrthographicCamera, PerspectiveCamera, Scene, ShaderMaterial, UnsignedIntType, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget } from 'three';
+import type { IUniform, Material } from 'three';
 import { quality } from './quality.ts';
 import { U } from './uniforms.ts';
 
 const VERT = `varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
+const WHITE = new Color(1, 1, 1);
 class Pass {
   readonly mat: ShaderMaterial;
   private readonly scene = new Scene();
@@ -17,7 +18,9 @@ class Pass {
     mesh.frustumCulled = false;
     this.scene.add(mesh);
   }
+  compile(gl: WebGLRenderer): Set<Material> { return gl.compile(this.scene, Pass.cam); }
   run(gl: WebGLRenderer, target: WebGLRenderTarget | null): void {
+
     gl.setRenderTarget(target);
     gl.render(this.scene, Pass.cam);
   }
@@ -27,7 +30,9 @@ const half = (w: number, h: number) => new WebGLRenderTarget(Math.max(1, w | 0),
 
 /** Scene to screen: glow, shafts of light, contact shade, then a filmic grade that keeps colour in the shadows. */
 export class Picture {
-  readonly grade = { exposure: 1, shadowTint: new Color('#2a5573'), lightTint: new Color('#ffe9c4'), bloom: 0.62, rays: 0.55, vignette: 0.34, saturation: 1.12, fade: 0 };
+  readonly grade = { exposure: 1, shadowTint: new Color('#2a5573'), lightTint: new Color('#ffe9c4'), bloom: 0.62, rays: 0.55, vignette: 0.34, saturation: 1.12, fade: 0, /** Inside a cloud: 1 is nothing but white. */ cloud: 0 };
+  /** Whatever else belongs into the same picture, drawn right after the scene and against the same depths. */
+  also: ((gl: WebGLRenderer, scene: Scene, camera: PerspectiveCamera) => void) | null = null;
   private main!: WebGLRenderTarget;
   private mips: WebGLRenderTarget[] = [];
   private ups: WebGLRenderTarget[] = [];
@@ -63,7 +68,13 @@ export class Picture {
         gl_FragColor = vec4(c / 16.0 * 0.86 + texture2D(b, vUv).rgb, 1.0);
       }`, { t: tex(), b: tex(), px: { value: new Vector2() } });
     this.mask = new Pass(`varying vec2 vUv; uniform sampler2D t, d; void main() {
-        float sky = step(0.99999, texture2D(d, vUv).r);
+        float sky =
+        #ifdef USE_REVERSED_DEPTH_BUFFER
+          step(texture2D(d, vUv).r, 0.000001)
+        #else
+          step(0.99999, texture2D(d, vUv).r)
+        #endif
+        ;
         vec3 c = min(texture2D(t, vUv).rgb, vec3(3.0));
         gl_FragColor = vec4(c * sky, 1.0); }`, { t: tex(), d: tex() });
     this.rays = new Pass(`varying vec2 vUv; uniform sampler2D t; uniform vec2 sun; uniform float len;
@@ -73,7 +84,11 @@ export class Picture {
         gl_FragColor = vec4(c / sum, 1.0); }`, { t: tex(), sun: { value: new Vector2() }, len: { value: 0.1 } });
     this.ao = new Pass(`varying vec2 vUv; uniform sampler2D d; uniform vec2 px; uniform vec3 cam; // near, far, tan(fov/2)
       uniform float aspect;
-      float lin(vec2 uv) { float z = texture2D(d, uv).r * 2.0 - 1.0; return 2.0 * cam.x * cam.y / (cam.y + cam.x - z * (cam.y - cam.x)); }
+      float lin(vec2 uv) { float z = texture2D(d, uv).r * 2.0 - 1.0;
+        #ifdef USE_REVERSED_DEPTH_BUFFER
+          z = -z;
+        #endif
+        return 2.0 * cam.x * cam.y / (cam.y + cam.x - z * (cam.y - cam.x)); }
       vec3 vp(vec2 uv) { float z = lin(uv); vec2 n = (uv * 2.0 - 1.0) * vec2(aspect, 1.0) * cam.z; return vec3(n * z, -z); }
       void main() {
         vec3 p = vp(vUv);
@@ -97,7 +112,7 @@ export class Picture {
         for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++) { vec2 q = texture2D(t, vUv + vec2(i, j) * px).rg; float k = exp(-abs(q.g - c.g) * 3.0 / max(c.g * 0.06, 0.05)); s += q.r * k; w += k; }
         gl_FragColor = vec4(s / w, c.g, 0.0, 1.0); }`, { t: tex(), px: { value: new Vector2() } });
     this.final = new Pass(`varying vec2 vUv; uniform sampler2D t, glow, shafts, occ;
-      uniform float exposure, bloom, rays, vignette, saturation, fade, useAo, time; uniform vec3 shadowTint, lightTint, shaftCol; uniform vec2 res;
+      uniform float exposure, bloom, rays, vignette, saturation, fade, cloud, useAo, time; uniform vec3 cloudCol; uniform vec3 shadowTint, lightTint, shaftCol; uniform vec2 res;
       vec3 film(vec3 x) { // Uchimura curve: soft toe, straight middle, gentle shoulder
         const float P = 1.0, a = 1.02, m = 0.24, l = 0.42, c = 1.28;
         float l0 = ((P - m) * l) / a, S0 = m + l0, S1 = m + a * l0, C2 = (a * P) / (P - S1), CP = -C2 / P;
@@ -118,16 +133,28 @@ export class Picture {
         c = pow(max(c, 0.0), vec3(1.0 / 2.2));
         float g = fract(52.9829189 * fract(dot(gl_FragCoord.xy + fract(time) * 61.0, vec2(0.06711056, 0.00583715)))) - 0.5;
         c += g * 0.012;
+        float puff = cloud * (0.82 + 0.36 * sin(vUv.x * 5.0 + time * 1.3) * sin(vUv.y * 4.0 - time * 0.9) + 0.4 * dot(q, q));
+        c = mix(c, cloudCol, clamp(puff * 1.25 * cloud, 0.0, 1.0));
         gl_FragColor = vec4(c * (1.0 - fade), 1.0);
-      }`, { t: tex(), glow: tex(), shafts: tex(), occ: tex(), exposure: { value: 1 }, bloom: { value: 1 }, rays: { value: 0 }, vignette: { value: 0 }, saturation: { value: 1 }, fade: { value: 0 }, useAo: { value: 0 }, time: { value: 0 }, shadowTint: { value: new Color() }, lightTint: { value: new Color() }, shaftCol: { value: new Color() }, res: { value: new Vector2() } });
+      }`, { cloud: { value: 0 }, cloudCol: { value: new Color() }, t: tex(), glow: tex(), shafts: tex(), occ: tex(), exposure: { value: 1 }, bloom: { value: 1 }, rays: { value: 0 }, vignette: { value: 0 }, saturation: { value: 1 }, fade: { value: 0 }, useAo: { value: 0 }, time: { value: 0 }, shadowTint: { value: new Color() }, lightTint: { value: new Color() }, shaftCol: { value: new Color() }, res: { value: new Vector2() } });
   }
 
   get target(): WebGLRenderTarget { return this.main; }
+  /** Ask for the shaders of every pass this device will use, on the kind of target each one draws to. */
+  compile(): Set<Material> {
+    const { gl } = this, asked = new Set<Material>(), was = gl.getRenderTarget();
+    for (const [pass, to] of [[this.down, this.mips[0]!], [this.up, this.ups[0]!], ...(quality.rays ? [[this.mask, this.rayA], [this.rays, this.rayB]] : []), ...(quality.ao ? [[this.ao, this.aoA], [this.aoBlur, this.aoB]] : []), [this.final, null]] as [Pass, WebGLRenderTarget | null][]) {
+      gl.setRenderTarget(to);
+      for (const m of pass.compile(gl)) asked.add(m);
+    }
+    gl.setRenderTarget(was);
+    return asked;
+  }
 
   resize(w: number, h: number): void {
     for (const t of [this.main, this.rayA, this.rayB, this.aoA, this.aoB, ...this.mips, ...this.ups]) t?.dispose();
     this.main = new WebGLRenderTarget(w, h, { type: HalfFloatType, samples: quality.samples });
-    this.main.depthTexture = new DepthTexture(w, h, UnsignedIntType);
+    this.main.depthTexture = new DepthTexture(w, h, this.gl.capabilities.reversedDepthBuffer ? FloatType : UnsignedIntType);
     this.mips = []; this.ups = [];
     for (let i = 0, a = w / 2, b = h / 2; i < 6 && Math.min(a, b) > 8; i++, a /= 2, b /= 2) { this.mips.push(half(a, b)); this.ups.push(half(a, b)); }
     this.rayA = half(w / 4, h / 4); this.rayB = half(w / 4, h / 4);
@@ -141,6 +168,7 @@ export class Picture {
     gl.setRenderTarget(this.main);
     gl.clear();
     gl.render(scene, camera as Camera);
+    this.also?.(gl, scene, camera);
 
     let src = this.main;
     this.mips.forEach((m, i) => {
@@ -161,7 +189,7 @@ export class Picture {
 
     // Shafts only when the sun is in front of the camera.
     const s = U.uSunDir.value.clone().multiplyScalar(500).add(camera.position).project(camera);
-    const facing = s.z < 1 ? Math.max(0, 1 - Math.max(Math.abs(s.x), Math.abs(s.y)) / 1.7) : 0;
+    const facing = (camera.reversedDepth ? s.z > 0 : s.z < 1) ? Math.max(0, 1 - Math.max(Math.abs(s.x), Math.abs(s.y)) / 1.7) : 0;
     if (quality.rays && facing > 0) {
       u(this.mask).t!.value = this.main.texture;
       u(this.mask).d!.value = this.main.depthTexture;
@@ -191,7 +219,8 @@ export class Picture {
     f.useAo!.value = quality.ao ? 1 : 0;
     f.rays!.value = quality.rays ? grade.rays * facing * (1 - 0.6 * U.uNight.value) : 0;
     (f.shaftCol!.value as Color).copy(U.uGlowCol.value);
-    for (const k of ['exposure', 'bloom', 'vignette', 'saturation', 'fade'] as const) f[k]!.value = grade[k];
+    for (const k of ['exposure', 'bloom', 'vignette', 'saturation', 'fade', 'cloud'] as const) f[k]!.value = grade[k];
+    if (grade.cloud > 0) { const c = f.cloudCol!.value as Color; c.copy(U.uSkyMid.value).lerp(U.uSkyLow.value, 0.45).lerp(WHITE, 0.34 * (1 - 0.6 * U.uNight.value)); c.r = Math.pow(c.r, 1 / 2.2); c.g = Math.pow(c.g, 1 / 2.2); c.b = Math.pow(c.b, 1 / 2.2); }
     (f.shadowTint!.value as Color).copy(grade.shadowTint);
     (f.lightTint!.value as Color).copy(grade.lightTint);
     f.time!.value = U.uTime.value;

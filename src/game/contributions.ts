@@ -1,30 +1,25 @@
 import { Vector3 } from 'three';
-import { SPOTS, PLACES } from '../../shared/plan.ts';
+import { onRoad, SPOTS, PLACES } from '../../shared/plan.ts';
 import type { P3 } from '../../shared/plan.ts';
 import { slotAt } from '../../shared/pond.ts';
 import { sketchSpot, themeCalled } from '../../shared/together.ts';
 import type { ContributionsData } from '../ui/contributions.ts';
-import { BUILD, PANEL, TOGETHER } from '../ui/words.ts';
+import { BUILD, MAKERS, PANEL, TOGETHER } from '../ui/words.ts';
 import type { Game } from './game.ts';
 import type { Interest } from './interest.ts';
 
 export class Contributions {
   data: ContributionsData = { entries: [], empty: [] };
   private readonly game: Game;
-  private introduced = false;
   constructor(game: Game) { this.game = game; }
 
   receive(data: ContributionsData): void { this.data = { ...this.data, entries: data.entries, empty: data.empty }; }
 
-  arrived(): void {
-    if (this.introduced) return;
-    this.introduced = true;
-    this.game.cues.at(this.game.link.beat + 12, () => { const theme = themeCalled(this.data.together?.theme); this.game.ui.line(theme ? TOGETHER.landed(theme.name) : BUILD.leave, 9); });
-  }
+  arrived(): void { /* The little light says it, once you stand still: see makers.ts. */ }
 
   board(): Interest {
     return { id: 'build-board', kind: 'sign', at: new Vector3(PLACES.sign.x, 0, PLACES.sign.z), r: 4,
-      text: PANEL.build, small: BUILD.leave, choices: [{ id: 'open', label: PANEL.build }], pick: () => this.game.open('build') };
+      text: MAKERS.board, small: MAKERS.boardSmall, choices: [{ id: 'open', label: PANEL.build }], pick: () => this.game.open('build') };
   }
 
   private async at([x, y, z]: P3): Promise<void> {
@@ -33,16 +28,20 @@ export class Contributions {
     g.open(null);
     const [sx, sz] = g.town.walk.slide(x, z, y);
     g.me.place(sx, g.town.walk.floor(sx, sz, y, 0.55).y, sz, Math.PI);
-    g.eye.yaw = Math.PI; g.eye.cut();
+    g.eye.yaw = Math.PI; g.eye.cut(); g.landed();
   }
 
   act(what: string, id?: string): void {
     const g = this.game;
     if (what === 'thing' || what === 'together') {
-      const spot = what === 'together' ? sketchSpot(this.data.empty) : this.data.empty[0];
-      if (spot) { g.open(null); g.making.start('thing', '', spot); }
+      const spot = what === 'together' ? sketchSpot(this.data.empty) : this.data.empty.find(onRoad) ?? this.data.empty[0];
+      const place = SPOTS.find((s) => s.id === spot);
+      if (spot && place && Math.hypot(place.at[0] - g.me.at.x, place.at[2] - g.me.at.z) > 9 && !place.hangs) { g.open(null); void this.at([place.at[0] + Math.sin(place.yaw) * 2.7, place.at[1], place.at[2] + Math.cos(place.yaw) * 2.7]).then(() => { g.me.yaw = place.yaw + Math.PI; g.eye.yaw = g.me.yaw; g.eye.cut(); g.making.start('thing', '', spot); }); }
+      else if (spot) { g.open(null); g.making.start('thing', '', spot); }
       else g.ui.line(what === 'together' ? TOGETHER.full : BUILD.openSpot, 6);
-    } else if (what === 'isle') g.sailing.ask('start');
+    } else if (what === 'watch' && id) { g.open(null); g.makers.visit(id); }
+    else if (what === 'home') { g.open(null); g.homes.visit(); }
+    else if (what === 'isle') g.sailing.ask('start');
     else if (what === 'agent') g.open('agent');
     else if (what === 'wish') g.open('wishes');
     else if (what === 'log') {

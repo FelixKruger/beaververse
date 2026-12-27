@@ -235,10 +235,12 @@ function dampen(geo: BufferGeometry): BufferGeometry {
 function* buildRim(lamps: Lamp[]): Generator<void, BufferGeometry> {
   const k = new Kit(1207);
   bank(k);
+  yield;
   const detail = LOW ? 3 : 6, big = LOW ? 4 : 8;
   // Inner lip: bent logs between some sockets, river stones between others. Never the same twice in a row.
   const order = [...SOCKETS, SPILL].sort((a, b) => a - b);
-  order.forEach((s, i) => {
+  for (const [i, s] of order.entries()) {
+    yield;
     const next = i + 1 < order.length ? order[i + 1]! : order[0]! + ROUND, a = s + (s === SPILL ? 0.60 : 0.40), b = next - (wrap(next) === SPILL ? 0.60 : 0.40), len = b - a, tip = len > 3;
     if (i % 3 !== 1 || tip) {
       const n = tip ? 4 : 1;
@@ -249,9 +251,10 @@ function* buildRim(lamps: Lamp[]): Generator<void, BufferGeometry> {
     } else for (let t = a + 0.05; t < b - 0.1;) { const r = k.r(0.19, 0.34), p = by(t + r * 0.6, 0.10, 0.94 + k.r(-0.06, 0.05)); k.rock(p[0], p[1], p[2], r, r * 0.62, r * 0.8, stone(k, 0.55), detail); t += r * k.r(1.35, 1.7); }
     // A scatter of stones at the waterline breaks the long edge.
     for (let t = a; t < b;) { const r = k.r(0.09, 0.24), p = by(t, 0.03 - r * 0.25, 0.62 + k.r(-0.10, 0.10)); if (k.r() < (LOW ? 0.22 : 0.7)) k.rock(p[0], p[1], p[2], r * 1.25, r * 0.72, r, stone(k, 0.3), LOW ? 3 : 4); t += r * k.r(1.7, 3.6); }
-  });
+  }
   // Sockets: a chewed trough through the bank, wedged by whatever was to hand.
-  SOCKETS.forEach((s, i) => {
+  for (const [i, s] of SOCKETS.entries()) {
+    yield;
     k.at(...by(s, 0, 0), facingOut(s), () => {
       trough(k, 0.20, 1.36, 0.33, 0.24, 0.27);
       if (!LOW) for (const side of [-1, 1]) for (const [h, r] of [[1.00, 0.085], [0.80, 0.105], [0.58, 0.115]] as const) {
@@ -274,7 +277,7 @@ function* buildRim(lamps: Lamp[]): Generator<void, BufferGeometry> {
         if (i === 4) k.board(0.36, 0.006, 0, 0.17, 0.09, 0.33, { color: INDIGO, kind: 'cloth' });
       }, 0, tip);
     });
-  });
+  }
   // The overflow: a longer trough, two real posts and stones to break the fall.
   k.at(...by(SPILL, 0, 0), facingOut(SPILL), () => {
     trough(k, -0.05, 1.72, 0.50, 0.40, 0.33);

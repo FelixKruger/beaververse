@@ -9,7 +9,7 @@ import { addWeights, ball, blend, egg, limb, meshSdf, smax, smin } from '../engi
 import type { Bone, Sdf, V3 } from '../engine/sdf.ts';
 import type { Mode } from '../../shared/protocol.ts';
 
-export interface BeaverLook { fur: number; scarf: string; wooden?: boolean }
+export interface BeaverLook { fur: number; scarf: string; wooden?: boolean; /** A coat nobody can pick. */ coat?: Omit<Fur, 'name'> }
 export interface Fur { name: string; coat: string; dark: string; belly: string }
 export const FURS: readonly Fur[] = [
   { name: 'Chestnut', coat: '#875a3f', dark: '#4c3024', belly: '#d6bd98' },
@@ -39,6 +39,12 @@ export interface Pose {
   /** Somersault in radians about the middle of the body. Positive tips forward. Leave it out and a long flail turns its own. */
   flip?: number;
   shake?: number;
+  /** World point the right paw reaches for, while leaning or fishing. */
+  paw?: Vector3 | null;
+  /** For the big one with its paw held out: what the small one is doing. */
+  does?: { wave: number; gasp: number };
+  /** A breath: up to 1 is cheeks filling, below 0 is letting it go. */
+  breath?: number;
 }
 
 /** Where the world has to meet the body, in model space. */
@@ -685,16 +691,23 @@ vec3 beaverSurface(vec3 code) {
 }
 `;
 
-interface Dye { uCoat: { value: Color }; uCoatDark: { value: Color }; uBelly: { value: Color }; uScarf: { value: Color }; uWet: { value: number }; uMud: { value: number }; uWooden: { value: number } }
+interface Dye { uCoat: { value: Color }; uCoatDark: { value: Color }; uBelly: { value: Color }; uScarf: { value: Color }; uWet: { value: number }; uMud: { value: number }; uWooden: { value: number }; /** 1 draws nothing but the right arm. */ uArm: { value: number } }
 
 function coatMaterial(): { material: MeshLambertMaterial; dye: Dye } {
-  const dye: Dye = { uCoat: { value: new Color() }, uCoatDark: { value: new Color() }, uBelly: { value: new Color() }, uScarf: { value: new Color() }, uWet: { value: 0 }, uMud: { value: 0 }, uWooden: { value: 0 } };
+  const dye: Dye = { uCoat: { value: new Color() }, uCoatDark: { value: new Color() }, uBelly: { value: new Color() }, uScarf: { value: new Color() }, uWet: { value: 0 }, uMud: { value: 0 }, uWooden: { value: 0 }, uArm: { value: 0 } };
   const material = makePaint({ local: true, gobo: 0.45 }), shared = material.onBeforeCompile;
   material.onBeforeCompile = (s, gl) => {
     shared.call(material, s, gl);
     Object.assign(s.uniforms, dye);
     s.vertexShader = s.vertexShader
-      .replace('void main() {', 'varying vec3 vRestN, vFlow;\nvoid main() {')
+      .replace('void main() {', 'varying vec3 vRestN, vFlow; varying float vKeep; uniform float uArm;\nvoid main() {')
+      .replace('#include <fog_vertex>', `#include <fog_vertex>
+        #ifdef USE_SKINNING
+          // Bent over the edge of the nest, it sees its own arm and not the back of its own head.
+          vKeep = uArm > 0.5 && (skinIndex.x < ${joint('armR')}.0 - 0.5 || skinIndex.x > ${joint('thumbR')}.0 + 0.5) ? 0.0 : 1.0;
+        #else
+          vKeep = 1.0;
+        #endif`)
       .replace('#include <skinnormal_vertex>', `#include <skinnormal_vertex>
         vRestN = normal;
         vec3 lie = vec3(position.x * 0.8, position.y > 0.96 ? -0.3 : -1.0, position.y > 0.96 ? -1.0 : -0.32);
@@ -704,7 +717,7 @@ function coatMaterial(): { material: MeshLambertMaterial; dye: Dye } {
         #endif
         vFlow = mat3(modelMatrix) * lie;`);
     s.fragmentShader = s.fragmentShader
-      .replace('void main() {', `${COAT_GLSL}\nvoid main() {`)
+      .replace('void main() {', `${COAT_GLSL}\nvarying float vKeep;\nvoid main() { if (vKeep < 0.97) discard;`)
       .replace('diffuseColor.rgb = paintSurface(diffuseColor.rgb);', 'diffuseColor.rgb = beaverSurface(diffuseColor.rgb);');
   };
   material.customProgramCacheKey = () => 'beaver';
@@ -723,14 +736,14 @@ const REST = {
   footXL: 0.165, footYL: 0.062, footZL: -0.012, footPitchL: 0, footOutL: 0.12, toeL: 0, looseL: 0,
   footXR: -0.165, footYR: 0.062, footZR: -0.012, footPitchR: 0, footOutR: 0.12, toeR: 0, looseR: 0,
   tail: 0, tailYaw: 0, tailCurl: 0, tailTwist: 0, tailHard: 0,
-  jaw: 0, snout: 0, lidL: 0, lidR: 0, browUp: 0.15, browTilt: -0.12, wide: 0, ears: 0,
+  jaw: 0, snout: 0, puff: 0, lidL: 0, lidR: 0, browUp: 0.15, browTilt: -0.12, wide: 0, ears: 0,
   gripX: 0, gripY: 0.55, gripZ: 0.36, gripRoll: 0, gripYaw: 0, gripTilt: 0,
 };
 type Figure = typeof REST;
 const KEYS = Object.keys(REST) as (keyof Figure)[];
 
 /** What an animation knows about the moment. */
-interface Moment { t: number; clock: number; phase: number; speed: number; vy: number; charge: number; /** Positive to the left here, as angles are. */ lean: number; turn: number; girth: number; /** Still on the way down. */ falling: boolean; afloat: boolean }
+interface Moment { t: number; clock: number; phase: number; speed: number; vy: number; charge: number; /** Positive to the left here, as angles are. */ lean: number; turn: number; girth: number; /** Still on the way down. */ falling: boolean; afloat: boolean; /** Where the right paw should be, in model space. */ paw: V3 | null; breath: number; wave: number; gasp: number }
 
 const wave = (v: number) => Math.sin(v * TAU);
 const bump = (a: number, b: number, v: number) => (v <= a || v >= b ? 0 : Math.sin(((v - a) / (b - a)) * Math.PI));
@@ -1083,6 +1096,174 @@ const dizzy: Act = (f, m) => {
   f.tail = -10 * RAD; f.tailYaw = 0.3 * wave(k - 0.2); f.lidL = 0.52 + 0.2 * s; f.lidR = 0.28 - 0.2 * s; f.wide = 0.25; f.browUp = 0.5 * s; f.browTilt = -0.8; f.jaw = 0.3; f.ears = 0.3 * c - 0.2;
 };
 
+// ---- out in the valley
+
+/** On its belly and very pleased about it: chin up, arms out, feet in the air, the tail for a rudder. With the brake on, everything goes down and digs in. */
+const slide: Act = (f, m) => {
+  const fast = smoothstep(2, 15, m.speed), s = m.clock, buzz = (Math.sin(s * 43) * 0.6 + Math.sin(s * 67.3) * 0.4) * (0.25 + 0.75 * fast), dig = clamp(m.charge), dive = 1 - smoothstep(0, 0.2, m.t), k = s * (1.6 + 1.2 * fast);
+  f.pitch = (88 - 9 * dig + 1.6 * buzz) * RAD; f.bend = (-20 - 9 * fast - 8 * dig) * RAD; f.z = -0.24; f.y = -0.03 + 0.014 * buzz + 0.05 * dive; f.stretch = 1.03 + 0.05 * dive - 0.03 * dig;
+  f.roll = m.lean * 30 * RAD + 0.02 * buzz; f.sideways = m.lean * 9 * RAD; f.twist = -0.1 * m.lean;
+  f.headPitch = (-9 + 7 * dig + 2 * wave(k * 0.5)) * RAD; f.headRoll = -m.lean * 0.3 + 0.04 * buzz; f.headYaw = -m.lean * 0.34; f.gaze = 0.35;
+  for (const [side, x] of SIDES) {
+    // The arm on the inside of the turn drags like an oar. The other one is thrown up.
+    const inside = clamp(m.lean * x), outside = clamp(-m.lean * x), flap = wave(k + (x > 0 ? 0 : 0.35)) * (0.35 + 0.65 * fast);
+    reach(f, side, [0.5 - 0.06 * fast + 0.04 * outside - 0.2 * dig, 0.74 + 0.11 * fast + 0.2 * dig - 0.05 * inside + 0.4 * dive, -0.02 - 0.05 * flap - 0.2 * outside + 0.13 * inside + 0.16 * dig], [1 - 0.55 * dive - 0.5 * dig, 0.45 + 0.4 * fast + 0.6 * dive, -0.22 - 0.3 * outside + 0.35 * dig], [0, -0.1, 1], 0.02 + 0.3 * dig, 0, 0.7);
+    const kick = wave(k * 1.15 + (x > 0 ? 0.25 : 0.75));
+    step(f, side, [0.2 + 0.05 * fast, 0.085 + 0.03 * kick, -0.13 - 0.06 * kick - 0.05 * fast + 0.2 * dig], (82 + 22 * kick - 45 * dig) * RAD, 0.42 + 0.2 * dig, -0.3 + 0.35 * kick, 1);
+  }
+  f.tail = (2 + 7 * wave(k * 0.9) * (0.4 + fast) - 40 * dig) * RAD; f.tailYaw = -m.lean * 0.75; f.tailTwist = m.lean * 0.5 + 0.12 * wave(k * 1.3); f.tailCurl = 0.05 - 0.12 * dig; f.tailHard = 0.35 * dig;
+  f.jaw = 0.34 + 0.42 * fast + 0.06 * buzz; f.wide = 0.35 + 0.5 * fast; f.browUp = 0.6 + 0.3 * fast; f.browTilt = -0.2 + 0.8 * dig; f.ears = -0.55 - 0.5 * fast + 0.1 * buzz; f.snout = 0.05 * buzz;
+};
+
+/** Going down a face it meant to go up: running as hard as it can, the wrong way. */
+const slip: Act = (f, m) => {
+  const k = m.clock * 4.4;
+  f.pitch = (48 + 3 * wave(k)) * RAD; f.bend = (9 + 7 * wave(k * 2)) * RAD; f.z = -0.16; f.y = -0.03 + 0.012 * wave(k * 2); f.roll = 0.07 * wave(k); f.twist = 0.16 * wave(k + 0.25);
+  f.headPitch = -14 * RAD; f.headRoll = 0.1 * wave(k * 0.5); f.gaze = 0.2;
+  for (const [side, x] of SIDES) {
+    const p = (((k + (x > 0 ? 0 : 0.5)) % 1) + 1) % 1, back = p < 0.6 ? p / 0.6 : 1 - (p - 0.6) / 0.4, up = bump(0.6, 1, p);
+    reach(f, side, [0.17, 0.36 + 0.16 * (1 - back) + 0.1 * up, 0.46 - 0.12 * back], [0.1, 0.35, 1], [0, -0.9, 0.35], 0.75 * back, 1, 0.3);
+    step(f, side, [0.18, LEG.ankle[1] + 0.02 + 0.08 * bump(0.1, 0.5, p), -0.06 - 0.24 * (1 - back)], 0.3 + 0.7 * (1 - back), 0.24, -0.3);
+  }
+  f.tail = (-6 + 18 * wave(k)) * RAD; f.tailYaw = 0.5 * wave(k * 0.5); f.wide = 0.7; f.browUp = 0.8; f.browTilt = -0.55; f.jaw = 0.4; f.ears = -0.5;
+};
+
+/** All of it tucked into one ball, over once, and up. */
+const roll: Act = (f, m) => {
+  const q = clamp(m.t / 0.64), ball = smoothstep(0, 0.14, m.t) * (1 - smoothstep(0.74, 1, q));
+  f.pitch = 30 * RAD * ball; f.bend = 56 * RAD * ball; f.y = 0.05 * Math.sin(q * Math.PI) - 0.02 * ball; f.stretch = 1 - 0.13 * ball; f.headPitch = 64 * RAD * ball; f.gaze = 0;
+  for (const [side] of SIDES) { reach(f, side, [0.2, 0.3, 0.27], [-0.5, -0.5, 0.6], [-0.4, 0.2, -0.9], 0.5, 0, 0.6); step(f, side, [0.16, lerp(LEG.ankle[1], 0.2, ball), 0.14 * ball], -20 * RAD * ball, 0.2, 0.2, ball); }
+  f.tail = 64 * RAD * ball; f.tailCurl = 0.42 * ball; f.lidL = f.lidR = 0.92 * ball; f.jaw = 0.1; f.ears = -0.7 * ball; f.browTilt = 0.6 * ball;
+};
+
+/** Hanging from the stem of a leaf by both paws. The top half is brave. The bottom half is walking. */
+const glide: Act = (f, m) => {
+  const s = m.clock, sway = wave(s * 0.36), catching = 1 - smoothstep(0, 0.4, m.t), up = clamp(m.vy / 6), k = s * (0.75 + 0.9 * clamp(Math.abs(m.lean)) + 0.5 * up), fast = smoothstep(4, 10, m.speed);
+  f.stretch = 1.05 + 0.1 * catching - 0.03 * up; f.pitch = (3 + 15 * fast + 3 * sway) * RAD; f.bend = (-7 - 8 * fast) * RAD; f.y = 0.02 - 0.05 * catching; f.roll = m.lean * 9 * RAD + 0.03 * sway; f.sideways = m.lean * 8 * RAD; f.twist = 0.07 * wave(s * 0.5);
+  f.headPitch = (9 - 9 * fast - 12 * up) * RAD; f.headYaw = -m.lean * 0.4; f.headRoll = 0.07 * sway - 0.12 * m.lean; f.gaze = 0.6;
+  for (const [side, x] of SIDES) {
+    // One paw above the other round the stem.
+    reach(f, side, [0.035, 1.1 + (x > 0 ? 0.045 : -0.03), 0.17], [-0.35, 0.93, 0.12], [-0.92, -0.2, -0.2], 1.05, 1, 0.5);
+    const p = (((k + (x > 0 ? 0 : 0.5)) % 1) + 1) % 1, fwd = Math.cos(p * TAU);
+    step(f, side, [0.155, 0.035 + 0.055 * clamp(Math.sin(p * TAU)) + 0.06 * catching, -0.03 - 0.07 * fast + 0.15 * fwd], (20 - 34 * fwd) * RAD, 0.22, 0.3 * fwd, 1);
+  }
+  f.tail = (-26 + 26 * fast + 9 * wave(s * 0.7) + 30 * up) * RAD; f.tailYaw = -m.lean * 0.8 + 0.12 * sway; f.tailTwist = m.lean * 0.4; f.tailCurl = 0.12;
+  f.wide = 0.45 + 0.55 * catching + 0.3 * up; f.browUp = 0.65 + 0.35 * catching; f.browTilt = -0.25; f.jaw = 0.12 + 0.55 * catching + 0.3 * up; f.ears = 0.25 - 0.6 * fast + 0.5 * catching;
+};
+
+/** Sat down in a nest that is going down. It has begun to wonder. */
+const nest: Act = (f, m) => {
+  const down = smoothstep(0.1, 1.05, m.t), dread = smoothstep(0.75, 1.3, m.t), shiver = Math.sin(m.clock * 71) * 0.012 * dread;
+  sit(f, m);
+  f.headYaw = lerp(f.headYaw, 0.5 * wave(m.clock * 0.55), 1 - dread) * (1 - dread); f.headPitch = (-16 * down - 8 * dread) * RAD; f.headRoll = shiver * 3; f.pitch += -11 * down * RAD; f.y += -0.02 * down + shiver; f.gaze = 0;
+  for (const [side, x] of SIDES) {
+    reach(f, side, [0.33, 0.3 + shiver * x, 0.02], [0.35, -0.8, 0.3], [-0.5, -0.5, -0.4], 0.25 + 0.75 * dread, 0, 0.5);
+    step(f, side, [0.2, 0.13 + 0.03 * down, 0.2], (-52 - 14 * down) * RAD, 0.4, 0.5 * dread);
+  }
+  f.wide = 0.9 * dread; f.browUp = 0.4 * down + 0.6 * dread; f.browTilt = -0.5 * dread; f.jaw = 0.1 + 0.16 * dread; f.ears = -0.85 * dread; f.lidL = f.lidR = 0.1 * (1 - down);
+};
+
+/** Gone. First like an arrow, with every hair pulled back, then like laundry. */
+const fling: Act = (f, m) => {
+  flail(f, m);
+  const arrow = 1 - smoothstep(0.35, 0.95, m.t);
+  if (arrow <= 0) { f.jaw = 0.6 + 0.35 * wave(m.clock * 1.6); return; }
+  const s = m.clock * 5;
+  f.pitch = lerp(f.pitch, 34 * RAD, arrow); f.stretch = lerp(f.stretch, 1.22, arrow); f.bend = lerp(f.bend, -0.2, arrow); f.headPitch = lerp(f.headPitch, -18 * RAD, arrow); f.roll *= 1 - arrow; f.sideways *= 1 - arrow; f.twist *= 1 - arrow; f.headYaw *= 1 - arrow;
+  for (const [side, x] of SIDES) {
+    const keep = { ...f };
+    reach(f, side, [0.29, 0.28 + 0.02 * wave(s + x), -0.17], [0.25, -1, -0.25], [-0.6, -0.1, -0.7], 0.05, 0, 0.2);
+    step(f, side, [0.13, 0.0, -0.13 + 0.02 * wave(s * 1.2 + x)], 78 * RAD, 0.15, -0.3, 1);
+    for (const key of KEYS) if (key.endsWith(side)) f[key] = lerp(keep[key], f[key], arrow);
+  }
+  f.tail = lerp(f.tail, -34 * RAD, arrow); f.tailYaw *= 1 - arrow; f.ears = lerp(f.ears, -1.15, arrow); f.wide = 1; f.jaw = lerp(f.jaw, 0.95, arrow);
+};
+
+/** Flat on its back on a cloud, one foot over the other, as if this had been the plan. */
+const drift: Act = (f, m) => {
+  const e = smoothstep(0, 1.1, m.t), s = m.clock, bob = wave(s * 0.21);
+  f.pitch = -74 * RAD * e; f.y = 0.05 * e + 0.02 * bob; f.z = 0.2 * e; f.bend = 13 * RAD * e; f.roll = 0.05 * bob; f.stretch = 1 + 0.012 * wave(s * 0.27);
+  f.headPitch = -44 * RAD * e; f.headYaw = 0.25 * wave(s * 0.09) * e; f.headRoll = 0.06 * bob; f.gaze = 0.15;
+  for (const [side, x] of SIDES) reach(f, side, [lerp(0.25, 0.2, e), lerp(0.45, 0.83, e), lerp(0.17, -0.2, e)], [-0.75 * e, 0.4, -0.3], [-0.2, 0.25, 0.9], 0.35, 0, 0.95);
+  step(f, 'L', [0.06, 0.09, 0.05], -16 * RAD, 0.35, 0.1, e);
+  step(f, 'R', [-0.02, 0.13, 0.19 + 0.02 * wave(s * 0.6)], (-34 + 9 * wave(s * 0.6)) * RAD, 0.5, 0.3, e);
+  f.tail = (10 + 8 * wave(s * 0.3)) * RAD * e; f.tailYaw = 0.25 * wave(s * 0.17); f.tailCurl = 0.1;
+  f.lidL = f.lidR = 0.42 * e; f.browUp = 0.35; f.jaw = 0.07; f.ears = 0.1 * bob; f.wide = 0;
+};
+
+/** Sitting on a hole in the dam with half a lake behind it. Cheeks full, tail flat, feet off the ground, and holding on. */
+const plug: Act = (f, m) => {
+  const s = m.clock, hard = Math.max(smoothstep(0.4, 5, m.t) * 0.75, m.charge), shiver = Math.sin(s * 67) * (0.007 + 0.017 * hard), sway = Math.sin(s * 23) * 0.03 * hard;
+  // Every so often it nearly wins.
+  const beat = s / 2.1, n = Math.floor(beat), hic = bump(0.08, 0.3, beat - n) * hard, land = ring(m.t - 0.08, 3.2, 6) * smoothstep(0, 0.08, m.t);
+  f.y = 0.05 + 0.13 * hic + shiver * 0.6 - 0.05 * land; f.z = -0.02 + 0.1 * hic; f.x = shiver; f.pitch = (-17 - 9 * hic) * RAD; f.roll = sway; f.bend = (15 + 6 * hard) * RAD; f.stretch = 0.94 + 0.09 * hic + 0.05 * land - 0.03 * hard;
+  f.headPitch = (-5 + 9 * hard - 22 * hic) * RAD; f.headRoll = sway * 2.4 + shiver * 3; f.headYaw = 0.35 * wave(s * 0.17) * (1 - 0.6 * hard); f.gaze = 0.5;
+  for (const [side, x] of SIDES) {
+    // Paws behind it on the rim, feet paddling in the air for something to push against.
+    reach(f, side, [0.33, 0.27 + shiver * x, -0.13], [0.3, -0.75, -0.6], [-0.4, -0.5, 0.5], 0.8, 0, 0.55);
+    const kick = wave(s * (0.5 + 1.1 * hard) + (x > 0 ? 0 : 0.5));
+    step(f, side, [0.19 + 0.06 * hic, 0.17 + 0.05 * kick + 0.07 * hic, 0.31 + 0.03 * kick], (-46 + 16 * kick) * RAD, 0.42 + 0.2 * hic, 0.5 * hard, 1);
+  }
+  f.tail = (-96 + 5 * Math.sin(s * 58) * hard) * RAD; f.tailHard = 0.6;
+  f.puff = 0.35 + 0.65 * hard - 0.5 * hic; f.jaw = 0.5 * hic; f.wide = 0.35 + 0.65 * hard; f.browUp = 0.5 + 0.4 * hic; f.browTilt = -0.45 * hard; f.ears = -0.35 * hard + 0.3 * hic; f.snout = shiver * 4; f.lidL = f.lidR = 0.05 + 0.35 * bump(0.45, 0.62, beat - n) * hard;
+};
+
+/** Hanging from a thread by two very good teeth. Everything else is along for the ride. */
+const hook: Act = (f, m) => {
+  const s = m.clock, tug = smoothstep(0, 0.7, m.t), sway = wave(s * 0.42), k = s * (1.5 - 0.7 * smoothstep(2, 6, m.t)), brave = smoothstep(2.4, 5, m.t);
+  f.stretch = 1 + 0.17 * tug + 0.02 * wave(s * 0.8); f.pitch = (4 + 5 * sway) * RAD; f.roll = 0.09 * wave(s * 0.31); f.bend = (-9 + 4 * sway) * RAD; f.twist = 0.12 * wave(s * 0.27); f.sideways = 0.05 * sway;
+  f.headPitch = (-62 + 3 * wave(s * 0.9)) * RAD; f.headRoll = 0.07 * sway; f.gaze = 0;
+  for (const [side, x] of SIDES) {
+    const flap = wave(s * 1.7 + (x > 0 ? 0 : 0.4)) * (1 - 0.75 * brave);
+    reach(f, side, [lerp(0.42, 0.33, brave), 0.55 + 0.1 * flap - 0.1 * brave, 0.08 + 0.03 * flap], [1, 0.25 + 0.5 * flap, 0.2], [0, -0.4, 0.9], 0.1, 0, 0.75);
+    const p = (((k + (x > 0 ? 0 : 0.5)) % 1) + 1) % 1, fwd = Math.cos(p * TAU);
+    step(f, side, [0.15, 0.0 + 0.06 * clamp(Math.sin(p * TAU)), 0.02 + 0.11 * fwd], (30 - 30 * fwd) * RAD, 0.25, 0.3 * fwd, 1);
+  }
+  f.tail = (-46 + 10 * wave(s * 0.6)) * RAD; f.tailYaw = 0.3 * sway; f.tailCurl = 0.08;
+  f.jaw = 0.1; f.puff = 0.22 * tug; f.wide = 0.95 - 0.35 * brave; f.browUp = 0.95; f.browTilt = -0.5 + 0.3 * brave; f.ears = -0.55 + 0.2 * sway;
+};
+
+/** On tiptoe with its belly on the moss, one paw holding on and the other one in another world. The deeper it reaches, the more of it leaves the ground. */
+const lean: Act = (f, m) => {
+  const q = clamp(m.charge), s = m.clock, breath = m.breath, puff = clamp(breath), blow = clamp(-breath), careful = wave(s * 0.23) * 0.5, tremble = Math.sin(s * 9) * 0.004 * q;
+  f.pitch = (20 + 25 * q - 7 * puff + 9 * blow) * RAD; f.bend = (8 + 10 * q - 8 * puff) * RAD; f.z = 0.05 + 0.1 * q; f.y = 0.02 + 0.07 * q + tremble; f.stretch = 1 + 0.07 * q + 0.03 * puff; f.twist = -0.12 - 0.1 * q; f.roll = 0.03 * careful;
+  f.headPitch = (30 + 6 * q - 20 * puff + 2 * careful) * RAD; f.headYaw = -0.12; f.headRoll = 0.06 * careful; f.gaze = 0.35;
+  reach(f, 'L', [0.27, 0.36 + 0.05 * q, 0.42 + 0.06 * q], [0.2, -0.2, 1], [0, -1, 0.15], 0.55, 1, 0.5);
+  if (m.paw) {
+    const [x, y, z] = m.paw, l = Math.hypot(x + 0.16, y - 0.6, z) || 1;
+    // Fingers spread and pointing on, palm down on the treetops.
+    reach(f, 'R', [-x + (0.075 * (x + 0.16)) / l, y + 0.055, z - (0.075 * z) / l], [-(x + 0.16) / l, -0.1, z / l], [0, -1, 0.1], -0.12, 1, 0.2);
+  } else reach(f, 'R', [0.27, 0.36 + 0.05 * q, 0.42 + 0.06 * q], [0.2, -0.2, 1], [0, -1, 0.15], 0.55, 1, 0.5);
+  for (const [side, x] of SIDES) { const kick = wave(s * 0.7 + (x > 0 ? 0 : 0.5)) * q; step(f, side, [0.17, 0.062 + 0.04 * q + 0.05 * clamp(kick), -0.03 - 0.12 * q], (22 + 38 * q) * RAD, 0.2, -0.3 * q, q > 0.55 ? smoothstep(0.55, 0.9, q) : 0); }
+  f.tail = (6 + 26 * q + 6 * wave(s * 0.4)) * RAD; f.tailYaw = 0.2 * wave(s * 0.19);
+  f.puff = 1.15 * puff; f.jaw = 0.62 * blow; f.snout = -0.12 * blow; f.lidL = f.lidR = 0.16 + 0.3 * puff + 0.25 * blow; f.wide = 0.25 * (1 - puff); f.browUp = 0.35 + 0.5 * puff; f.browTilt = 0.25 - 0.5 * puff; f.ears = 0.12 - 0.5 * blow;
+};
+
+/** Bent over the edge of the world with one paw held out open, and somebody in it. `paw` is where the wrist goes. The hand itself is drawn as big as it is, by whoever is close to it. */
+const offer: Act = (f, m) => {
+  const q = clamp(m.charge), s = m.clock, calm = wave(s * 0.16), breath = m.breath, puff = clamp(breath), blow = clamp(-breath);
+  f.pitch = (17 + 24 * q - 7 * puff + 9 * blow) * RAD; f.bend = (10 + 12 * q) * RAD; f.z = 0.05 + 0.1 * q; f.y = 0.02 + 0.05 * q + 0.004 * calm; f.stretch = 1 + 0.05 * q; f.twist = 0.1; f.roll = 0.02 * calm;
+  f.headPitch = (14 + 8 * q - 16 * puff) * RAD; f.headRoll = 0.07 + 0.03 * wave(s * 0.11); f.gaze = 1;
+  reach(f, 'L', [0.3, 0.36 + 0.05 * q, 0.42 + 0.06 * q], [0.2, -0.2, 1], [0, -1, 0.15], 0.55, 1, 0.5);
+  if (m.paw) { const [x, y, z] = m.paw, l = Math.hypot(x + 0.16, y - 0.6, z) || 1; reach(f, 'R', [-x, y, z], [-(x + 0.16) / l, (y - 0.6) / l, z / l], [0, 1, 0.1], 0, 1, 0.15); }
+  for (const [side] of SIDES) step(f, side, [0.17, 0.062 + 0.04 * q, -0.03 - 0.12 * q], (22 + 34 * q) * RAD, 0.2, -0.3 * q, 0);
+  f.tail = (8 + 22 * q + 5 * wave(s * 0.3)) * RAD; f.tailYaw = 0.18 * wave(s * 0.17);
+  f.puff = 1.15 * puff; f.jaw = 0.1 + 0.5 * blow + 0.75 * m.gasp; f.lidL = f.lidR = 0.08 + 0.2 * puff; f.wide = 0.5 * (1 - puff) + 0.5 * m.gasp; f.browUp = 0.7 + 0.3 * m.gasp; f.browTilt = -0.18 - 0.3 * m.gasp; f.ears = 0.1 - 0.4 * m.gasp;
+  if (m.wave > 0) reach(f, 'L', [0.42 + 0.075 * Math.sin(s * 11), 0.96, 0.24], [0.15, 1, 0.1], [0.05, -0.05, 1], 0.02, 0, 0.4);
+};
+
+/** Sat on a stool with a rod, for longer than anybody can remember. `charge` is how hard she is winding. */
+const fish: Act = (f, m) => {
+  const s = m.clock, wind = clamp(m.charge), nod = wave(s * 0.09), a = s * TAU * (0.4 + 1.5 * wind);
+  sit(f, m);
+  f.pitch += (5 + 5 * wind) * RAD; f.headPitch = (12 - 6 * wind + 2.5 * nod) * RAD; f.headRoll = 0.05 * nod; f.gaze = 1; f.y += 0.006 * wave(s * 0.5) * wind;
+  reach(f, 'R', [0.13, 0.46, 0.27], [-0.1, 0.35, 1], [-0.5, -0.8, 0.1], 0.85, 1, 0.4);
+  reach(f, 'L', [0.09 + 0.045 * Math.cos(a) * wind, 0.41 + 0.045 * Math.sin(a) * wind, 0.23], [-0.5, 0.1, 0.8], [-0.8, -0.3, -0.3], 0.95, 1, 0.5);
+  f.lidL = f.lidR = 0.13 + 0.05 * nod * (1 - wind); f.browUp = 0.85; f.browTilt = -0.55 + 0.2 * wind; f.jaw = 0.13 + 0.1 * wind; f.puff = 0.2; f.ears = 0.12 + 0.05 * nod;
+  // A real pose for a paw that has something else to do, such as waving or pushing up her glasses.
+  if (m.paw) reach(f, 'L', [m.paw[0], m.paw[1], m.paw[2]], [0.1, 1, 0.2], [0.05, -0.1, 1], 0.05, 0, 0.35);
+};
+
 /** Reared up in open water: half out of it, legs beating underneath, so the tail still lands on the surface. */
 function treadWater(f: Figure, clock: number): void {
   f.y += 0.32 + 0.02 * wave(clock * 0.8);
@@ -1090,12 +1271,12 @@ function treadWater(f: Figure, clock: number): void {
 }
 
 /** A run below galloping speed is a brisk walk, and a long stand becomes a sit. */
-type Doing = Mode | 'gallop' | 'dig';
-const ACTS: Record<Doing, Act> = { stand, walk, run: walk, gallop, swim, air, flail, flop, ride, hold, rear, slap, sit, dig, chew, carry, shove, wave: greet, shake, dizzy };
+type Doing = Mode | 'gallop' | 'dig' | 'fish' | 'offer';
+const ACTS: Record<Doing, Act> = { stand, walk, run: walk, gallop, swim, air, flail, flop, ride, hold, rear, slap, sit, dig, chew, carry, shove, wave: greet, shake, dizzy, slide, slip, roll, glide, nest, fling, drift, lie: slide, lounge: sit, plug, hook, lean, fish, offer };
 /** Seconds to melt from the last pose into this one. */
 /** Things that can be done in deep water without having left it. */
 const AFLOAT: ReadonlySet<Mode> = new Set<Mode>(['swim', 'rear', 'slap', 'flop', 'dizzy']);
-const MELT: Partial<Record<Doing, number>> = { slap: 0.02, flop: 0.035, rear: 0.09, flail: 0.09, air: 0.11, shake: 0.06, sit: 0.2, gallop: 0.1, stand: 0.14 };
+const MELT: Partial<Record<Doing, number>> = { slap: 0.02, flop: 0.035, rear: 0.09, flail: 0.09, air: 0.11, shake: 0.06, sit: 0.2, gallop: 0.1, stand: 0.14, slide: 0.08, slip: 0.09, roll: 0.05, glide: 0.08, nest: 0.2, fling: 0.03, drift: 0.4, lie: 0.16, lounge: 0.2 };
 
 // ---------------------------------------------------------------- the living thing
 
@@ -1170,13 +1351,19 @@ let born = 0;
 export class Beaver {
   /** Origin at the feet, facing +z. */
   readonly group = new Group();
+  /** The right hand is somewhere else, much bigger. The arm ends at its wrist. */
+  handless = false;
   /** Where a hat sits. */
   readonly crown = new Object3D();
   /** Centre of whatever the paws hold, long axis along x. */
   readonly grip = new Object3D();
+  /** Between the front teeth, where a thread would go. */
+  readonly mouth = new Object3D();
   /** Radius of what is held, so the paws close on it. Null takes the usual size for the pose. */
   gripRadius: number | null = null;
   onStep?: (foot: 'left' | 'right') => void;
+  /** Seen from its own eyes: only the arm is drawn. Whoever looks with other eyes still sees all of it. */
+  mine = false;
 
   private readonly mesh: SkinnedMesh;
   private readonly bones: Joint[];
@@ -1226,6 +1413,7 @@ export class Beaver {
     const plain = shapeOf('low'), best = tier === 'high' ? shapeOf('high') : plain;
     this.mesh = new SkinnedMesh(best, material);
     this.mesh.onBeforeRender = (_gl, _scene, camera) => {
+      this.dye.uArm.value = this.mine && !camera.userData.other ? 1 : 0;
       const e = this.mesh.matrixWorld.elements, c = camera.matrixWorld.elements, d = Math.hypot(e[12]! - c[12]!, e[13]! - c[13]!, e[14]! - c[14]!);
       if (d > FAR) this.mesh.geometry = plain; else if (d < FAR - 2.5) this.mesh.geometry = best;
     };
@@ -1239,12 +1427,24 @@ export class Beaver {
     this.crown.position.set(0, 0.345, -0.012);
     this.crown.rotation.x = -0.05;
     this.bones[0]!.add(this.grip);
+    this.hang('snout', this.mouth, [0, 0.782, 0.276]);
     this.dress(look);
     this.update(0.016, { mode: 'stand', speed: 0, vy: 0, charge: 0, lean: 0, turn: 0, wet: 0 });
   }
 
+  /** Let something move with a part of the body. It is drawn where it stands in the resting body, or put at `at` in it. */
+  hang(bone: 'head' | 'chest' | 'snout' | 'neck', thing: Object3D, at: V3 = [0, 0, 0]): void {
+    const j = JOINTS[joint(bone)]!.at;
+    thing.position.set(at[0] - j[0], at[1] - j[1], at[2] - j[2]);
+    this.bone(bone).add(thing);
+  }
+
+  jointAt(name: string): Matrix4 { return this.bone(name).matrixWorld; }
+  /** Where a palm is, for whatever lies in it. */
+  pawAt(side: Side): Matrix4 { return this.bone(`finger${side}`).matrixWorld; }
+
   dress(look: BeaverLook): void {
-    const fur = FURS[((look.fur % FURS.length) + FURS.length) % FURS.length]!;
+    const fur = look.coat ?? FURS[((look.fur % FURS.length) + FURS.length) % FURS.length]!;
     this.dye.uCoat.value.set(fur.coat); this.dye.uCoatDark.value.set(fur.dark); this.dye.uBelly.value.set(fur.belly);
     this.dye.uScarf.value.set(look.scarf); this.dye.uWooden.value = look.wooden ? 1 : 0;
   }
@@ -1266,7 +1466,7 @@ export class Beaver {
     const was = this.phase;
     this.phase = (this.phase + moving * dt) % 1;
     Object.assign(f, REST);
-    ACTS[this.doing](f, { t: this.t, clock: this.clock, phase: this.phase, speed: pose.speed, vy: pose.vy, charge: pose.charge, lean: -pose.lean, turn: pose.turn, girth: this.gripRadius ?? (this.doing === 'hold' ? FIT.brace.radius : FIT.log), falling: this.falling, afloat: this.afloat });
+    ACTS[this.doing](f, { t: this.t, clock: this.clock, phase: this.phase, speed: pose.speed, vy: pose.vy, charge: pose.charge, lean: -pose.lean, turn: pose.turn, girth: this.gripRadius ?? (this.doing === 'hold' ? FIT.brace.radius : FIT.log), falling: this.falling, afloat: this.afloat, paw: pose.paw ? this.within(pose.paw) : null, breath: pose.breath ?? 0, wave: pose.does?.wave ?? 0, gasp: pose.does?.gasp ?? 0 });
     if (this.afloat && (this.doing === 'rear' || this.doing === 'slap')) treadWater(f, this.clock);
     if (pose.shake) {
       f.headYaw += pose.shake * 1.15; f.headRoll += pose.shake * 0.44;
@@ -1285,9 +1485,16 @@ export class Beaver {
     this.mount(dt);
   }
 
+  blinkNow(): void { this.blink = 0.16; }
+  /** A world point in the space of the body. */
+  private within(p: Vector3): V3 { v0.copy(p); this.group.updateWorldMatrix(true, false); v0.applyMatrix4(m0.copy(this.group.matrixWorld).invert()); return [v0.x, v0.y, v0.z]; }
+
   /** Long throws go head over heels: forward off the flume, backward off the pond. It always comes round in time to land. */
   private somersault(dt: number): number {
     const s = this.spin;
+    // Over once at the end of a slide. In a sling's throw it goes on for as long as the throw does.
+    if (this.doing === 'roll') return (s.angle = TAU * smoothstep(0.04, 0.6, this.t));
+    if (this.doing === 'fling') return (s.angle = -TAU * Math.max(0, this.t - 0.6) * 0.62);
     if (this.doing !== 'flail') { s.goal = 0; s.angle -= Math.round(s.angle / TAU) * TAU; s.angle *= Math.exp(-14 * dt); return s.angle; }
     s.t += dt;
     const q = clamp(s.t / s.long);
@@ -1427,6 +1634,7 @@ export class Beaver {
       q1.copy(chestQI).multiply(q3);
       q3.slerp(q1, f[`hold${s}`]);
       this.bone(`hand${s}`).quaternion.copy(q2.invert()).multiply(q3);
+      this.bone(`hand${s}`).scale.setScalar(this.handless && s === 'R' ? 0.02 : 1);
       const c = f[`curl${s}`];
       this.bone(`finger${s}`).quaternion.setFromAxisAngle(rig.curl, c * 0.95);
       this.bone(`tip${s}`).quaternion.setFromAxisAngle(rig.curl, c * 1.05);
@@ -1456,6 +1664,7 @@ export class Beaver {
     }
     this.bone('jaw').quaternion.setFromAxisAngle(X, f.jaw * 0.46);
     this.bone('snout').quaternion.setFromAxisAngle(X, f.snout - f.jaw * 0.05);
+    this.bone('snout').scale.set(1 + 0.62 * f.puff, 1 + 0.24 * f.puff, 1 + 0.1 * f.puff);
 
     // Tail: aims in root space and lags, so it swings against whatever the hips do. It lands on whatever is there: floor or water.
     const smack = this.afloat && (this.doing === 'rear' || this.doing === 'slap'), floor = smack ? FIT.waterline - 0.02 : 0.03;

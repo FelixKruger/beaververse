@@ -8,15 +8,26 @@ import type { Thing } from './thing.ts';
 import type { EarthPatch } from './earth.ts';
 import type { PulseBatch } from './pulse.ts';
 
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;
 
-export const MODES = ['stand', 'walk', 'run', 'swim', 'air', 'flail', 'flop', 'ride', 'hold', 'rear', 'slap', 'sit', 'chew', 'carry', 'shove', 'wave', 'shake', 'dizzy'] as const;
+export const MODES = ['stand', 'walk', 'run', 'swim', 'air', 'flail', 'flop', 'ride', 'hold', 'rear', 'slap', 'sit', 'chew', 'carry', 'shove', 'wave', 'shake', 'dizzy',
+  // Out in the valley: on the belly, slipping back down a face, rolling to a stop, under a leaf, sitting in a sling, thrown by one, carried by a cloud.
+  'slide', 'slip', 'roll', 'glide', 'nest', 'fling', 'drift',
+  // Flat on the planks, and sitting on something that may go anywhere.
+  'lie', 'lounge',
+  // Sitting on a hole in the dam.
+  'plug',
+  // Hanging from a thread by the teeth, and leaning over the valley in the nest with a paw in it.
+  'hook', 'lean'] as const;
 export type Mode = (typeof MODES)[number];
 /** Things you can say to strangers. Friends who came by your link can type. */
 export const PHRASES = ['Hello!', 'Come with me', 'Slap when I land', 'Again!', 'Look at this', 'Nice one', 'Thank you', 'Shall we make something?', 'I have to go. Bye!', 'Ha!'] as const;
 
+/** One step on the way: how long ago, where, which way, how. */
+export type Step = [ms: number, x: number, y: number, z: number, yaw: number, mode: Mode, vy: number, pitch: number];
+
 export interface Coat { fur: number; scarf: string; hat: string | null }
-export interface Person { id: string; name: string; coat: Coat; at: [number, number, number]; yaw: number; mode: Mode; companion: Companion | null; /** The island they are on, or nothing while they are in town. */ place?: string | null }
+export interface Person { id: string; name: string; coat: Coat; at: [number, number, number]; yaw: number; mode: Mode; companion: Companion | null; /** The island they are on, or nothing while they are in town. */ place?: string | null; /** Their page is asleep, and their AI is still here. */ naps?: true }
 /** A flying light. `live` only while a real agent is connected. */
 export interface Companion { name: string; wings: number; hue: number; beat: number; live: boolean; owner: string }
 
@@ -25,7 +36,7 @@ export interface RimLog { id: string; slot: number; log: LogShape; by: string; m
 /** A finished ring, hoisted up to splint the tree. */
 export interface Band { n: number; logs: RimLog[]; at: number }
 /** Something standing in an open spot in town. */
-export interface TownThing { id: string; spot: string; thing: Thing; by: string; mark: number; at: number; from?: string; rings: { by: string; mark: number; maker?: string }[]; state: 'shown' | 'waiting'; maker?: string }
+export interface TownThing { id: string; spot: string; thing: Thing; by: string; mark: number; at: number; from?: string; /** How it was made, if it was kept with it, and the AI that helped. */ how?: 'words' | 'ai' | 'hands'; ai?: string; rings: { by: string; mark: number; maker?: string }[]; state: 'shown' | 'waiting'; maker?: string }
 export interface Wish { id: string; spot: string | null; text: string; by: string; at: number; state: 'waiting' | 'building' | 'built' | 'not-this-time'; note?: string; public?: true; paws?: number; backed?: boolean }
 /** What an agent suggests to its own person. Nothing exists until they say yes. */
 export interface Offer { id: string; what: 'log' | 'thing' | 'hat' | 'isle'; slot?: number; spot?: string; log?: LogShape; thing?: Thing; isle?: Partial<Isle>; island?: string; why: string }
@@ -33,6 +44,9 @@ export interface Offer { id: string; what: 'log' | 'thing' | 'hat' | 'isle'; slo
 export interface News { kind: 'answered' | 'raised' | 'changed' | 'hung' | 'thrown' | 'built' | 'visited'; at: number; text: string; go?: [number, number, number] }
 
 export type ToRoom =
+  | ({ t: 'quest' } & import('./quest-room.ts').QuestAct)
+  | ({ t: 'home'; travel?: boolean } & import('./home-room.ts').HomeAction)
+  | ({ t: 'leak' } & import('./leak-room.ts').LeakAction)
   | { t: 'chat-show'; yes: boolean }
   | { t: 'chat-report'; id: string }
   | { t: 'meet-hide'; id: string }
@@ -45,11 +59,22 @@ export type ToRoom =
   | { t: 'pulse-off' }
   | { t: 'wish-paw'; id: string }
   | { t: 'folk'; what: 'talk' | 'hide' | 'tag' | 'stop'; text?: string }
-  | { t: 'hello'; v: number; key: string | null; name: string | null; coat: Coat | null; room: string | null; hidden?: string[]; chat?: boolean }
+  | { t: 'hello'; v: number; key: string | null; name: string | null; coat: Coat | null; room: string | null; hidden?: string[]; chat?: boolean; /** The code of a "Come to me" link. */ come?: string | null }
+  /** A paw in the valley, from the nest. Without a place, it is out again. */
+  | { t: 'reach'; x?: number; z?: number; press?: number; puff?: number; lean?: number; /** Held out open, this high. */ y?: number }
+  | { t: 'gust'; x: number; z: number; a: number; power: number }
+  /** The paw of my own giant, while it holds me. Without a place it has gone. */
+  | { t: 'palm'; x?: number; y?: number; z?: number; yaw?: number }
   | { t: 'move'; at: [number, number, number]; yaw: number; mode: Mode; vy: number; pitch?: number }
+  /** Several steps in one message, oldest first. `ms` is how long ago each one was. A message costs the town the same however many steps are in it. */
+  | { t: 'path'; p: Step[] }
+  /** Make a link that brings somebody to where you stand. The browser picks the code, so that it can be shared in the same tap. It ends after a day. */
+  | { t: 'come-here'; code: string }
+  /** Came by such a link, and is ready to be put down. */
+  | { t: 'come-go' }
   | { t: 'slap'; stump: Stump | null; x: number; z: number; beat: number; hold: number; off: number }
   | { t: 'log'; slot: number; log: LogShape }
-  | { t: 'thing'; spot: string; thing: Thing; from?: string }
+  | { t: 'thing'; spot: string; thing: Thing; from?: string; how?: 'words' | 'ai' | 'hands' }
   | { t: 'plonk-hat'; thing: Thing }
   | { t: 'undo'; id: string }
   | { t: 'wish'; spot: string | null; text: string; share?: boolean }
@@ -74,6 +99,10 @@ export type ToRoom =
   | { t: 'ping'; at: number };
 
 export type ToYou =
+  | ({ t: 'quest' } & import('./quest-room.ts').QuestNews)
+  | import('./home-room.ts').HomeNotice
+  | { t: 'home-land'; at: [number, number, number]; yaw: number }
+  | import('./leak-room.ts').LeakNews
   | import('./chat.ts').ChatUpdate
   | { t: 'made'; entries: import('./contributions.ts').Made[]; empty: string[] }
   | { t: 'meet-trip'; to: string; where: string | null; at: [number, number, number]; yaw: number; isle?: Isle }
@@ -89,7 +118,17 @@ export type ToYou =
   | { t: 'welcome'; you: Person; key: string; room: string; friends: boolean; zero: number; now: number; people: Person[]; rim: RimLog[]; bands: Band[]; things: TownThing[]; hat: TownThing | null; waves: Wave[]; wishes: Wish[]; isles: IsleCard[]; isle: Isle | null; own: OwnIsle[]; removed: RemovedIsle | null; news: News[]; logs: number }
   | { t: 'join'; person: Person }
   | { t: 'leave'; id: string }
-  | { t: 'moves'; m: [id: string, x: number, y: number, z: number, yaw: number, mode: number, vy: number, pitch?: number][] }
+  /** `ago` is how old the step already was when it was sent, in milliseconds. */
+  /** Somebody at the nest has a paw in the valley. Without a place, it has been taken out. */
+  | { t: 'reach'; id: string; x?: number; z?: number; press?: number; puff?: number; lean?: number; y?: number }
+  /** Somebody up there has blown. */
+  | { t: 'palm'; id: string; x?: number; y?: number; z?: number; yaw?: number }
+  | { t: 'gust'; by: string; x: number; z: number; a: number; power: number }
+  | { t: 'moves'; m: [id: string, x: number, y: number, z: number, yaw: number, mode: number, vy: number, pitch?: number, ago?: number][] }
+  /** How often to send steps, in milliseconds: often beside others, seldom when nobody is near. */
+  | { t: 'pace'; every: number }
+  /** Who the link you came by belongs to, and where it leads. `here` is whether they still are. */
+  | { t: 'come-to'; name: string; spot: import('./where.ts').Spot; here: boolean }
   | { t: 'flops'; flop: Flop | null; best: Flop[]; dusk?: boolean }
   | { t: 'wave'; wave: Wave }
   | { t: 'ripple'; ripple: Ripple; flat?: number }
@@ -107,9 +146,12 @@ export type ToYou =
   | { t: 'said'; by: string; text: string; from: 'person' | 'companion'; line?: import('./chat.ts').ChatLine }
   | { t: 'paw'; from: string; yes?: boolean }
   | { t: 'coat'; id: string; coat: Coat; name: string }
-  | { t: 'agent'; state: 'none' | 'invited' | 'knocking' | 'here' | 'quiet'; code?: string; invitation?: string; companion?: Companion; match?: string; left?: number }
+  | AgentNews
   | { t: 'agent-said'; text: string }
-  | { t: 'offer'; offer: Offer }
+  /** `back`: they have been told before, and a page that was reloaded forgot. */
+  | { t: 'offer'; offer: Offer; back?: true }
+  /** Taken back, or it made room for a newer one. */
+  | { t: 'offer-gone'; id: string }
   | { t: 'wish'; wish: Wish }
   /** The one thing the whole town is making. `done` comes once, at the moment one is finished. */
   | { t: 'together'; theme: string; because: string; have: number; makers: number; finished: number; done?: { theme: string; makers: number } }
@@ -117,6 +159,25 @@ export type ToYou =
   | { t: 'isle-home'; why: string }
   | { t: 'news'; news: News[] }
   | { t: 'pong'; at: number; now: number };
+
+/** Everything about a person's own AI in one message, so that none of them ever has to be remembered. Somebody may be here and another one at the door. */
+export interface AgentNews {
+  t: 'agent'; state: 'none' | 'invited' | 'knocking' | 'here' | 'quiet'; companion?: Companion; match?: string; left?: number;
+  /** The six letters, while they work, and how many seconds that is. */
+  code?: string; invitation?: string; codeLeft?: number;
+  /** Who is at the door. With two words to compare they wait for a yes; without them they have it and are on their way. */
+  door?: { name: string; match?: string };
+  /** Which of the AIs in shared/ais.ts it is, as far as its program says so. */
+  ai?: string;
+  /** It comes back by itself. */
+  remembered?: true;
+  /** It sits on an open line and hears a word in the town at once. */
+  listens?: true;
+  /** It has just been let in, and nobody has seen it arrive yet. */
+  fresh?: true;
+  /** What waited while they were away. */
+  back?: { waiting: number; said: string[] };
+}
 
 /** One light on the lake. */
 export interface IsleCard { id: string; name: string; by: string; hue: number; seed: number; what: string; repo?: string; door: 'link' | 'open'; maker?: string }

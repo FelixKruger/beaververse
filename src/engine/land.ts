@@ -1,3 +1,4 @@
+import { OLD_DAM, OLD_LAKE } from '../../shared/wilds.ts';
 import { finish } from './slices.ts';
 import { BufferAttribute, BufferGeometry, Color, DataTexture, DataUtils, DoubleSide, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshLambertMaterial, RGBAFormat, SRGBColorSpace } from 'three';
 import { GLSL_WORLD, U } from './uniforms.ts';
@@ -117,13 +118,13 @@ vec3 grassTone(vec2 xz) {
 float gustAt(vec2 p) { return smoothstep(0.40, 0.66, texture2D(uDetail, p * 0.0125 - uWind.xy * uTime * 0.024).r); }`;
 
 /** Sun with drifting leaf shade, the same for soil and for everything that grows out of it. */
-const GROUND_LIGHT = /* glsl */ `
+export const GROUND_LIGHT = /* glsl */ `
 varying vec3 vViewPosition; struct LambertMaterial { vec3 diffuseColor; float specularStrength; };
 vec3 sunSeen = vec3(0.0);
 void RE_Direct_G(const in IncidentLight l, const in vec3 gp, const in vec3 gn, const in vec3 gv, const in vec3 cc, const in LambertMaterial m, inout ReflectedLight r) {
   vec2 g = vWPos.xz - uSunDir.xz / max(uSunDir.y, 0.25) * vWPos.y;
   float gobo = texture2D(uDetail, g * 0.021 + uTime * 0.0016).r * 0.65 + texture2D(uDetail, g * 0.083 - uTime * 0.0034).r * 0.35;
-  vec3 sun = mix(0.34, 1.0, smoothstep(0.34, 0.60, gobo)) * l.color;
+  vec3 sun = sunlight(vWPos) * mix(0.34, 1.0, smoothstep(0.34, 0.60, gobo)) * l.color;
   sunSeen += sun;
   r.directDiffuse += paintRamp(dot(gn, l.direction)) * sun * BRDF_Lambert(m.diffuseColor);
 }
@@ -139,10 +140,10 @@ function groundMaterial(waterY: number, cells: number): MeshLambertMaterial {
   const m = new MeshLambertMaterial();
   m.defines = { ...(m.defines ?? {}), LAMPS: quality.lamps, WATER_Y: waterY.toFixed(3), ...landDefines(cells) };
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, U, landUniforms);
+    Object.assign(s.uniforms, U, landUniforms, { uDye: valleyMaps.uDye, uValley: valleyMaps.uValley });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos, vWN;').replace('#include <project_vertex>', 'vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normal;\n#include <project_vertex>');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\n${GLSL_WORLD}\n${GROUND_GLSL}\nvarying vec3 vWPos, vWN; vec3 gN; float gWet = 0.0;
+      .replace('#include <common>', `#include <common>\n${GLSL_WORLD}\n${GROUND_GLSL}\nvarying vec3 vWPos, vWN; vec3 gN; float gWet = 0.0; uniform sampler2D uDye; uniform bool uValley;
         vec2 hash2(vec2 p) { vec3 a = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); a += dot(a, a.yzx + 33.33); return fract((a.xx + a.yz) * a.zy); }
         // Hand-laid flags. Each stone asks the cover map at its own centre whether it is there, so paving
         // breaks up into whole stones instead of fading out. Returns lie of the stone: rim distance, then its id.
@@ -178,6 +179,8 @@ function groundMaterial(waterY: number, cells: number): MeshLambertMaterial {
           vec3 floorTone = mix(vec3(0.115, 0.085, 0.045), vec3(0.150, 0.170, 0.055), smoothstep(0.38, 0.60, big.r)) * (0.75 + 0.5 * grit.r);
           floorTone = mix(floorTone, mix(vec3(0.42, 0.17, 0.05), vec3(0.48, 0.30, 0.08), grit.g), smoothstep(0.30, 0.50, grit.b) * step(0.55, texture2D(uDetail, p * 0.29 + 0.6).r) * near);
           c = mix(c, floorTone, leafy * 0.85);
+          // Towards the edge of town the ground takes the colour of the valley it runs out into.
+          if (uValley) { float out_ = smoothstep(56.0, 95.0, max(abs(p.x), abs(p.y)) + (big.r - 0.5) * 30.0) * step(-62.0, p.y); c = mix(c, texture2D(uDye, (p + vec2(384.5, 64.5)) / 769.0).rgb * (0.82 + 0.5 * fine.r + 0.4 * rag), out_); }
           float path = smoothstep(0.34, 0.56, cv.g + rag * 0.55);
           c = mix(c, mix(tone * 0.7, earth, smoothstep(0.0, 0.7, path)), path);
           vec2 tilt = (texture2D(uDetailN, p * 0.21).xy - 0.5) * 0.9 + (texture2D(uDetailN, p * 0.83).xy - 0.5) * 0.55 * path;
@@ -234,7 +237,9 @@ export const Plant = { lawn: 0, arching: 1, meadow: 2, clover: 3, daisy: 4, blue
 export type PlantName = keyof typeof Plant;
 
 let plants: DataTexture | null = null;
-function plantAtlas(): DataTexture {
+const plantAtlas = (): DataTexture => plants ?? finish(plantSteps());
+/** Draw the plants ahead of time, a few at a go. */
+export function* plantSteps(): Generator<void, DataTexture> {
   if (plants) return plants;
   const S = tier === 'low' ? 128 : 256, c = document.createElement('canvas'), rand = rng(41);
   c.width = c.height = S * 4;
@@ -262,18 +267,23 @@ function plantAtlas(): DataTexture {
       blade(x, len, x * fan + r(-0.1, 0.1), wid * r(0.7, 1.25), grey(lowGrey + v), grey(0.82 + v));
     }
   };
+  yield;
   cell('lawn', () => tuft(46, 0.42, 0.92, 0.40, 0.019, 0.35));
+  yield;
   cell('arching', () => tuft(24, 0.40, 0.88, 0.26, 0.030, 0.95));
+  yield;
   cell('meadow', () => {
     tuft(26, 0.35, 0.72, 0.36, 0.015, 0.4);
     for (let k = 0; k < 11; k++) { const x = r(-0.32, 0.32), t = x * 1.25 + r(-0.05, 0.05), y = r(0.66, 0.95); stem(x, t, y, 0.007, grey(0.70)); for (let j = 0; j < 7; j++) dot(t + (j % 2 ? 0.010 : -0.010) - (t - x) * 0.05 * j, y - j * 0.019, 0.010, 0.017, j % 2 ? -0.5 : 0.5, grey(0.93 - j * 0.02)); }
   });
+  yield;
   cell('clover', () => {
     for (let k = 0; k < 40; k++) { const x = r(-0.42, 0.42), y = r(0.10, 0.52) * (1 - Math.pow(Math.abs(x) / 0.5, 2) * 0.6), v = 0.44 + 0.42 * (k / 40); stem(x * 0.7, x, y, 0.008, grey(0.4)); for (let j = 0; j < 3; j++) { const a = j * 2.094 + r(0, 0.6); dot(x + Math.cos(a) * 0.036, y + Math.sin(a) * 0.028, 0.038, 0.029, a, grey(v + r(-0.04, 0.06))); } }
   });
   const GREENS = ['#4c7a38', '#5f8f3c', '#77a344', '#8fb850'];
   const green = () => GREENS[Math.floor(rand() * 4)]!;
   const undergrowth = (n: number, hi: number) => { for (let k = 0; k < n; k++) { const x = r(-0.34, 0.34); blade(x, r(hi * 0.4, hi), x * 0.5 + r(-0.1, 0.1), 0.020, '#3f6a34', green()); } };
+  yield;
   cell('daisy', () => {
     undergrowth(26, 0.42);
     for (let k = 0; k < 9; k++) {
@@ -283,10 +293,12 @@ function plantAtlas(): DataTexture {
       dot(q, y, s * 0.34, s * 0.30 * flat + 0.004, 0, '#f2b632'); dot(q - 0.004, y + 0.004, s * 0.17, s * 0.13, 0, '#ffdc6a');
     }
   });
+  yield;
   cell('bluebell', () => {
     undergrowth(24, 0.46);
     for (let k = 0; k < 8; k++) { const x = -0.34 + (k / 7) * 0.68, q = x + r(-0.05, 0.09), y = r(0.50, 0.90); stem(x, q, y, 0.009, '#55803c'); for (let j = 0; j < 7; j++) { const side = j % 2 ? 1 : -1; dot(q + side * 0.026 - (q - x) * j * 0.05, y - 0.02 - j * 0.038, 0.020, 0.027, side * 0.4, j % 3 ? '#6f86e0' : '#95a8f2'); dot(q + side * 0.030 - (q - x) * j * 0.05, y - 0.038 - j * 0.038, 0.017, 0.008, 0, '#b6c2fb'); } }
   });
+  yield;
   cell('foxglove', () => {
     for (let k = 0; k < 16; k++) { const x = r(-0.10, 0.10); blade(x, r(0.12, 0.27), x * 2.4 + r(-0.12, 0.12), 0.048, '#3c6636', green()); }
     const bell = (x: number, y: number, turn: number, s: number, hue: string) => {
@@ -302,6 +314,7 @@ function plantAtlas(): DataTexture {
       for (let j = 0; j < 6; j++) dot(x + (j % 2 ? 0.007 : -0.007) * s, top - 0.004 - j * 0.010, 0.008 * s, 0.011 * s, 0, j < 3 ? '#a9c066' : '#a48bc8');
     }
   });
+  yield;
   cell('frond', () => {
     g.strokeStyle = grey(0.40); g.lineWidth = 0.022; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, 0.97); g.stroke();
     for (let k = 0; k < 22; k++) {
@@ -314,21 +327,26 @@ function plantAtlas(): DataTexture {
       }
     }
   });
+  yield;
   cell('reed', () => {
     for (let k = 0; k < 24; k++) { const x = r(-0.30, 0.30); blade(x, r(0.45, 0.94), x * 0.55 + r(-0.07, 0.07), 0.014, '#41683a', k % 3 ? '#7f9f4a' : '#a9b45c'); }
     for (const [x, q, y] of [[-0.18, -0.24, 0.80], [0.04, 0.07, 0.93], [0.20, 0.27, 0.72]] as const) { stem(x, q, y + 0.05, 0.010, '#86974c'); dot(q - (q - x) * 0.08, y - 0.03, 0.020, 0.072, -(q - x) * 0.5, '#7a4a2c'); dot(q - (q - x) * 0.08 - 0.006, y - 0.02, 0.007, 0.055, -(q - x) * 0.5, '#a96c40'); }
   });
+  yield;
   cell('leaf', () => {
     g.fillStyle = grey(0.56); g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(-0.52, 0.30, -0.44, 0.74, 0, 0.98); g.bezierCurveTo(0.44, 0.74, 0.52, 0.30, 0, 0); g.fill();
     g.fillStyle = grey(0.70); g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(0.52, 0.30, 0.44, 0.74, 0, 0.98); g.fill();
     g.strokeStyle = grey(0.86); g.lineWidth = 0.018; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, 0.95); g.stroke(); g.lineWidth = 0.009;
     for (let k = 1; k < 7; k++) for (const s of [-1, 1]) { g.beginPath(); g.moveTo(0, k * 0.12); g.quadraticCurveTo(s * 0.18, k * 0.12 + 0.05, s * 0.32 * Math.sin((k / 7) * 2.6 + 0.4), k * 0.12 + 0.17); g.stroke(); }
   });
+  yield;
   cell('buttercup', () => {
     undergrowth(22, 0.40);
     for (let k = 0; k < 9; k++) { const x = r(-0.36, 0.36), q = x + r(-0.05, 0.05), y = r(0.36, 0.78), s = r(0.030, 0.044); stem(x, q, y, 0.008, '#628f3e'); for (let j = 0; j < 5; j++) { const a = j * 1.2566 + k; dot(q + Math.cos(a) * s * 0.6, y + Math.sin(a) * s * 0.45, s * 0.55, s * 0.42, a, j % 2 ? '#ffd23e' : '#f5b82e'); } dot(q, y, s * 0.28, s * 0.22, 0, '#d98a20'); }
   });
+  yield;
   cell('heather', () => { for (let k = 0; k < 60; k++) { const x = r(-0.42, 0.42), y = r(0.20, 0.62) * (1 - Math.pow(Math.abs(x) / 0.5, 2) * 0.55); stem(x * 0.6, x, y, 0.007, '#5a6f3c'); for (let j = 0; j < 6; j++) dot(x + r(-0.012, 0.012), y - j * 0.022, 0.013, 0.012, 0, ['#c67fae', '#e0a3c6', '#a9609a'][j % 3]!); } });
+  yield;
   cell('bough', () => {
     g.strokeStyle = grey(0.34); g.lineWidth = 0.026; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, 0.95); g.stroke();
     for (let k = 0; k < 12; k++) {
@@ -341,6 +359,7 @@ function plantAtlas(): DataTexture {
     }
     for (let j = 0; j < 9; j++) { g.strokeStyle = grey(0.82); g.lineWidth = 0.012; g.beginPath(); g.moveTo(0, 0.86 + j * 0.008); g.lineTo((j - 4) * 0.012, 0.93 + j * 0.006); g.stroke(); }
   });
+  yield;
   cell('strand', () => {
     for (const [x0, x1] of [[-0.26, -0.20], [0.02, -0.03], [0.27, 0.21]] as const) {
       g.strokeStyle = grey(0.46); g.lineWidth = 0.010; g.beginPath(); g.moveTo(x0, 0); g.lineTo(x1, 0.93); g.stroke();
@@ -348,6 +367,7 @@ function plantAtlas(): DataTexture {
     }
   });
   // Whole trees for the far hills, light on the right as if the sun were low.
+  yield;
   cell('fir', () => {
     stem(0, 0, 0.3, 0.03, grey(0.30));
     for (let k = 0; k < 13; k++) {
@@ -356,6 +376,7 @@ function plantAtlas(): DataTexture {
     }
     g.fillStyle = grey(0.62); g.beginPath(); g.moveTo(-0.022, 0.80); g.lineTo(0.022, 0.80); g.lineTo(0, 0.97); g.fill();
   });
+  yield;
   cell('crown', () => {
     stem(0, 0.01, 0.4, 0.035, grey(0.30)); stem(0, -0.12, 0.45, 0.018, grey(0.30)); stem(0, 0.14, 0.42, 0.018, grey(0.30));
     for (const [cx, cy, cr] of [[-0.20, 0.46, 0.17], [0.22, 0.45, 0.17], [0.0, 0.42, 0.18], [-0.24, 0.62, 0.15], [0.24, 0.63, 0.15], [0.0, 0.62, 0.21], [-0.10, 0.78, 0.15], [0.12, 0.80, 0.14]] as const) for (let j = 0; j < 150; j++) {
@@ -379,27 +400,71 @@ function plantAtlas(): DataTexture {
 
 type Stand = 'blades' | 'meadow' | 'placed' | 'fronds';
 
-// Shared by blades and cards: where this one stands on land that wraps round the camera.
+// Separate from uLandMap: islands and the pond keep their own local maps.
+export const valleyMaps = {
+  uRelief: { value: null as DataTexture | null }, uDye: { value: null as DataTexture | null },
+  uValley: { value: false }, uLake: { value: OLD_LAKE.puddle as number },
+  /** Which way a big paw has stroked the land: direction in red and green, how firmly in blue. */
+  uStroke: { value: null as DataTexture | null },
+};
+export const VALLEY_GLSL = /* glsl */ `
+uniform sampler2D uRelief, uDye;
+uniform bool uValley;
+uniform float uLake;
+uniform sampler2D uStroke;
+bool inLake(vec2 p) {
+  vec2 d = p - vec2(${OLD_LAKE.x}.0,${OLD_LAKE.z}.0);
+  return p.y < ${OLD_DAM.z + OLD_DAM.radius}.0 && length(d*vec2(.86,d.y<0.?.78:1.)) < ${OLD_LAKE.r*1.3};
+}
+vec2 valleyUv(vec2 p) { return (p + vec2(384.5,64.5)) / 769.0; }
+// Same diagonal as the triangles underfoot. Bilinear sampling cuts across the ridge.
+float bed(vec2 p, float stepSize) {
+  vec2 a = floor(p/stepSize)*stepSize, f = (p-a)/stepSize;
+  vec2 s = vec2(stepSize,0.);
+  if(f.x+f.y>1.) { a += stepSize; f=1.-f; s=-s; }
+  return dot(vec3(1.-f.x-f.y,f), vec3(texture2D(uRelief,valleyUv(a)).x,
+    texture2D(uRelief,valleyUv(a+s)).x,texture2D(uRelief,valleyUv(a+s.yx)).x));
+}`;
+
+// Blades and cards wrap round the camera on either side of the town boundary.
 const WRAP = /* glsl */ `
   float span = SPAN(aSeat);
   vec2 ahead = cameraPosition.xz - vec2(viewMatrix[0][2], viewMatrix[2][2]) * span * 0.36;
   vec2 xz = mod(aSeat.xy - ahead + span * 0.5, span) - span * 0.5 + ahead;
   vec4 land = texture2D(uLandMap, landUv(xz)), cv = texture2D(uCoverMap, landUv(xz));
+  bool outside = max(abs(xz.x),abs(xz.y)) >= uLandHalf;
+  bool valley = outside && uValley && xz.y > 32.;
+  vec3 dye = vec3(1.);
+  if(valley) {
+    land = texture2D(uRelief,valleyUv(xz));
+    land.x = bed(xz,1.);
+    cv = vec4(land.w,0.,0.,0.);
+    dye = texture2D(uDye,valleyUv(xz)).rgb;
+    if(inLake(xz) && land.x < uLake) cv.r = 0.;
+  }
+  // Where a big paw has been, the grass lies the way it was stroked. Where one is now, it lies flat.
+  vec3 lay = vec3(0.0);
+  if(valley) { vec4 nap = texture2D(uStroke, valleyUv(xz)); lay = vec3((nap.rg * 2.0 - 1.0) * nap.b * 1.5, nap.b * 0.62); vec3 now = pressed(xz); lay = vec3(lay.xy + now.xy * 1.7, clamp(lay.z + now.z * 0.85, 0.0, 0.9)); }
   float edge = 1.0 - smoothstep(0.38, 0.5, length(xz - ahead) / span);
   float patchy = texture2D(uDetail, xz * 0.05).r, dist = distance(xz, cameraPosition.xz);
   float damp = 1.0 - smoothstep(0.12, 0.75, land.x - uWaterY);
   float keep = step(fract(aSeat.w * 7.31), smoothstep(0.02, 0.22, cv.r)) * edge * step(uWaterY - 0.04, land.x);
+  if(outside) {
+    keep = valley ? edge * smoothstep(.0,.2,cv.r) * (1.-smoothstep(68.,79.,dist)) : 0.;
+    damp = 0.;
+  }
   float gust = gustAt(xz);
   vec3 up = vec3(land.y, sqrt(max(0.0, 1.0 - land.y * land.y - land.z * land.z)), land.z);`;
 
 const STANDS: Record<Stand, string> = {
   blades: /* glsl */ `${WRAP}
     float tall = mix(0.12, 0.27, cv.r) * (0.62 + 0.76 * aSeat.z) * (0.72 + 0.62 * patchy) * (1.0 + 0.7 * damp) * keep;
+    if(valley) tall *= 1.15 + cv.r * 1.15;
     float t = position.y, yaw = aSeat.z * 40.0;
     vec2 side = vec2(cos(yaw), sin(yaw)), lean = vec2(-side.y, side.x) * (0.35 + 0.65 * aSeat.w);
     lean += uWind.xy * uWind.z * (gust * 1.5 + 0.20 * sin(uTime * 3.6 + aSeat.z * 30.0 + xz.x));
     vec2 away = xz - uPlayer.xz; float push = (1.0 - smoothstep(0.25, 1.05, length(away))) * step(abs(land.x - uPlayer.y), 1.2);
-    lean += normalize(away + 0.001) * push * 2.4;
+    lean += normalize(away + 0.001) * push * 2.4 + lay.xy; tall *= 1.0 - lay.z;
     float wide = (0.0100 + 0.007 * aSeat.w) * (1.0 + 0.05 * dist) * mix(1.5, 1.0, cv.r) * step(0.01, keep);
     transformed = vec3(xz.x, land.x, xz.y);
     plantBase = transformed;
@@ -407,23 +472,30 @@ const STANDS: Record<Stand, string> = {
     transformed.y += tall * t * (1.0 - 0.5 * push) - 0.015;
     objectNormal = normalize(up + vec3(side.x, 0.0, side.y) * position.x * 0.25);
     vUp = t; vLeaf = vec3(0.0);
-    vTint = grassTone(xz) * mix(vec3(0.88, 1.0, 0.94), vec3(1.16, 1.10, 0.86), aSeat.w) * (1.0 + 0.16 * gust) * (1.0 + 0.13 * position.x);`,
+    vTint = (valley ? mix(dye,grassTone(xz),.33) * 1.16 : grassTone(xz)) * mix(vec3(0.88, 1.0, 0.94), vec3(1.16, 1.10, 0.86), aSeat.w) * (1.0 + 0.16 * gust) * (1.0 + 0.13 * position.x);`,
   meadow: /* glsl */ `${WRAP}
     float luck = fract(aSeat.w * 23.7), t = position.y;
     float driftA = texture2D(uDetail, xz * 0.027 + 0.17).r, driftB = texture2D(uDetail, xz.yx * 0.033 + 0.61).r;
     float kind = luck < 0.55 ? 0.0 : 1.0; vec2 size = vec2(0.50, 0.26); vec3 tint = grassTone(xz) * 1.72 * (1.0 + 0.14 * gust);
     if (cv.r > 0.62 && patchy > 0.47 && luck > 0.36) { kind = 2.0; size = vec2(0.52, 0.40); }
     if (luck > 0.88 && patchy < 0.52) { kind = 3.0; size = vec2(0.46, 0.22); }
-    if (cv.r > 0.30 && dist < 40.0) {
+    if ((cv.r > 0.30 || (valley && cv.r>.11 && luck<.16)) && dist < 40.0) {
       if (driftA > 0.575 && luck < 0.28) { kind = 4.0; size = vec2(0.46, 0.40); tint = vec3(1.0); }
       else if (driftB > 0.585 && luck < 0.30) { kind = 5.0; size = vec2(0.42, 0.42); tint = vec3(1.0); }
       else if (driftA < 0.415 && luck < 0.20) { kind = 10.0; size = vec2(0.44, 0.36); tint = vec3(1.0); }
+    }
+    if(valley && kind < 3.5) {
+      tint = mix(dye,grassTone(xz),.28) * 1.9;
+      size *= vec2(1.25,1.2+cv.r*1.5);
+      if(dye.b > dye.r && patchy > .5) { kind = 8.; size.y *= 1.7; }
+      if(xz.x > 100. && xz.y > 390. && driftA > .54) { kind = 11.; tint = vec3(1.3); }
     }
     float grown = kind < 3.5 ? mix(0.45, 1.05, cv.r) * (0.75 + 0.5 * patchy) * (1.0 + 0.75 * damp) : mix(0.72, 1.0, cv.r);
     size *= (0.78 + 0.5 * aSeat.z) * vec2(1.0, grown) * keep * smoothstep(1.6, 3.2, dist) * (aSeat.w > SHARE ? 2.1 : 1.0);
     vec2 right = normalize(vec2(viewMatrix[0][0], viewMatrix[2][0])); float turn = (aSeat.z - 0.5) * 0.9; right = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * right;
     vec2 away = xz - uPlayer.xz; float push = (1.0 - smoothstep(0.3, 1.1, length(away))) * step(abs(land.x - uPlayer.y), 1.2);
-    vec2 lean = uWind.xy * uWind.z * (gust * 0.95 + 0.10 * sin(uTime * 2.9 + aSeat.z * 30.0 + xz.x)) + normalize(away + 0.001) * push * 1.4;
+    vec2 lean = uWind.xy * uWind.z * (gust * 0.95 + 0.10 * sin(uTime * 2.9 + aSeat.z * 30.0 + xz.x)) + normalize(away + 0.001) * push * 1.4 + lay.xy;
+    size.y *= 1.0 - lay.z;
     transformed = vec3(xz.x, land.x, xz.y);
     plantBase = transformed;
     transformed += vec3(right.x, -dot(up.xz, right) / max(up.y, 0.4), right.y) * position.x * size.x;
@@ -457,9 +529,9 @@ function plantMaterial(stand: Stand, cells = 512, span = SPAN): MeshLambertMater
   const card = stand !== 'blades', m = new MeshLambertMaterial({ side: DoubleSide, alphaToCoverage: card && quality.samples > 0 });
   m.defines = { ...(m.defines ?? {}), LAMPS: quality.lamps, SHARE: SHARE.toFixed(3), ROOT: stand === 'fronds' ? '0.42' : '0.72', ...landDefines(cells), ...(card ? { CARD: '' } : {}), 'SPAN(s)': stand === 'blades' ? (span * NEAR).toFixed(1) : `(s.w > ${SHARE.toFixed(3)} ? ${(span * FAR).toFixed(1)} : ${span.toFixed(1)})` };
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, U, landUniforms, { uPlants: { value: plantAtlas() } });
+    Object.assign(s.uniforms, U, landUniforms, valleyMaps, { uPlants: { value: plantAtlas() } });
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', `#include <common>\n${GLSL_WORLD}\n${GROUND_GLSL}
+      .replace('#include <common>', `#include <common>\n${GLSL_WORLD}\n${GROUND_GLSL}\n${VALLEY_GLSL}
         ${stand === 'fronds' ? 'attribute float aCell;' : 'attribute vec4 aSeat;'} ${stand === 'placed' ? 'attribute vec3 aSize, aTint;' : ''}
         varying vec3 vWPos, vWNrm, vTint, vLeaf; varying float vUp; vec3 plantBase;`)
       .replace('#include <beginnormal_vertex>', `vec3 objectNormal = vec3(0.0, 1.0, 0.0), transformed = vec3(0.0);\n{ ${STANDS[stand]} }\nvWPos = transformed; vWNrm = objectNormal;`)

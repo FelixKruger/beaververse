@@ -10,13 +10,17 @@ import type { IsleAction, MyIsle } from '../ui/contract.ts';
 import { buildIsle } from '../isle/build.ts';
 import { fetchIsle, isleFile } from '../isle/github.ts';
 import { currentTown, elsewhere, saveKey } from '../net/town.ts';
-import { dream, ISLE_STARTERS } from '../../shared/isle-words.ts';
-import { newId } from '../../shared/room.ts';
+import { lookUp } from '../make/book.ts';
+import type { Dream } from '../../shared/isle-words.ts';
+import { newId } from '../../shared/small.ts';
+
 import { ISLE } from '../ui/words.ts';
 import type { OwnIsle, RemovedIsle } from '../../shared/protocol.ts';
 import { decent, plainIsle, readIsle, WAYS } from '../../shared/isle.ts';
 import type { Isle } from '../../shared/isle.ts';
 import type { Offer } from '../../shared/protocol.ts';
+import { SUGGESTS, layOver } from '../../shared/suggest.ts';
+import { OFFER } from '../ui/agent-words.ts';
 import type { Thing } from '../../shared/thing.ts';
 import { Paws } from '../isle/paws.ts';
 import type { EarthPatch } from '../../shared/earth.ts';
@@ -36,7 +40,7 @@ export class Sailing implements Ground {
   private view: ReturnType<typeof buildIsle> | null = null;
   private isle: Isle | null = null;
   private mine = false;
-  private title = '';
+  title = '';
   private repo: string | null = null;
   private going = false;
   private packed: Thing[] = [];
@@ -169,10 +173,11 @@ export class Sailing implements Ground {
   }
 
   /** Words become a place, or change the one you are standing in. */
-  dream(text: string): void {
-    const { game } = this, from = !this.creating && this.mine && this.isle ? this.isle : undefined, d = dream(text, Math.floor(Math.random() * 1e9), from);
+  dream(text: string): void { lookUp((book) => this.dreamt(text, book?.dream)); }
+  private dreamt(text: string, dream?: (words: string, seed: number, from?: Isle) => Dream): void {
+    const { game } = this, from = !this.creating && this.mine && this.isle ? this.isle : undefined, d = dream?.(text, Math.floor(Math.random() * 1e9), from);
     game.ui.compose(null); game.making.active = false;
-    if (!d.got.length) { game.ui.line(lines.isle.lost, 7); return; }
+    if (!d?.got.length) { game.ui.line(lines.isle.lost, 7); return; }
     const isle: Isle = from ? d.isle : { ...d.isle, things: [...d.isle.things], door: 'link' };
     const id = from ? this.where : this.add(isle);
     this.creating = false;
@@ -304,18 +309,25 @@ export class Sailing implements Ground {
     this.isle = next; this.keepMine(next); this.view?.patch(next);
     this.game.ui.line(lines.thing.kept, 5);
   }
-  /** Your agent has an idea for this island. You see it at once. It is kept only when you say so. */
+  get onMine(): boolean { return this.mine && !!this.view; }
+  /** Is that island under our feet, and ours? */
+  standsOn(island: string | undefined): boolean { return this.onMine && !this.going && (!island || island === this.where); }
+  called(island: string | undefined): string { return this.game.save.islands.find((i) => i.id === island)?.isle.name ?? ISLE.all; }
+  /** A place on the ground in front of us. */
+  ahead(): Place { const me = this.game.me, at = new Vector3(me.at.x + Math.sin(me.yaw) * 2.6, 0, me.at.z + Math.cos(me.yaw) * 2.6); at.y = this.view?.floor(at.x, at.z) ?? me.at.y; return { at, yaw: me.yaw + Math.PI, size: 2, spot: null, asks: '' }; }
+  /** Your AI has an idea for this island. You see it at once. It is kept only when you say so, and nothing that stands here is lost either way. */
   offered(o: Offer): void {
     const { game } = this, view = this.view, idea = o.isle, here = this.where;
-    const made = () => (idea && this.isle ? readIsle({ ...this.isle, ...idea, v: 1, door: this.isle.door }) : null), next = made();
-    if (!next || !view || !this.mine || (o.island && o.island !== here)) { game.answerOffer(false, o.id); return; }
+    const made = () => (idea && this.isle ? layOver(this.isle, idea) : null), next = made();
+    if (!next || !view || !this.mine || (o.island && o.island !== here)) { game.making.asideFor(o); return; }
     view.patch(next);
     game.lightTalk(o.why);
-    game.putQuestion({ id: `offer${o.id}`, kind: 'own-ground', at: game.me.at, r: 60, text: lines.isle.offer(game.agentName), choices: [{ id: 'keep', label: lines.isle.offerKeep }, { id: 'back', label: lines.isle.offerBack }], pick: (c) => {
+    const things = idea?.things?.length ?? 0, parts = SUGGESTS.filter((k) => k !== 'things' && idea?.[k] !== undefined).map((k) => OFFER.isleParts[k]!);
+    game.putQuestion({ id: `offer${o.id}`, kind: 'own-ground', at: game.me.at, r: 60, text: OFFER.by(game.agentName, o.why), small: parts.length ? OFFER.changesIsle([...parts, ...(things ? [OFFER.isleParts.things!] : [])]) : OFFER.addsIsle(things), choices: [{ id: 'keep', label: OFFER.keep }, { id: 'no', label: OFFER.no }], pick: (c) => {
       // Whatever you dug or placed while looking at it stays, either way.
       const kept = c === 'keep' && this.where === here && this.view === view ? made() : null;
       if (kept) { this.isle = kept; view.patch(kept); this.keepMine(kept); } else if (this.view === view && this.isle) view.patch(this.isle);
-      game.answerOffer(!!kept, o.id); game.making.nextOffer();
+      if (c === 'back') game.making.asideFor(o); else game.answerOffer(!!kept, o.id);
     } });
   }
 

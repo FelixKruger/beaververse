@@ -40,13 +40,13 @@ let ui: Ui;
 
 const plain: PanelData = {
   people: { count: 1, left: null, watching: false, rows: [] },
-  agent: { state: 'none', meet: false, friends: false }, beads: [], settings: { sound: true, quietPond: false, steady: false, tapToHold: false, quality: 'high', bigText: false },
+  agent: { state: 'none', meet: false, friends: false, alone: false, address: 'https://nearly.example', first: ['Come to Nearly and build something with me by the fire.', 'Look around in Nearly and tell me what you see.', 'Make a hat for Old Plonk in Nearly.'], bench: { kind: 'spot', spot: 'fire-side', where: 'by the fire', size: 1.6 } }, beads: [], settings: { sound: true, quietPond: false, steady: false, tapToHold: false, quality: 'high', bigText: false },
   me: { name: 'Soggy Kettle', coat: { fur: 0, scarf: '#3c4a86', hat: null }, keyLink: 'https://example.test/#key=not-a-real-key', friendLink: 'https://example.test/?room=moss-kettle', friends: false },
   isle: { islands: [], removed: null, selected: null, here: null, fresh: false, exists: false, name: '', door: 'me', repo: null, json: null }, isles: [], news: [], wishes: [], phrases: PHRASES, company: 'Just you right now',
 };
 const full: PanelData = {
   ...plain,
-  agent: { state: 'here', name: 'Moth', left: 6720, hue: 40, meet: false, friends: true },
+  agent: { ...plain.agent, state: 'here', name: 'Moth', left: 6720, hue: 40, friends: true, listens: true, waiting: 2 },
   beads: [
     { id: 'low', label: 'Low notes', why: 'You thinned the middle of three logs in a row.', strength: 0.9 },
     { id: 'high', label: 'Heights', why: 'You climbed the dam twice and jumped both times.', strength: 0.6 },
@@ -110,9 +110,9 @@ const views: Record<string, () => void> = {
   menu: panel('menu'), 'menu-full': panel('menu', full),
   'agent-none': panel('agent'),
   'agent-invited': panel('agent', agent({ state: 'invited', code: 'MOSKET', invitation })),
-  'agent-knocking': panel('agent', agent({ state: 'knocking', name: 'Moth', match: 'soggy lantern' })),
+  'agent-knocking': panel('agent', agent({ state: 'knocking', door: { name: 'Moth', match: 'soggy lantern' } })),
   'agent-here': panel('agent', full),
-  'agent-quiet': panel('agent', agent({ state: 'quiet', name: 'Moth' })),
+  'agent-quiet': panel('agent', agent({ state: 'quiet', name: 'Claude', ai: 'claude' })),
   'isle-none': panel('isle'), 'isle-have': panel('isle', full), 'isle-linked': panel('isle', { ...full, isle: { ...full.isle, repo: 'soggy-kettle/rain', door: 'open' } }),
   'lake-empty': panel('lake'), lake: panel('lake', full),
   'beads-empty': panel('beads'), beads: panel('beads', full),

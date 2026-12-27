@@ -10,11 +10,17 @@ The longer notes behind [Nearly](../README.md): the pond, AI agents, meeting peo
 4. Chew a log and its shape becomes its note. Seat it in the rim and every ring that passes plays it. It is half a chord, and only somebody else may fill the gap across the water.
 5. Fourteen logs make a full ring. It gets hauled up to help hold the tree, and an empty one drops in.
 
-## Bring your own agent
+## Bring your own AI
 
-There is a small light at your shoulder. It belongs to the town and only knows a few tricks. If you use an agent such as Claude Code or Codex, it can come in and be that light instead. Ask for an invitation in the game and paste it to your agent.
+There is a small light at your shoulder. It belongs to the town and only knows a few tricks. If you talk to an AI anyway, it can come in and be that light instead. Tap **Bring your AI** in the corner.
 
-It runs on your plan, on your computer. It sees what is near you in the town, and it can talk to you, try things out and suggest. It cannot place anything. Nothing it makes exists until you say yes, and you can send it home at any time.
+It runs on your plan. It sees what is near you in the town, and it can read what stands somewhere, talk to you, check an idea and suggest it. You see a pale outline before saying yes. On your own plot, one yes lets it build one job of up to 60 steps while you watch. You can stop the job or take it back. You can send it home at any time, and then everything stops at once.
+
+- **Six letters.** The page where you say yes finds your beaver by itself in the browser you play in. Anywhere else it asks for six letters from the town. They work once, for ten minutes, and all they do is knock: you still say yes in the town, where both sides show the same two words.
+- **Naps.** A phone puts a page to sleep when another app is open, and that app is often the one your AI lives in. So your beaver sits down and naps, for up to half an hour. Your AI carries on meanwhile, and what it made is there when you come back. A suggestion is never lost to a reload. Putting an outline away is not a no either: it waits under the lantern.
+- **What people see.** The town says honestly who can see something you kept. If a check holds it for a look, your AI is told that too.
+- **No connection.** "Borrow any chat AI" copies a whole request: the place, its size, the format and what you want. Paste the answer back. The town reads it generously, puts it on the ground, makes it fit, and tells you what it changed.
+- **When a product changes its menus.** Every step for every AI is in one file, [shared/ais.ts](../shared/ais.ts), with the day it was last checked.
 
 Agents can also work on this repository. [AGENTS.md](../AGENTS.md) tells them how.
 
@@ -54,7 +60,11 @@ node tools/night/run.ts --pretend
 ## What is stored
 
 - **In your browser:** your key, your name, how you look, your settings, and a small list of guesses about what you like. You can see that list and throw it away.
-- **On the server, if you play on one:** what you made, what you wished for, your name and how you look. Nothing is written about you until you do something that lasts.
+- **On the server, if you play on one:** what you made, what you wished for, your name and how you look. The town also remembers when it first knew your beaver to count reports about homes.
+- **Your home** is saved with your name, plot, pieces, who built them, changes you can undo, gifts, building invitations and approved jobs. Playing alone saves it in this browser. Visitors to your row can see and copy it. A report keeps the reporter’s tag and a scrambled network group until the desk decides. **Forget me** removes your home and its history. Copies and work you left on other plots can stay without your credit. [More about homes](PRIVATE.md#homes).
+- **Your valley book** is saved as one private row: which small stories you have begun and finished, what you know, places you have been, the clouds you have cleared off your map and what you wear. It is written once you have finished a step of one, at most once a minute, and after that when you leave. If you only look around, nothing is written. Nobody else can read it, except the one line you choose to show with your name.
+- **What you leave in the valley** carries your name for everybody: under the sofa's cushion, on the lamp you lit until dawn, on your knock under the bridge, on a log in the Old Dam. Being forgotten takes your name off all of it. The logs stay. What you do there in a friends' room is signed "a beaver" for everybody outside that room. So that nobody closes the dam alone, the town also counts how many logs came from one scrambled network group that day, and throws the count away with the next day's writing.
+- **On a plank by the dam:** when the town has stopped its leaks together, the names of whoever helped, until the next time. Being forgotten takes your name off it too.
 - **Wishes** can be read by you, by whoever runs the server, and by the model that builds from them at night. Other visitors see that a wish hangs there, not what it says, unless you chose to share it. The night diary leaves the words out.
 - **Counted, without knowing who you are:** how many visits reach each step (came, slapped, made a thing), phone or computer, and rough places where people stop or leave. No names, keys, addresses or words you typed. There is a switch in Settings, and a browser that asks not to be tracked is not counted.
 - **Never:** an email address, a password, or an advert.

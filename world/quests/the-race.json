@@ -1,0 +1,24 @@
+{
+  "v": 1,
+  "kind": "quest",
+  "id": "the-race",
+  "zone": "longgrass",
+  "name": "The Race",
+  "who": "racing-snail-a",
+  "at": "racing-snail-a",
+  "ask": ["Racing since spring. One metre left!", "Stand right here and judge. Do not look away."],
+  "do": "Judge the last metre of a snail race without wandering off.",
+  "steps": [
+    { "do": "hush", "at": "racing-snail-a", "r": 5.5, "beats": 40, "say": "Stand by the finish twig and watch. All of it." }
+  ],
+  "missed": ["The judge wandered off! Now we have to do that bit again."],
+  "almost": "Half a paw left! Gert paused to chat while Dot creeps past.",
+  "done": "Dot wins by a nose. Both agree that you came third.",
+  "gives": {
+    "souvenir": {
+      "name": "Third-Place Ribbon",
+      "line": "Tied grass. Awarded by two snails who beat you."
+    },
+    "saying": "was third against two snails"
+  }
+}

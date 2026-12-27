@@ -1,0 +1,34 @@
+{
+  "v": 1,
+  "kind": "quest",
+  "id": "door-in-the-bridge",
+  "zone": "longgrass",
+  "name": "The Door in the Bridge",
+  "at": "crossroads-bridge/giver",
+  "ask": ["Knock, knock, pause, knock. Something taps under the third plank."],
+  "do": "Slap the same rhythm back, then leave your own knock.",
+  "steps": [
+    { "do": "answer", "at": "crossroads-bridge/giver", "r": 5, "beat": "left", "say": "Slap the same knock back with your tail.", "touch": "Tap the tail button in the same rhythm." },
+    { "do": "reach", "at": [13.4, -0.94, 188.4], "r": 3, "say": "The third plank is open. Drop in." },
+    { "do": "leave", "at": "crossroads-bridge/giver", "r": 6, "what": "knock", "say": "Slap 3 to 5 beats of your own for whoever comes next." }
+  ],
+  "missed": [
+    "Not quite that rhythm. Listen, it knocks again.",
+    "Too quick. Leave the gap where the gap is.",
+    "You stopped halfway. It waits, then knocks again."
+  ],
+  "almost": "The third plank rattles. One clean beat left.",
+  "done": "The plank shuts. Your knock waits for whoever crosses next.",
+  "gives": {
+    "souvenir": {
+      "name": "Tiny Brass Knocker",
+      "line": "Fits a bridge plank or a lodge door.",
+      "look": { "v": 1, "kind": "hat", "name": "Tiny Brass Knocker", "habits": [], "parts": [
+        {"s": "rod", "p": [0, 0.05, 0], "z": [0.34, 0.34, 0.06], "c": "#c98a35", "m": "brass"},
+        {"s": "ring", "p": [0, -0.02, 0.07], "z": [0.24, 0.24, 0.05], "c": "#f2c25a", "m": "brass"},
+        {"s": "ball", "p": [0, 0.12, 0.08], "z": [0.09, 0.09, 0.09], "c": "#f2c25a", "m": "brass"}
+      ] }
+    },
+    "saying": "answered the bridge door"
+  }
+}

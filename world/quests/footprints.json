@@ -1,0 +1,34 @@
+{
+  "v": 1,
+  "kind": "quest",
+  "id": "footprints",
+  "zone": "longgrass",
+  "name": "Footprints from Nowhere",
+  "at": "footprints/land",
+  "ask": ["Tracks start right here in the grass. Nothing leads up to them."],
+  "do": "Get thrown through the air and land on the first print.",
+  "steps": [
+    { "do": "reach", "at": "footprints/land", "r": 3, "from": 3, "say": "Come down on the first print out of the air." }
+  ],
+  "missed": [
+    "Anybody can walk onto it. Whoever made it came from above.",
+    "So close. You can still steer under a leaf.",
+    "Too far. Try the springy stump again."
+  ],
+  "almost": "Right over the print! Down you go.",
+  "done": "Clean landing. From up there, the whole meadow opens up.",
+  "gives": {
+    "souvenir": {
+      "name": "Muddy Track Cast",
+      "line": "Dry clay print. Still nobody knows who landed first.",
+      "look": { "v": 1, "kind": "hat", "name": "Muddy Track Cast", "habits": [], "parts": [
+        {"s": "egg", "p": [0, 0.05, 0], "z": [0.46, 0.1, 0.4], "c": "#c16840", "m": "clay"},
+        {"s": "egg", "p": [0, 0.1, -0.03], "z": [0.24, 0.04, 0.2], "c": "#7c3f28", "m": "clay"},
+        {"s": "ball", "p": [-0.12, 0.1, 0.13], "z": [0.08, 0.04, 0.08], "c": "#7c3f28", "m": "clay"},
+        {"s": "ball", "p": [0, 0.1, 0.16], "z": [0.08, 0.04, 0.08], "c": "#7c3f28", "m": "clay"},
+        {"s": "ball", "p": [0.12, 0.1, 0.13], "z": [0.08, 0.04, 0.08], "c": "#7c3f28", "m": "clay"}
+      ] }
+    },
+    "saying": "arrived from above"
+  }
+}

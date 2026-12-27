@@ -91,6 +91,7 @@ export class Composer {
   private readonly title = h('h2');
   private readonly note = h('p', { class: 'honest', role: 'status' });
   private readonly choices = h('div', { class: 'choices' });
+  private readonly dyes = h('div', { class: 'dyes', role: 'group' });
   private readonly share = h('input', { type: 'checkbox' });
   private readonly sharing = h('label', { class: 'wish-share' }, this.share, h('span'));
   private go = h('span');
@@ -103,7 +104,7 @@ export class Composer {
     this.field = new Field({ label: '', ghosts: [], submit: () => {} });
     this.shuffle = h('button', { type: 'button', class: 'quiet shuffle', onclick: () => this.field.shuffle() }, icon('shuffle', 20), h('span', {}, FIELD.shuffle));
     const close = h('button', { type: 'button', class: 'round', 'aria-label': FIELD.close, onclick: () => this.close() }, icon('close', 18));
-    this.el.append(h('div', { class: 'in' }, h('header', {}, this.title, close), this.field.el, this.note, this.sharing, this.choices, h('footer', {}, this.shuffle, h('p', { class: 'keys tip' }, h('kbd', {}, 'Tab'), ` ${FIELD.tab}`), h('p', { class: 'taps tip' }, FIELD.tapGrey), this.go)));
+    this.el.append(h('div', { class: 'in' }, h('header', {}, this.title, close), this.field.el, this.note, this.sharing, this.dyes, this.choices, h('footer', {}, this.shuffle, h('p', { class: 'keys tip' }, h('kbd', {}, 'Tab'), ` ${FIELD.tab}`), h('p', { class: 'taps tip' }, FIELD.tapGrey), this.go)));
     cut(this.el, 'sheet', { bite: 17, seed: 88 });
     this.el.hidden = true;
   }
@@ -114,10 +115,12 @@ export class Composer {
     this.kind = c.kind;
     if (same) this.field.set(look);
     else { const next = new Field(look); this.field.el.replaceWith(next.el); this.field = next; }
+    if (c.draft) this.field.value = c.draft;
     this.title.textContent = c.title || w.label;
     this.el.setAttribute('aria-label', this.title.textContent);
     this.note.textContent = c.note ?? '';
     this.note.hidden = !c.note;
+    this.el.classList.toggle('plain', !!c.plain);
     this.sharing.hidden = !c.shareWish;
     this.sharing.querySelector('span')!.textContent = c.shareWish ?? '';
     if (!same || !c.shareWish) this.share.checked = false;
@@ -125,6 +128,8 @@ export class Composer {
     // Small changes go last and stay small, so the sketch itself is not buried.
     this.choices.replaceChildren(...[...choices.filter((o) => !o.quiet), ...choices.filter((o) => o.quiet)].map((o, i) => { const b = h('button', { type: 'button', class: o.quiet ? 'quiet' : i ? 'slip' : 'peg', onclick: () => this.on.composeChoice(c.kind, o.id) }, h('span', {}, o.label)); return o.quiet ? b : cut(b, i ? 'card' : 'board', { seed: 30 + i }); }));
     this.choices.hidden = !choices.length;
+    this.dyes.hidden = !c.swatches?.length;
+    this.dyes.replaceChildren(...(c.swatches ?? []).map((hue) => h('button', { type: 'button', class: 'dye', style: `background:${hue}`, 'aria-label': `${FIELD.colour} ${hue}`, onclick: () => this.on.composeChoice(c.kind, `c:${hue}`) })));
     // Once there is a sketch to say yes to, that is the button that matters.
     const second = choices.length > 0, go = cut(h('button', { type: 'button', class: second ? 'slip' : 'peg', onclick: () => this.field.go() }, h('span', {}, second ? w.again : w.go)), second ? 'card' : 'board', { seed: 3 });
     this.go.replaceWith(go);
@@ -132,7 +137,8 @@ export class Composer {
     this.shuffle.hidden = c.ghosts.length < 2;
     this.el.classList.toggle('noted', !!c.note || choices.length > 0);
     this.el.hidden = false;
-    if (!same) this.field.box.focus({ preventScroll: true });
+    if (c.plain) this.choices.querySelector<HTMLElement>('.peg')?.focus({ preventScroll: true });
+    else if (!same) this.field.box.focus({ preventScroll: true });
   }
 
   private submit(text: string): void {
@@ -158,5 +164,5 @@ export function followKeyboard(root: HTMLElement): void {
   const set = () => { const kb = Math.max(0, innerHeight - v.height - v.offsetTop); root.style.setProperty('--kb', `${kb > 80 ? kb : 0}px`); root.classList.toggle('typing', kb > 80); };
   v.addEventListener('resize', set);
   v.addEventListener('scroll', set);
-  set();
+  requestAnimationFrame(set);
 }

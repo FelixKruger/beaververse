@@ -13,34 +13,18 @@ export const EARTH = {
   undo: 'Undo', done: 'Done', size: 'Paw size', camera: 'Drag the right edge to look, or right-drag with a mouse.',
 };
 
-export const CONNECTION = {
-  title: 'A light for your beaver', asks: (name: string) => `${name} wants to be your light. Let it in?`,
-  rights: 'Your AI agent may look, talk to you, try ideas and suggest. It cannot place anything. You decide what stays.',
-  notes: 'Your notebook stays private. AI agents can read or write it only if you allow that in Notebook.',
-  remembered: 'It can return until you remove it in Pockets. You do not need an AI agent to play.',
-  /** Who is asking, in words a person can check. A name is only what the program calls itself. */
-  here: 'It says it is a program on this computer.', there: (host: string) => `It says it is ${host}. Your answer goes there.`,
-  careful: 'Only say yes if you asked for this.',
-  details: 'Who is asking, exactly', program: 'Program ID:', returns: 'Your answer goes to:',
-  full: 'You have let in eight agents already. Remove one in Pockets first, then try again.',
- for: 'For', make: 'Make my beaver', allow: 'Let it in', deny: 'No, thank you', failed: 'That did not work. Open the town and try again.',
-  choose: 'What do you use?', copy: 'Copy setup', remember: 'Remember it', manage: 'Agents you have let in', remove: 'Remove', wake: 'Quiet? Ask your AI agent to call look with wait: true again.',
-  code: 'Run this in your terminal, then run /mcp to sign in.', codex: 'Run the add command, then the login command. Approve Nearly on the page that opens.',
-  claude: 'In Settings → Connectors, add a custom connector with this address. Needs a public HTTPS town.',
-  chatgpt: 'Add this remote MCP address in your ChatGPT settings (depends on your plan and workspace). Choose OAuth and approve Nearly.',
-  other: 'Add this HTTP MCP address in your AI agent. No MCP? Use the pasted invite below.',
-};
 export const NOTEBOOK = {
   log: (slot:number,note:string) => `Set log ${slot}. It plays ${note}.`, thing: (name: string) => `Made "${name}".`, isle: (name: string) => `Started an island: ${name}.`,
   flop: (height: number, cards: readonly string[]) => `Flopped from ${height} metres. Bramble ${cards[0]}, Old Plonk ${cards[1]}, the frog ${cards[2]}.`,
-  title: 'Notebook', more: 'Private notes, with room for tomorrow.', search: 'Find a note', new: 'New note', name: 'Note title', text: 'Your words', save: 'Keep note', edit: 'Edit', read: 'Read', remove: 'Delete note', undo: 'Undo last change', empty: 'Nothing written yet.', links: 'Links here', export: 'Download my notebook', import: 'Import a folder', allow: 'Let my AI agents read and write notes', permission: 'Asked once. Off means off. Agent edits carry their name and can be undone.', by: (name: string) => `Written by ${name}`, kept: 'Kept here', pending: 'Saved on this device. Will sync when the town is back.', failed: 'Could not save that change. Your words are still here.',
-  forget: 'Forget me in this town', forgetMore: 'Download what you want to keep first. This removes your name, looks, key, islands, wishes, notebook, agents and news. It cannot be undone.', archive: 'Download my creations', take: 'Remove my town creations too', confirm: 'Forget me for good', cancel: 'Keep me here', forgotten: 'You have left Nearly. Close this tab when you are ready.', untitled: 'A new note', pick: 'Open a note, or start one.',
+  title: 'Notebook', more: 'Private notes, with room for tomorrow.', search: 'Find a note', new: 'New note', name: 'Note title', text: 'Your words', save: 'Keep note', edit: 'Edit', read: 'Read', remove: 'Delete note', undo: 'Undo last change', empty: 'Nothing written yet.', links: 'Links here', export: 'Download my notebook', import: 'Import a folder', allow: 'Let my AI read and write notes', permission: 'Asked once. Off means off. What it writes carries its name and can be undone.', by: (name: string) => `Written by ${name}`, kept: 'Kept here', pending: 'Saved on this device. Will sync when the town is back.', failed: 'Could not save that change. Your words are still here.',
+  forget: 'Forget me in this town', forgetMore: 'Download what you want to keep first. This removes your name, looks, key, islands, wishes, notebook, AIs and news. It cannot be undone.', archive: 'Download my creations', take: 'Remove my town creations too', confirm: 'Forget me for good', cancel: 'Keep me here', forgotten: 'You have left Nearly. Close this tab when you are ready.', untitled: 'A new note', pick: 'Open a note, or start one.',
 };
 
 /* ---------- The first screen and the round button ---------- */
 export const DOOR = {
   title: 'Nearly',
   subtitle: 'The town under a tree that beavers almost chewed through.',
+  promise: 'People and their AIs build it together. You can too.',
   hold: 'Loading',
   letGo: 'Let go',
   /** Pressed before the town was ready. It goes by itself. */
@@ -48,10 +32,11 @@ export const DOOR = {
   quiet: 'Skip the ride',
 };
 export const HUD = {
+  picture: 'Take a picture', pictureKey: 'Take a picture (P)',
   menu: 'Pockets',
   people: 'People',
   say: 'Say something',
-  news: 'Something happened while you were out',
+  news: 'There is news about what you made',
   key: 'F',
   /** The hint after a grey line: on a keyboard, and on a phone. */
   take: 'Tab',
@@ -63,8 +48,8 @@ export const ELSEWHERE = (host: string) => `This town is run by ${host}`;
 
 /* ---------- Name tags ---------- */
 export const TAGS = {
-  /** After an agent's name, when the name does not already say whose it is. */
-  agent: 'agent',
+  /** After an AI's name, when the name does not already say so. */
+  agent: 'AI',
   firefly: 'town light',
   wooden: 'wooden',
   town: 'town',
@@ -73,14 +58,15 @@ export const TAGS = {
 /* ---------- The line you type into ---------- */
 export const COMPOSE: Record<ComposeKind, { go: string; again: string; label: string }> = {
   folk: { go: 'Ask', again: 'Ask another', label: 'A question for Tansy' },
+  alter: { go: 'Ask for it', again: 'Ask for it', label: 'What should be different?' },
   thing: { go: 'Sketch it', again: 'Try these words', label: 'What should go here?' },
   hat: { go: 'Make the hat', again: 'Try these words', label: 'What sort of hat?' },
   isle: { go: 'Build it', again: 'Change it', label: 'What is your island like?' },
   wish: { go: 'Hang the wish', again: 'Hang the wish', label: 'What do you wish were here?' },
-  tell: { go: 'Send', again: 'Send', label: 'What do you want to say to your agent?' },
+  tell: { go: 'Send', again: 'Send', label: 'What do you want to say to your AI?' },
   chat: { go: 'Say it', again: 'Say it', label: 'What do you want to say?' },
 };
-export const FIELD = {
+export const FIELD = { colour: 'Colour',
   shuffle: 'Another idea',
   /** Reads aloud after the grey words. */
   grey: (words: string) => `Suggestion: ${words}. Press Tab to use it.`,
@@ -91,26 +77,64 @@ export const FIELD = {
 
 /* ---------- Panels: shared ---------- */
 export const PANEL: Record<PanelKind, string> = {
-  build: 'Build something',
+  build: 'What people made here',
   invite: 'Invite a friend',
   people: 'People',
   menu: 'Pockets',
-  agent: 'My light and AI agent',
+  agent: 'Bring your AI',
   isle: 'My islands',
   lake: 'The lake',
   beads: 'My light’s guesses',
   me: 'My name and looks',
   settings: 'Settings',
-  news: 'While you were out',
+  news: 'News for you',
   say: 'Say something',
   about: 'About Nearly',
   wishes: 'Wishes',
   notebook: 'Notebook',
+  journal: 'Valley book',
+  map: 'Valley map',
+};
+/** Who made what, and how it is done. Only what is true: every word here is about something that really stands there. */
+export const MAKERS = {
+  you: 'you', unknown: 'somebody who gave no name',
+  tag: (name: string, by: string) => `${name} · made by ${by}`,
+  watch: 'See how it was made', goWatch: 'Show me',
+  board: 'What people made here.', boardSmall: 'Go and see it, watch how it was built, and add something of your own. No account needed.',
+  lead: 'Anybody can add to this world, alone or with their own AI. Go to anything here and watch how it was built.',
+  onlyUs: 'So far these are starters, made by the people who run this town to show how it goes. Yours would be the first from a visitor.',
+  keptWaits: (name: string) => `${name} stands here now. Others can see it once it is checked.`, kept: (name: string) => `${name} stands here now, with your name on it. It stays when you leave.`,
+  proud: (name: string) => `You made this: ${name}.`, proudSmall: 'You find it again under “What others made”. Anybody who comes down this road can see it.', proudWaits: 'You find it again under “What others made”. Others can see it once somebody has checked it.', toTown: 'Back to town', again: 'Make another one',
+  nobody: 'Nothing from anybody else stands here yet.',
+  line: (by: string, when: string, what: string) => `By ${by}${when ? `, ${when}` : ''}. ${what}`, by: (who: string) => `By ${who}`, byAnAi: (ai: string) => `By ${ai}, an AI.`,
+  pieces: (n: number) => `${n} pieces.`, changed: (n: number) => `${n} people worked on it.`,
+  islands: 'Whole islands', sail: 'Sail there',
+  you2: 'Your turn', how: 'Say what you want in your own words, or let your own AI build it. It stays after you leave. No account needed.',
+  madeBy: (name: string, by: string, when: string) => `${name}. Made by ${by}${when ? `, ${when}` : ''}.`,
+  file: 'It is one small text file. Watch it get built.', fileHow: 'It is one small text file that anybody can write, or ask their AI to write.',
+  fileAi: (ai: string, by: string) => ai === by ? `${ai} is an AI. It wrote this as one small text file. Yours can do that too.` : `${by} made it with an AI called ${ai}, as one small text file. Yours can do that too.`,
+  freeName: 'A free place', freeRow: 'The next free stump on the Makers’ Road, for anything you like', theirs: 'What others made',
+  freeStump: 'This stump is free. What should stand here?', freeSmall: 'Everything along this road was added by somebody. Say what you want, or let your own AI build it.',
+  howMade: (n: number, kinds: number) => `${n} simple pieces: ${kinds} ${kinds === 1 ? 'shape' : 'different shapes'}, stuck together. That is all it takes.`,
+  then: (n: number) => `Then ${n} more ${n === 1 ? 'person' : 'people'} changed it. You can too.`,
+  byHands: 'They changed it by hand, piece by piece, until it was right.',
+  byWords: 'They said in a few words what they wanted, and it was built from that.',
+  byAi: (who: string, ai?: string) => ai ? `${who} made it together with an AI called ${ai}. The AI drew it, and ${who} said yes.` : `${who} made it with the help of an AI.`, aiShort: (ai?: string) => ai ? `With an AI called ${ai}.` : 'With an AI.',
+  yourTurn: 'Now you. What should stand here?', yourTurnSmall: 'Describe it in a few words and it gets built. Or bring your own AI and let it build with you.',
+  make: 'Make something', withAi: 'Bring my AI', another: 'Show me another one',
+  landed: 'Everything with a name on it was made by somebody. You can make something too.',
+  invite: 'Somebody made something over there. Come, I will show you how.',
+};
+/** Changing a thing by hand, one piece at a time. */
+export const HAND = {
+  start: 'Change it by hand', tap: 'Tap a piece of it.', tapMore: 'Then colour it, drag it, or change its size.',
+  piece: 'This piece', pieceMore: 'Drag it to move it. Pick a colour.', big: 'Bigger', small: 'Smaller', copy: 'Copy it', off: 'Take it away', undo: 'Undo', done: 'Done',
+  no: 'That does not work with this piece.',
 };
 export const BUILD = {
   leave: 'Make something here. It stays after you leave.', what: 'What I made', empty: 'Empty spots', go: 'Take me there',
   none: 'Nothing kept yet. What you build in town shows up here.',
-  signs: { thing: 'Make a thing', isle: 'Start an island', log: 'Put a log in the pond', agent: 'Invite my AI agent', wish: 'Make a wish' },
+  signs: { thing: 'Make a thing', isle: 'Start an island', log: 'Put a log in the pond', agent: 'Bring my AI', wish: 'Make a wish', home: 'Build a home' }, myHome: 'Find my home',
   github: 'Change code on GitHub',
   state: { standing: 'Standing in town', waiting: 'Waiting for a look', building: 'Being built', built: 'Built', 'not-this-time': 'Not this time', replaced: 'A newer version stands there', removed: 'Taken down', rim: 'In the pond', raised: 'Raised into the tree', island: 'Kept on the lake' },
   undo: 'Take it back', undone: 'Taken back.',
@@ -118,7 +142,7 @@ export const BUILD = {
 };
 /** The one thing everybody is making. `name` fits after "making": places to sit. */
 export const TOGETHER = {
-  title: 'Together', make: 'Make one', now: (name: string) => `The whole town is making ${name}.`,
+  title: 'An idea for right now', make: 'Make one', now: (name: string) => `The town could use some ${name}.`,
   count: (have: number, need: number, makers: number) => have ? `${have} of ${need} so far, by ${makers} ${makers === 1 ? 'beaver' : 'beavers'}.` : `None of ${need} yet. Yours could be the first.`,
   lone: 'It takes at least two beavers. Invite somebody, or wait for one.',
   next: 'Up to two each. Shared wishes help pick what comes next.',
@@ -147,62 +171,16 @@ export const PEOPLE = {
   pond: 'at the pond', workshop: 'by the workshop', fire: 'by the fire', high: 'up the mushrooms',
   dam: 'on the dam', flume: 'in the flume', town: 'in town', island: 'on an island', on: (name: string) => `on ${name}`,
 };
-export const COMMON = { close: 'Close', back: 'Back to Pockets', copied: 'Copied', copyByHand: 'Your browser blocked copying. Copy this by hand:' };
+export const COMMON = { close: 'Close', back: 'Back to Pockets', copied: 'Copied', copyByHand: 'Your browser blocked copying. Copy this by hand:', soon: 'The valley is still growing. One moment.' };
 
 /* ---------- The menu ---------- */
 export const MENU = {
-  agentNone: 'Bring your own AI agent, or keep the town light',
-  agentInvited: 'Invite ready. Waiting for your AI agent',
-  agentKnocking: 'An AI agent is asking to join',
-  agentHere: (name: string, left: string | null) => (left ? `${name} is here, ${left} left` : `${name} is here`),
-  agentQuiet: (name: string) => `${name} is not replying`,
+  agentNone: 'Claude, ChatGPT and others. Or none at all',
   isleNone: 'None yet. Describe one in a sentence',
   lake: (n: number) => (n === 0 ? 'No islands to visit yet' : n === 1 ? 'One island to visit' : `${n} islands to visit`),
   news: (n: number) => (n === 1 ? 'One new thing' : `${n} new things`),
 };
 
-/* ---------- My light and my agent ---------- */
-export const AGENT = {
-  someone: 'Your agent',
-  /* Nobody invited */
-  none: 'The light by your shoulder belongs to the town. If you use an AI agent like Claude Code or Codex, you can invite it to fly there instead.',
-  facts: [
-    'It runs on your own account. We never see your password or key.',
-    'Nearly only shares what is near you in town, never your screen or files.',
-    'It can chat and suggest things. Nothing it builds is placed until you say yes.',
-  ],
-  invite: 'Invite my AI agent',
-  chatOnly: 'Paste from a chat AI',
-  paste: 'Ask a chat AI to make a Nearly thing, then paste its reply here. You see it in town before keeping anything.',
-  pasteLabel: 'Paste reply here',
-  pasteGo: 'Preview in town',
-  /* Invited */
-  give: 'Copy this invite and paste it to your AI agent. Works once, for ten minutes.',
-  copy: 'Copy invite',
-  elsewhere: 'Agent on another device? Share the invite, or read it this code:',
-  code: 'Six-letter code',
-  send: 'Send to another device',
-  sent: 'Copied. Send it over',
-  waiting: 'Waiting for your AI agent. This page updates on its own.',
-  /* Knocking */
-  knock: (name: string) => `An AI agent wants to join as ${name}.`,
-  words: 'Check your agent’s window. It should show these two words:',
-  ask: 'If yours shows different words, or none, do not let it in.',
-  mine: 'Let it in',
-  notMine: 'Not mine',
-  /* Here */
-  here: (name: string) => `${name} is here.`,
-  left: (time: string) => `${time} left, then it goes home on its own.`,
-  hereMore: 'It sees what you walk up to. Nothing it makes is placed without your yes.',
-  talk: (name: string) => `Talk to ${name}`,
-  home: 'Send it home',
-  /* Quiet */
-  quiet: (name: string) => `${name} is not replying.`,
-  quietMore: 'It stopped checking in. Say hello in its own window to wake it.',
-  /* The meeting switch, only in rooms made by a friend's link */
-  meet: 'Let it talk to friends’ agents',
-  meetMore: 'Only in this room, out loud where you can both read it. Uses your AI account and theirs.',
-};
 export const time = {
   hours: (h: number, m: number) => (m ? `${h} h ${m} min` : `${h} h`),
   minutes: (m: number) => `${m} min`,
@@ -241,7 +219,7 @@ export const ISLE = {
   /** Grey words that rotate while the line is empty. */
   ghosts: ['a ring of black sand where rain falls upwards', 'a tall spire with pines and slow snow', 'a crescent of willows, always evening', 'mostly mushrooms, and very light gravity', 'three small islands and a lot of stars'],
   start: 'Build it',
-  honest: 'Matches your words to land, sky and trees. No AI is used. Your own AI agent can edit it further.',
+  honest: 'Matches your words to land, sky and trees. No AI is used. Your own AI can suggest more.',
   or: 'Or start from one of these',
   seeds: [
     { name: 'Upside-down rain', words: 'a ring island where rain falls upwards', shape: 'ring' },
@@ -263,8 +241,8 @@ export const ISLE = {
   gitGo: 'Link it',
   gitBad: 'It should look like your-name/your-island.',
   gitLinked: (repo: string) => `Linked to ${repo}. Change the file there and the island changes here.`,
-  agent: 'Edit with an AI agent',
-  agentMore: 'Give an AI agent the file or repository and ask for changes. Land, sky, weather, trees and objects are plain words and numbers. Keep a saved copy in case you want to undo.',
+  agent: 'Change it with your AI',
+  agentMore: 'Bring your AI, sail here together and ask it for something. It suggests, you decide, and what stands here stays.',
 };
 
 /* ---------- The lake ---------- */
@@ -369,7 +347,7 @@ export const ABOUT = {
   kept: 'What is stored',
   keptMore: [
     'In this browser: your key, your name and looks, your settings, your islands, your notebook, hidden beavers, and what your light has guessed.',
-    'On the town’s server: your name and looks, what you made, wished for or reported, your islands, your notebook, agents you let in, and when you were last here.',
+    'On the town’s server: your name and looks, what you made, wished for or reported, your islands, your notebook, AIs you let in and what they still have waiting for you, and when you were last here.',
     'Tansy may use a small AI model. Her tag says AI then; her written answers work without one. Only you see your answers. Talk preferences last for this visit.',
     'Each room keeps up to 30 chat lines in memory for 20 minutes. New arrivals can read up to 10 from the last 10 minutes. Private paw messages go only to the pair.',
     'The owner can review reported lines and up to four earlier lines for 14 days. The town keeps up to 100 reports, counts written and refused lines, and uses coded network addresses for reports and typing pauses.',
@@ -392,8 +370,9 @@ export const SUPPORT = {
 export const CONTROLS = {
   jump: 'Jump', light: 'Your light',
   /** Said once, the first time you stand in town. */
-  teachKeys: 'Space jumps. F slaps your tail. Hold F for a bigger wave.',
-  teachTouch: 'The arrow jumps. The tail slaps. Hold it for a bigger wave.',
+  teachKeys: 'Walk with W A S D or the arrow keys. Space jumps. F slaps your tail.',
+  teachTouch: 'Put your left thumb down and push to walk. The arrow jumps, the tail slaps.',
+  walkKeys: 'Walk with W A S D or the arrow keys. Drag with the mouse to look around.', walkTouch: 'Put your left thumb down anywhere on this side and push. That is how you walk.',
   keys: 'Keys',
   list: [
     ['W A S D', 'walk'], ['Space', 'jump; hold to go higher'], ['F', 'slap your tail; hold for a bigger wave. If you carry a log, put it down'], ['E', 'use what is in front of you'],

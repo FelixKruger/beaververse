@@ -16,6 +16,8 @@ test('Node HTTP: named authorization attacks fail and a remembered invitation su
     const hear=async(t:string)=>{for(let i=0;i<400;i++){const at=messages.findIndex(m=>m.t===t);if(at>=0)return messages.splice(at,1)[0];await new Promise(r=>setTimeout(r,5));}throw Error('Missing '+t);};
     const say=(m:unknown)=>ws!.send(JSON.stringify(m));say({t:'hello',v:PROTOCOL,key:null,name:null,coat:null,room:null});const w=await hear('welcome');
     const attacks=await authorizationAttacks(town.url,w.key);assert.ok(attacks.length>=12);
+    // The attacks press "yes" now and then, and the town says so. What follows is about somebody else.
+    messages.length=0;
     say({t:'agent-invite'});const invite=await hear('agent');const joined=await fetch(town.url+'/a/hello',{method:'POST',body:JSON.stringify({code:invite.code,name:'Moth',form:{wings:4,hue:45,beat:3}})}).then(r=>r.json()) as any;await hear('agent');say({t:'agent-mine',yes:true});await hear('agent');say({t:'agent-remember'});
     const headers={Authorization:'Bearer '+joined.key};let key='';for(let i=0;i<10;i++){const returned=await fetch(town.url+'/a/remember',{headers}).then(r=>r.json()) as any;if(returned.key){key=returned.key;break;}await new Promise(r=>setTimeout(r,20));}assert.ok(key);
     await town.close();town=await open({port:0,host:'127.0.0.1',dataDir,publicOrigin:null,seed:'none'});

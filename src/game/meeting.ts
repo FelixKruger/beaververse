@@ -1,8 +1,13 @@
+import { pane } from '../ui/pane.ts';
 import type { Game } from './game.ts';
 import { CanvasTexture, Sprite, SpriteMaterial, Vector3 } from 'three';
 import type { IsleCard, ToYou } from '../../shared/protocol.ts';
 import { saveKey } from '../net/town.ts';
-import { readHidden } from '../../shared/meet.ts';
+import { newId, readHidden } from '../../shared/small.ts';
+import { inTown } from '../../shared/plan.ts';
+import { spotOf } from '../../shared/where.ts';
+import { copy } from '../ui/dom.ts';
+import { spotWords, VALLEY_WORDS } from './valley-words.ts';
 import { PEOPLE } from '../ui/words.ts';
 import { bellWords } from '../ui/people.ts';
 import type { Interest } from './interest.ts';
@@ -26,6 +31,9 @@ export class Meeting {
   private waiting: string | null = null;
   private readonly waved = new Set<string>();
   private readonly cameByLink = !!new URLSearchParams(location.search).get('meet');
+  /** The code of the "Come to me" link this page was opened with, and what the town said it leads to. */
+  readonly come = new URLSearchParams(location.search).get('come');
+  called: Extract<ToYou, { t: 'come-to' }> | null = null;
   private readonly title = document.title;
   private readonly hideKey = saveKey() + ':hidden';
   readonly hidden: Set<string>;
@@ -47,7 +55,41 @@ export class Meeting {
     if (who) { this.waiting = who.id; this.game.ui.line(PEOPLE.waiting(who.name), 60); }
   }
 
+  /** Somebody made a link to where they are, and this page came by it. */
+  calledTo(m: Extract<ToYou, { t: 'come-to' }>): void {
+    this.called = m; this.waiting = null;
+    this.game.ui.line(VALLEY_WORDS.called(m.name, spotWords(m.spot), m.here), 60);
+    if (this.game.phase === 'town') this.arrived();
+  }
+  /** Words and a link for this spot, for something that is about to be shared. No link while the town is out of reach. */
+  linkHere(): { text: string; url: string | null } {
+    const g = this.game, { at } = g.me, text = VALLEY_WORDS.comeText(spotWords(spotOf(at.x, at.y, at.z)));
+    if (g.link.state !== 'live' || g.phase !== 'town') return { text, url: null };
+    const code = newId('c');
+    g.link.send({ t: 'come-here', code });
+    return { text, url: g.comeLink(code) };
+  }
+  /** One tap: a link that ends where you stand. The code is made here, so that it can be shared before the town has answered. */
+  comeHere(): void {
+    const g = this.game;
+    if (g.link.state !== 'live') { g.ui.line(VALLEY_WORDS.comeOffline, 6); return; }
+    const code = newId('c'), { at } = g.me, url = g.comeLink(code), text = VALLEY_WORDS.comeText(spotWords(spotOf(at.x, at.y, at.z)));
+    g.link.send({ t: 'come-here', code });
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) void navigator.share({ text, url }).then(() => g.ui.line(VALLEY_WORDS.comeShared, 7), () => undefined);
+    else void copy(`${text} ${url}`).then((ok) => g.ui.line(ok ? VALLEY_WORDS.comeCopied : url, ok ? 7 : 20));
+    g.open(null);
+  }
+
   arrived(): void {
+    if (this.called) {
+      // The link has done its work. A reload is an ordinary visit again.
+      const { spot } = this.called, u = new URL(location.href), there = this.game.town.grown;
+      u.searchParams.delete('come'); history.replaceState(null, '', u.pathname + u.search + u.hash);
+      this.game.link.remember({ come: null }); this.waiting = null;
+      const go = () => this.game.link.send({ t: 'come-go' });
+      if (spot === 'pond' || spot === 'town' || spot === 'dam' || this.game.town.wilds) go(); else { this.game.ui.line(VALLEY_WORDS.growing, 20); void there.then(go); }
+      return;
+    }
     if (this.waiting) this.game.link.send({ t: 'meet-go', to: this.waiting });
     this.waiting = null;
   }
@@ -65,15 +107,20 @@ export class Meeting {
       try { await g.sailing.meet(m.where, m.isle); } finally { this.traveling = false; }
     }
     if (g.sailing.where !== m.where) return;
+    if (!m.where && !inTown(m.at[0], m.at[2])) await g.town.grown;
     const [x, y, z] = m.at, walk = m.where ? g.sailing.walk : g.town.walk;
     const floor = walk.floor(x, z, y + 0.1).y, [sx, sz] = walk.slide(x, z, floor);
     g.me.holding = null; g.me.sitting = false; g.me.place(sx, floor + 0.06, sz, m.yaw);
     g.me.thrown(0.75);
     g.eye.yaw = m.yaw; g.eye.cut();
     const friend = g.others.all.get(m.to);
-    if (friend) g.ui.line(PEOPLE.met(friend.person.name), 4);
+    const gone = this.called && !friend ? this.called.name : null;
+    this.called = null;
+    if (friend) g.ui.line(PEOPLE.met(friend.person.name), 4); else if (gone) g.ui.line(VALLEY_WORDS.gone(gone), 6);
   }
 
+  /** Wave at nobody in particular, for a picture. */
+  waveFor(seconds: number, time: number): void { this.waveUntil = time + seconds; }
   pose(time: number, fallback: import('../../shared/protocol.ts').Mode): import('../../shared/protocol.ts').Mode {
     return this.cardUntil > time ? 'carry' : this.waveUntil > time ? 'wave' : fallback;
   }
@@ -138,7 +185,7 @@ export class Meeting {
   drawMarkers(time: number): void {
     if (time < this.markerAt) return;
     this.markerAt = time + 0.10;
-    const g = this.game, w = innerWidth, h = innerHeight;
+    const g = this.game, w = pane.w, h = pane.h;
     const marked = [...g.others.all.values()].filter(o => g.friends || this.waved.has(o.person.id))
       .map(o => ({ o, d: o.at.distanceTo(g.me.at) })).sort((a, b) => a.d - b.d);
     const list: { label: string; x: number; y: number }[] = [];
@@ -177,6 +224,7 @@ export class Meeting {
       const name = isles.find(i => i.id === person.place)?.name;
       const where = person.place ? (name ? PEOPLE.on(name) : PEOPLE.island)
         : mode === 'hold' || mode === 'ride' ? PEOPLE.flume
+        : !inTown(at.x, at.z) || at.z > 50 ? spotWords(spotOf(at.x, at.y, at.z))
         : at.y > 7 ? (at.z > -33 ? PEOPLE.high : PEOPLE.dam)
         : Math.hypot(at.x, at.z) < 11 ? PEOPLE.pond
         : Math.hypot(at.x + 20, at.z + 1.5) < 7 ? PEOPLE.workshop
@@ -205,7 +253,7 @@ export class Meeting {
     this.game.refreshMeeting();
   }
 
-  act(what: 'invite' | 'watch' | 'wave' | 'go' | 'card' | 'paw' | 'release' | 'hide' | 'report' | 'whisper', id?: string, text?: string): void {
+  act(what: 'invite' | 'come' | 'watch' | 'wave' | 'go' | 'card' | 'paw' | 'release' | 'hide' | 'report' | 'whisper', id?: string, text?: string): void {
     if (what === 'hide' && id && this.hidden.size < 240) {
       this.hidden.add(id);
       try { localStorage.setItem(this.hideKey, JSON.stringify([...this.hidden])); } catch { /* Still hidden in this tab. */ }
@@ -218,6 +266,7 @@ export class Meeting {
     if (what === 'release' && id) this.game.link.send({ t: 'paw', to: id, letGo: true });
     if (what === 'whisper' && id && text) this.game.link.send({ t: 'say', to: id, text });
     if (what === 'invite') this.game.openInvite();
+    if (what === 'come') this.comeHere();
     if (what === 'watch') { this.watching = !this.watching; this.game.ears.armVisitor(this.watching && this.game.save.settings.sound); this.game.refresh(); }
     if (what === 'go' && id) this.game.link.send({ t: 'meet-go', to: id });
     if (what === 'card' && this.ballot) {

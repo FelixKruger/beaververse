@@ -6,6 +6,10 @@ import { basename, join, relative, resolve } from 'node:path';
 import { ISLE_BYTES, readIsle } from '../../shared/isle.ts';
 import { SPOTS } from '../../shared/plan.ts';
 import { readTown } from '../../shared/room.ts';
+import { groundHeight } from '../../shared/plan.ts';
+import { LIMITS as QUEST, readQuest, whereIs } from '../../shared/quest.ts';
+import type { Quest, Where } from '../../shared/quest.ts';
+import { waterAt } from '../../shared/valley.ts';
 import { readThing } from '../../shared/thing.ts';
 import type { Thing } from '../../shared/thing.ts';
 import { gate, nameTrouble, readWish, spotCalled } from './gates.ts';
@@ -13,7 +17,7 @@ import type { Measures } from './gates.ts';
 import type { Night } from './record.ts';
 import { root } from './record.ts';
 
-export interface Report { file: string; what: 'thing' | 'island' | 'night' | 'other'; name: string; problems: string[]; measures?: Measures }
+export interface Report { file: string; what: 'thing' | 'island' | 'quest' | 'night' | 'other'; name: string; problems: string[]; measures?: Measures }
 type Loose = Record<string, unknown>;
 const isObject = (v: unknown): v is Loose => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -49,6 +53,23 @@ export function checkIsle(raw: unknown, bytes: number): string[] {
   return problems;
 }
 
+/** The town tells its own big story. These belong to it, and nobody else's quest may give away a clue. */
+const STORY = new Set(['everybodys-secret', 'boat-in-the-tree', 'hill-jetty', 'tooth-marks', 'ear-to-the-tree', 'count-to-eight']), OWN_ROOMS = new Set([...STORY, 'door-in-the-bridge', 'the-long-log']);
+/** Everything a quest has to be before a person looks at it: readable, playable alone, and not on top of somebody else. */
+export function checkQuest(raw: unknown, name: string, others: readonly Quest[]): string[] {
+  const r = readQuest(raw);
+  if (!r.ok) return r.why;
+  const q = r.quest, problems: string[] = [], at = whereIs(q.at)!;
+  if (q.id !== name) problems.push(`The file is called "${name}" and "id" says "${q.id}". They have to be the same.`);
+  if (!STORY.has(q.id) && (q.story || q.needs || q.gives.know)) problems.push('"story", "needs" and "gives.know" belong to the town\'s own story. Leave them out.');
+  const beside = OWN_ROOMS.has(q.id) ? undefined : others.find((o) => o.id !== q.id && Math.hypot(whereIs(o.at)![0] - at[0], whereIs(o.at)![2] - at[2]) < QUEST.asksApart);
+  if (beside && !STORY.has(beside.id)) problems.push(`"${beside.name}" asks less than ${QUEST.asksApart} metres away. Two people asking at once is one too many. Move yours.`);
+  for (const [what, w] of [['It is asked', q.at], ...Object.entries(q.props ?? {}).map(([k, p]) => [`The ${k} lies`, p.at])] as [string, Where][]) { const p = whereIs(w)!, water = waterAt(p[0], p[2]); if (water !== null && p[1] < water - 0.35) problems.push(`${what} under water, at ${p.map((v) => Math.round(v)).join(', ')}. Move it a few metres.`); }
+  for (const [k, p] of Object.entries(q.props ?? {})) { const a = whereIs(p.at)!; if (a[1] - groundHeight(a[0], a[2]) > 40) problems.push(`The ${k} is up in the air.`); if (!q.steps.some((s) => s.do === 'prop' || 'what' in s && s.what && [s.what].flat().includes(k))) problems.push(`Nobody does anything with the ${k}. Leave it out, or give it a step.`); }
+  if (!q.who && !q.body && !q.quiet && !STORY.has(q.id) && !OWN_ROOMS.has(q.id) && !/^(A|The|One|We|Tracks|Lost|Something|Somebody)\b/.test(q.ask[0] ?? '')) problems.push('Somebody speaks, but nobody stands there. Draw them in "body", use "who", or describe what one sees.');
+  return problems;
+}
+
 /** The night's diary has to add up: nothing stands that was not passed, and nobody's details are in it. */
 export function checkNight(raw: unknown, date: string): string[] {
   const n = raw as Night, problems: string[] = [];
@@ -76,8 +97,9 @@ const checkLinks = (list: unknown[]): string[] => list.flatMap((q, i) => (isObje
 const jsonFiles = (dir: string) => (existsSync(dir) ? readdirSync(dir, { recursive: true }).map(String).filter((f) => f.endsWith('.json')).map((f) => join(dir, f)) : []);
 
 export function checkWorld(only: string[] = [], base = join(root, 'world')): Report[] {
-  const every = [...['town.json'].map((f) => join(base, f)).filter(existsSync), ...jsonFiles(join(base, 'things')), ...jsonFiles(join(base, 'isles')), ...jsonFiles(join(base, 'night'))], wanted = only.map((f) => resolve(f));
+  const every = [...['town.json'].map((f) => join(base, f)).filter(existsSync), ...jsonFiles(join(base, 'things')), ...jsonFiles(join(base, 'isles')), ...jsonFiles(join(base, 'quests')), ...jsonFiles(join(base, 'night'))], wanted = only.map((f) => resolve(f));
   const things = every.filter((f) => f.startsWith(join(base, 'things'))).flatMap((file) => { try { const t = readThing(JSON.parse(readFileSync(file, 'utf8'))); return t.ok ? [{ file, thing: t.thing }] : []; } catch { return []; } });
+  const quests = every.filter((f) => f.startsWith(join(base, 'quests'))).flatMap((file) => { try { const r = readQuest(JSON.parse(readFileSync(file, 'utf8'))); return r.ok ? [r.quest] : []; } catch { return []; } });
   return (wanted.length ? wanted : every).map((file) => {
     const inside = relative(root, file);
     const report: Report = { file: (inside.startsWith('..') ? file : inside).replaceAll('\\', '/'), what: 'other', name: basename(file), problems: [] };
@@ -90,6 +112,7 @@ export function checkWorld(only: string[] = [], base = join(root, 'world')): Rep
     const folder = relative(base, file).replaceAll('\\', '/').split('/')[0];
     if (folder === 'town.json') report.problems.push(...checkTown(raw));
     else if (folder === 'night') { report.what = 'night'; report.problems.push(...checkNight(raw, basename(file, '.json'))); }
+    else if (folder === 'quests' || (isObject(raw) && raw.kind === 'quest')) { report.what = 'quest'; report.problems.push(...checkQuest(raw, basename(file, '.json'), quests)); }
     else if (folder === 'isles' || (folder !== 'things' && isObject(raw) && 'land' in raw)) {
       if (isObject(raw) && 'land' in raw) { report.what = 'island'; report.problems.push(...checkIsle(raw, Buffer.byteLength(text))); }
       else report.problems.push(...checkLinks(Array.isArray(raw) ? raw : isObject(raw) ? Object.values(raw).filter(Array.isArray).flat() : []));

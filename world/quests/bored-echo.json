@@ -1,0 +1,32 @@
+{
+  "v": 1,
+  "kind": "quest",
+  "id": "bored-echo",
+  "zone": "windysteps",
+  "name": "The Bored Echo",
+  "who": "echo",
+  "at": "echo-step/land",
+  "ask": [
+    "Thump, thump — honestly, I am nodding off.",
+    "Give me a better beat. I will play it for the next beaver."
+  ],
+  "do": "Slap a fresh rhythm at Echo Step for the cliff to keep.",
+  "steps": [
+    { "do": "answer", "at": "echo-step/land", "r": 8, "beat": "left", "say": "Slap back what the echo just played." },
+    { "do": "leave", "at": "echo-step/land", "r": 8, "what": "echo", "say": "Now something better. Four or five beats, with a pause in it." }
+  ],
+  "missed": [
+    "One thump? A falling pinecone does that.",
+    "Too even. That is a clock. Put a pause in it.",
+    "Stopped early. Four beats at least."
+  ],
+  "almost": "Liked that skip! Give me one clean take.",
+  "done": "Keeping that one. Every beaver next gets your beat.",
+  "gives": {
+    "souvenir": {
+      "name": "Echo Pebble",
+      "line": "Drop it once and you swear you hear a tiny second tap."
+    },
+    "saying": "taught the echo a new beat"
+  }
+}

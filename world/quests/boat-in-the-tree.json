@@ -1,0 +1,39 @@
+{
+  "v": 1,
+  "kind": "quest",
+  "id": "boat-in-the-tree",
+  "zone": "sogwood",
+  "name": "The Boat in the Tree",
+  "who": "boat-owner",
+  "at": "boat-tree/start",
+  "ask": [
+    "Moored properly, thank you. Just dropped both oars down below.",
+    "Bring them up and sit in the boat. Look where I am looking."
+  ],
+  "do": "Bring both oars up to the boat and look across the valley.",
+  "steps": [
+    { "do": "carry", "what": ["oar-1", "oar-2"], "to": "boat-tree/land", "r": 4, "say": "Bring both oars up the winding stair to the boat." },
+    { "do": "lineup", "at": "boat-tree/land", "r": 3.6, "look": "boat-tree/look", "within": 16, "beats": 4, "say": "Sit in the boat and look where Walter is looking." }
+  ],
+  "missed": [
+    "Dropped an oar over the side. Fetch it back up.",
+    "One oar only rows in circles. Bring the pair.",
+    "Look further out, past the mist, straight north."
+  ],
+  "almost": "Both oars aboard. Sit down and look straight north.",
+  "done": "Straight at the bite in the great tree. Same height as this boat.",
+  "gives": {
+    "souvenir": {
+      "name": "Oar Badge",
+      "line": "Driftwood pin. Walter says it makes you first mate.",
+      "look": { "v": 1, "kind": "hat", "name": "Oar Badge", "habits": [], "parts": [
+        {"s": "rod", "p": [0, 0.16, 0], "z": [0.07, 0.62, 0.07], "c": "#b57a42", "m": "wood", "r": [0, 0, 40]},
+        {"s": "egg", "p": [-0.2, 0.38, 0], "z": [0.17, 0.26, 0.04], "c": "#e3bd84", "m": "wood", "r": [0, 0, 40]},
+        {"s": "ring", "p": [0.02, 0.14, 0.02], "z": [0.3, 0.3, 0.05], "c": "#c98a35", "m": "brass"}
+      ] }
+    },
+    "saying": "rowed a boat in a tree",
+    "know": "boat"
+  },
+  "story": true
+}

@@ -1,0 +1,44 @@
+{
+  "v": 1,
+  "kind": "quest",
+  "id": "the-pillow",
+  "zone": "sogwood",
+  "name": "A Pillow for Ottoline",
+  "at": ["still-pool", 6, -6],
+  "ask": ["I am a very small owl and I cannot sleep. My pillow blew onto the pier. It is as big as me."],
+  "do": "Bring Ottoline her pillow, then sit with her until she sleeps.",
+  "steps": [
+    { "do": "carry", "what": "pillow", "to": ["still-pool", 6, -6], "r": 2.6, "say": "Bring the pillow from the pier to the small owl." },
+    { "do": "hush", "at": ["still-pool", 6, -6], "r": 4, "beats": 10, "sit": true, "say": "Sit down beside her and be quiet for a while." }
+  ],
+  "missed": ["Her eyes are open again. She says it was you. Sit down and try once more."],
+  "almost": "One eye is shut. The other one is thinking about it.",
+  "done": "She sleeps. She snores like a much larger owl.",
+  "body": { "v": 1, "kind": "thing", "name": "Ottoline", "parts": [
+    { "s": "rod", "p": [0, 0.3, 0], "z": [0.3, 0.6, 0.3], "c": "#5b3a25", "m": "bark" },
+    { "s": "egg", "p": [0, 0.86, 0], "z": [0.42, 0.56, 0.38], "c": "#b98a5c", "m": "fur" },
+    { "s": "egg", "p": [0, 0.82, 0.12], "z": [0.28, 0.4, 0.2], "c": "#f0dcb8", "m": "fur" },
+    { "s": "ball", "p": [-0.1, 1, 0.17], "z": [0.17, 0.17, 0.08], "c": "#fff4d8" },
+    { "s": "ball", "p": [0.1, 1, 0.17], "z": [0.17, 0.17, 0.08], "c": "#fff4d8" },
+    { "s": "ball", "p": [-0.1, 1, 0.21], "z": [0.07, 0.08, 0.05], "c": "#14131c" },
+    { "s": "ball", "p": [0.1, 1, 0.21], "z": [0.07, 0.08, 0.05], "c": "#14131c" },
+    { "s": "cone", "p": [0, 0.93, 0.23], "z": [0.06, 0.1, 0.06], "r": [150, 0, 0], "c": "#e8a13a" },
+    { "s": "cone", "p": [-0.15, 1.15, 0], "z": [0.1, 0.16, 0.08], "r": [0, 0, 18], "c": "#8f6438", "m": "fur" },
+    { "s": "cone", "p": [0.15, 1.15, 0], "z": [0.1, 0.16, 0.08], "r": [0, 0, -18], "c": "#8f6438", "m": "fur" }
+  ], "habits": [{ "on": "near", "do": "hop", "n": 0.2 }] },
+  "props": {
+    "pillow": { "at": ["still-pool", -4, 6], "weight": 0.9, "look": { "v": 1, "kind": "thing", "name": "An owl's pillow", "parts": [
+      { "s": "block", "p": [0, 0.16, 0], "z": [0.9, 0.28, 0.62], "c": "#e9e1f2", "m": "cloth" },
+      { "s": "ball", "p": [-0.42, 0.16, 0.28], "z": [0.12, 0.12, 0.12], "c": "#8a6fb0", "m": "cloth" },
+      { "s": "ball", "p": [0.42, 0.16, 0.28], "z": [0.12, 0.12, 0.12], "c": "#8a6fb0", "m": "cloth" },
+      { "s": "star", "p": [0, 0.31, 0.02], "z": [0.24, 0.03, 0.24], "c": "#f2c25a", "m": "cloth" }
+    ], "habits": [] } }
+  },
+  "gives": {
+    "souvenir": { "name": "One Owl Feather", "line": "She left it on your side of the pillow.", "look": { "v": 1, "kind": "hat", "name": "One Owl Feather", "parts": [
+      { "s": "leaf", "p": [0.06, 0.2, 0], "z": [0.16, 0.5, 0.05], "r": [0, 0, -14], "c": "#b98a5c", "m": "leaf" },
+      { "s": "ring", "p": [0, 0, 0], "z": [0.42, 0.05, 0.42], "c": "#8a6fb0", "m": "cloth" }
+    ], "habits": [] } },
+    "saying": "sat up with an owl"
+  }
+}

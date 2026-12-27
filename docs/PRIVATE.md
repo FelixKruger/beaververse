@@ -1,5 +1,17 @@
 # Private memory and the agent door
 
+## Homes
+
+On a server, the town keeps the list of plots in each row and one record for each home, separate from the town snapshot and public export. Playing alone uses this browser’s local storage instead. Clearing it can lose a solo home. Choosing a row changes what you see. Anyone visiting that row can see a lodge unless it is hidden from them. Visitors can copy its pieces, except carved ornaments. A copy keeps the original builder’s name and a link to their beaver tag.
+
+A home keeps its owner’s tag and name, row and plot, changes in order, pieces and their makers, ornaments, marked gap, present and giver, and permission to build until revoked. A paw lent for one visit, a piece you point at and an unanswered building plan live in memory only. An unanswered plan lasts at most two minutes. An accepted job includes its name, steps, builder mark and timing. The town also keeps the daily job count, the last job’s changes and the history needed for undo and redo. There is no automatic expiry for home history. **Download my creations** includes the current home, saved changes and lasting invitations.
+
+Your invited AI can read your own plot, its pieces, a plan in letters and the piece you pointed to. It needs your yes for each job. No picture of the plot is sent. The moving water and position of a water gate are local to your view.
+
+For reports the town remembers when it first knew a beaver. It keeps the reporter’s tag, a salted hash of a network address group and whether the beaver was known for at least a day. Reporting hides that home from the reporter. Three qualifying reports from different groups put up a hedge for strangers. The desk can see the reported home and count, and its decision clears the reports. The decision stays with the home.
+
+**Forget me** removes your home and its versions, your reports and invitations on other plots, gifts you left and credits on copies. Copies remain. Work you did on other homes stays under their owners’ tags, including in their history. Words already carved into a piece and copies other people took may remain.
+
 ## Town chat
 
 In a live room, typed lines and quick phrases go to that copy of town or that friends' room. The server keeps the latest 30 room lines in memory for up to 20 minutes. A new arrival can see up to ten from the last ten minutes. Hidden beavers are filtered before delivery. Turning off **Show town chat** stops other people's typed lines in open rooms at the server, including speech bubbles. Quick phrases and friends' room chat still work. Private messages between two beavers holding paws never enter room history or report context. The browser saves the setting, hidden beaver tags and whether the first-use notice was read. It does not save the chat log. Chat is unavailable in solo play.
@@ -10,11 +22,15 @@ Reporting hides the beaver. The private review row holds at most 100 reports for
 
 Forgetting removes that person's room lines and reports by or about them, and strips their earlier lines from other reports. An active address pause still expires on schedule. Other people may already have seen or copied a line.
 
+## Links that say "Come to me"
+
+A "Come to me" link holds a random code and nothing else. The town keeps, for one day, which beaver made it, the name shown to whoever opens it, the room, the place and the direction they looked. It lives in one private row and never in the town's facts or exports. It gives no key, no tag and no permission: it only decides where the next visitor is put down. A beaver has at most four at a time, older ones make room, and forgetting a beaver removes them. Somebody who has hidden you, or whom you have hidden, is not told where you are now, only the spot the link was made for.
+
 ## The town's pulse
 
 The browser setting **Help the town learn** covers public play. The town owner can turn collection off for the whole town. Do Not Track and Global Privacy Control also stop collection. Friends' rooms and offline play send no counts.
 
-The browser keeps one random visit number in the tab's memory and sends a small batch about every 20 seconds and when it hides or closes. A daily count includes a phone/computer flag and a new/returning flag from the browser's own save, with no persistent visit identifier. First and last days use UTC. The counts show how many visits reached each fixed step, whether visits overlapped in the same public room, the highest counted company, and completed visit lengths in under 1, 1–5, 5–15 or over 15 minutes. The server counts where a beaver stood at sample time and where they left using eight-metre squares. Island positions never enter the map.
+The browser keeps one random visit number in the tab's memory and sends a small batch about every 20 seconds and when it hides or closes. A daily count includes a phone/computer flag and a new/returning flag from the browser's own save, with no persistent visit identifier. First and last days use UTC. The counts show how many visits reached each fixed step, whether visits overlapped in the same public room, the highest counted company, and completed visit lengths in under 1, 1–5, 5–15 or over 15 minutes. The server counts where a beaver stood at sample time and where they left using eight-metre squares in town and squares of thirty-two metres in the far valley. Island positions never enter the map.
 
 The fixed steps cover arriving, the ride or the stairs, reaching the pond, slapping, jumping, being thrown, meeting, speaking, taking a paw, the mushrooms, flopping, chewing and placing a log, opening the maker and keeping a thing, hanging a wish, opening the lake, starting or digging an island, sailing, inviting a friend, arriving by a public invitation, bringing an agent, talking to a townsfolk, opening pockets, returning another day, a slow device, a page error, and leaving. No words from chat, wishes, notes or errors are included.
 
@@ -32,11 +48,15 @@ The Architect's plain checks can show a new public piece, hold a reported piece,
 
 For an authorized night run against a hosted town, set `NEARLY_TOWN_URL` to its HTTPS address and `NEARLY_OWNER_KEY` to the owner key in the environment. The remote run reads only approved small public wishes. It sends no keys on the command line and follows no redirects. The local SQLite source retains its existing operator access to private public-town wishes.
 
-The town has two HTTP MCP doors. `/mcp` requires an OAuth access token or a remembered invitation key. `/mcp/invite` keeps the old, session-based invitation tools for clients that cannot sign in. The plain `/a` door remains. Only the person can approve an invitation or remember it.
+The town has two HTTP MCP doors. `/mcp` requires an OAuth access token or a remembered invitation key. `/mcp/invite` keeps the old, session-based invitation tools for clients that cannot sign in. The plain `/a` door remains. Only the person can approve an invitation or remember it. A browser that opens `/mcp` is sent to `/bring`.
+
+Six letters join a sign-in page to a beaver it does not know. They are kept in memory only, work once, for ten minutes, and asking for them again returns the same ones while they still work. Wrong letters count against the caller's address (12, then one in four seconds), against the whole town (60, then five a second) and against the page (six tries). The right letters do one thing: they knock. The person answers over their own socket, comparing two words that both sides show, and only then does the page get its authorization code. A knock ends after ten minutes. An AI at the door never disturbs the one that is already here.
 
 The authorization server and resource server are the town itself. Discovery lives at `/.well-known/oauth-protected-resource/mcp` (also available without the path) and `/.well-known/oauth-authorization-server`. Codes last one minute, are consumed on an exchange attempt, and require S256 PKCE, the same client, exact redirect and resource. Loopback redirects alone may change port. Approval needs the beaver key, same-origin JSON, a browser cookie and a request-specific anti-CSRF value. It cannot be framed. Client labels are untrusted text; the page also shows the client ID and return address.
 
 Access lasts an hour. Refresh rotates. The ticket just used works once more for a minute, because networks lose answers; any older one ends the grant and its fresh access. A refresh ticket carries its grant and family, so nothing has to be remembered about old ones and a made-up ticket cannot end anybody's grant. A remembered invitation has one return key, collected once by the agent. Removing a grant invalidates it immediately. One visible light is active per beaver; the last agent to ask becomes that light. Multiple authorized agents may retain notebook access. An agent may wait while the person is away. Being authorized never permits placing a thing.
+
+A page that goes quiet does not end the visit of an active AI. The beaver sits down, others see that it naps, and for up to 30 minutes its AI can still look, read, check, suggest and leave a line. Slapping the pond and meeting another AI need the person awake. A pasted-invitation key ends with the nap. Up to four suggestions wait; when a fifth comes, the oldest gives way once it has waited two minutes. For an AI with a sign-in, what waits is one private row (`light:` and the beaver's tag, at most about 150 kB) with the unanswered suggestions, up to four lines, and where the beaver nodded off. It outlives a restart, is dropped after a week, is wiped when the AI is sent home or the beaver is forgotten, and is part of **Download my creations**.
 
 There are at most eight grants per beaver, 4,000 per town, 1,000 registered clients and 2 MB of authorization state. Registration and token endpoints have per-address and town-wide allowances. Client metadata fetches have a five-second deadline, a 16 KB bound, no redirects, and an explicit public-host allowlist: `claude.ai`, `chatgpt.com`, `openai.com`, `developers.openai.com`. Other clients use dynamic registration. Metadata is cached for an hour. This restriction avoids turning discovery into a private-network fetcher, but is a deliberate interoperability limit.
 
@@ -54,17 +74,17 @@ This is erasure of the active store. It cannot erase operator-created copies, ol
 
 ## Client documentation
 
-Checked against the current official pages; product accounts were not used.
+Checked against the current official pages; product accounts were not used. The steps people see, for these and more, are in [shared/ais.ts](../shared/ais.ts) with their date and source.
 
 | Product | Documented setup | Local proof |
 |---|---|---|
-| Claude Code | `claude mcp add --transport http nearly URL`, then `/mcp` to authenticate | Protocol exercised with the official MCP SDK, not the product |
+| Claude Code | `claude mcp add --scope user --transport http nearly URL`, then `claude mcp login nearly` | Protocol exercised with the official MCP SDK, not the product |
 | Codex | `codex mcp add nearly --url URL`, then `codex mcp login nearly`; CIMD or DCR | Protocol exercised with the official MCP SDK, not the product |
-| Claude custom connectors | Add a remote connector in Settings. OAuth supports CIMD, DCR or a configured client. Public HTTPS on port 443 is needed unless an organization has a tunnel | Documentation only; no account used |
+| Claude custom connectors | A link opens the form already filled in (Customize, Connectors). OAuth supports CIMD, DCR or a configured client. Public HTTPS on port 443 is needed unless an organization has a tunnel | Documentation only; no account used |
 | ChatGPT | Add a remote MCP connection/plugin with OAuth, subject to workspace and plan controls. Current docs describe CIMD, DCR and configured clients | Documentation only; no account used |
 
 Sources: [MCP authorization, 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization), [client registration](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization/client-registration), [Claude Code](https://code.claude.com/docs/en/mcp), [Claude custom connectors](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp), [Codex MCP](https://learn.chatgpt.com/docs/extend/mcp?surface=cli), [ChatGPT authentication](https://developers.openai.com/plugins/build/auth).
 
 The live public Codex and ChatGPT CIMD documents were fetched and accepted by the Node town. Native local workerd fetches received HTTP 403 from that public metadata host. That external case remains unproven on Cloudflare; DCR passed against real workerd. Codex can explicitly select DCR with `codex mcp login nearly --oauth-client-registration dcr`. ChatGPT's current metadata advertises `private_key_jwt` as its primary method and also lists `none`; this town supports only the advertised public-client `none` alternative. Client assertions and client secrets are rejected, not silently treated as verified.
 
-Run `npm run check`, `npm test`, `node tools/play.ts notebook`, `node tools/play.ts agent-light`, then both scenes with `--phone`. For the optional official SDK probe, install it only into ignored `artifacts/mcp-client` and add `--sdk` to the agent scene. `cloud/integration.ts` exercises the same door inside real local workerd with disposable persistence and headless, muted Chrome. No deployment is needed.
+Run `npm run check`, `npm test`, `node tools/play.ts notebook`, `node tools/play.ts agent-light` and `node tools/play.ts door`, then all three with `--phone`. For the optional official SDK probe, install it only into ignored `artifacts/mcp-client` and add `--sdk` to the agent scene. `cloud/integration.ts` exercises the same door inside real local workerd with disposable persistence and headless, muted Chrome. No deployment is needed.

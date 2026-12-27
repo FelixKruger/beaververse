@@ -165,7 +165,7 @@ void RE_Direct_Lambert(const in IncidentLight directLight, const in vec3 geometr
   // Leaf shade drifting over everything, projected along the sun so it moves over walls and fur alike.
   vec2 g = vWPos.xz - uSunDir.xz / max(uSunDir.y, 0.25) * vWPos.y;
   float gobo = texture2D(uDetail, g * 0.021 + uTime * 0.0016).r * 0.65 + texture2D(uDetail, g * 0.083 - uTime * 0.0034).r * 0.35;
-  float shade = mix(1.0, smoothstep(0.34, 0.60, gobo), GOBO);
+  float shade = sunlight(vWPos) * mix(1.0, smoothstep(0.34, 0.60, gobo), GOBO);
   reflectedLight.directDiffuse += d * shade * directLight.color * BRDF_Lambert(material.diffuseColor);
   if (paintGloss > 0.0) {
     vec3 hv = normalize(directLight.direction + geometryViewDir);
@@ -194,8 +194,9 @@ export interface PaintOptions {
 const cache = new Map<string, MeshLambertMaterial>();
 
 /** The one material almost everything uses. Colour comes from vertices, character from `aSurf`. */
-export function paint(options: PaintOptions = {}): MeshLambertMaterial {
-  const key = JSON.stringify(options);
+/** `crowd` for an InstancedMesh: it needs another shader, and one paint for both would have to look that up again at every change. */
+export function paint(options: PaintOptions = {}, crowd = false): MeshLambertMaterial {
+  const key = JSON.stringify(options) + (crowd ? ' crowd' : '');
   const hit = cache.get(key);
   if (hit) return hit;
   const m = makePaint(options);

@@ -1,19 +1,25 @@
-import { BufferAttribute, BufferGeometry } from 'three';
 // Every sound in Nearly, made from sums and dice. There are no recordings.
 //
 // The first half draws sounds onto tapes: plain functions that know nothing about the browser, so a test can listen to
 // them. The second half, `Sound`, plays the tapes, keeps the water and the night running, and mixes.
+import { BufferAttribute, BufferGeometry } from 'three';
 import type { Ears } from '../contract.ts';
+import { VALLEY_BEDS, VALLEY_BOOK } from './valley-sound.ts';
+import type { ValleyBed } from './valley-sound.ts';
 import { clamp, lerp, rng, smoothstep } from '../engine/noise.ts';
 import { tier } from '../engine/quality.ts';
+import { carved } from '../engine/ready.ts';
+import { finish, sliced } from '../engine/slices.ts';
+
 import { SCALE } from '../../shared/log.ts';
 import { CREEK, DAM, damPoint, FALLS, PLACES, TREE } from '../../shared/plan.ts';
 import type { P3 } from '../../shared/plan.ts';
 
 const TAU = Math.PI * 2;
 /** Phones draw coarser tapes and shorter loops, which a phone speaker cannot tell apart from the real thing. */
-const TAPE_RATE = tier === 'low' ? 32000 : 48000;
-const LONG = tier === 'low' ? 0.6 : 1;
+let coarse = tier === 'low';
+const tapeRate = () => (coarse ? 32000 : 48000);
+const long = () => (coarse ? 0.6 : 1);
 /** Beds are soft-edged noise. Half the rate is half the memory and nobody can hear the difference. */
 const BED_RATE = 24000;
 export const hz = (midi: number): number => 440 * 2 ** ((midi - 69) / 12);
@@ -59,7 +65,7 @@ export class Tape {
   readonly sides: Float32Array<ArrayBuffer>[];
   readonly roll: () => number;
 
-  constructor(seconds: number, seed: number, { sides = 1, loop = false, rate = TAPE_RATE } = {}) {
+  constructor(seconds: number, seed: number, { sides = 1, loop = false, rate = tapeRate() } = {}) {
     this.rate = rate;
     this.loop = loop;
     this.sides = Array.from({ length: sides }, () => new Float32Array(Math.ceil(seconds * rate)));
@@ -266,9 +272,7 @@ export class Tape {
 
 /** Drawing is slow work for a phone, so a tape is drawn in small steps and the game gets a turn between them. */
 type Drawing = Generator<void, Tape>;
-function finish(drawing: Drawing): Tape {
-  for (;;) { const step = drawing.next(); if (step.done) return step.value; }
-}
+
 
 /** A chewed log. Thinning the middle pulls its second and third voices to two and three octaves up, which is why chords stay sweet. */
 function strikeLog(t: Tape, at: number, midi: number, loud: number, pan = 0): void {
@@ -585,7 +589,7 @@ export function* spaceTape(rate = 48000): Drawing {
 }
 
 // Beds. Each is a loop long enough that its return goes unnoticed.
-const bed = (seconds: number, seed: number) => new Tape(seconds * LONG, seed, { sides: 2, loop: true, rate: BED_RATE });
+const bed = (seconds: number, seed: number) => new Tape(seconds * long(), seed, { sides: 2, loop: true, rate: BED_RATE });
 
 function* riverTape(): Drawing {
   const t = bed(11, 31), any = () => t.roll() * t.seconds;
@@ -697,6 +701,8 @@ export const BOOK: Record<string, Recipe> = {
   ...Object.fromEntries(Object.entries(CHIRPS).map(([mood, tunes]) => [`companion ${mood}`, foley(1.6, 401, tunes.length, (t, take) => { for (const [at, midi, loud, fade] of tunes[take]) glass(t, at, midi, loud, fade); }, 2)])),
   ...Object.fromEntries((['tap', 'open', 'close', 'yes'] as const).map((kind) => [`ui ${kind}`, once(() => tapTape(kind))])),
   'ui ghost': once(ghostTape),
+  // Out of town. These are only drawn once somebody goes there.
+  ...VALLEY_BOOK,
 };
 
 /** White noise to be shaped live. */
@@ -746,7 +752,7 @@ export function answer(notes: Note[]): Note[] {
 
 /** Most sounds allowed at once. After that the faintest gives way. */
 export const CROWD = 32;
-type BedName = 'water' | 'falls' | 'night' | 'wind' | 'ride' | 'under' | 'tunnel';
+type BedName = 'water' | 'falls' | 'night' | 'wind' | 'ride' | 'under' | 'tunnel' | ValleyBed;
 interface BedPlan { tape: string; loud: number; ease: number; /** Speed of a second, offset copy, so the loop never lines up with itself. */ twin?: number; dull: number; bright: number }
 const BEDS: Record<BedName, BedPlan> = {
   water: { tape: 'river', loud: 0.2, ease: 0.45, twin: 0.89, dull: 2600, bright: 11000 },
@@ -756,6 +762,11 @@ const BEDS: Record<BedName, BedPlan> = {
   ride: { tape: 'ride', loud: 0.55, ease: 0.16, dull: 700, bright: 11000 },
   under: { tape: 'under', loud: 0.42, ease: 0.12, dull: 500, bright: 900 },
   tunnel: { tape: 'tunnel', loud: 0.24, ease: 0.3, dull: 900, bright: 5000 },
+  meadow: { tape: 'valley meadow', loud: 0.2, ease: 1.6, twin: 0.87, dull: 2400, bright: 11000 }, bog: { tape: 'valley bog', loud: 0.24, ease: 1.6, dull: 2400, bright: 9000 },
+  leaves: { tape: 'valley leaves', loud: 0.2, ease: 1.6, twin: 0.91, dull: 2600, bright: 11000 }, hollow: { tape: 'valley hollow', loud: 0.25, ease: 1.8, twin: 0.667, dull: 900, bright: 5000 },
+  hush: { tape: 'valley hush', loud: 0.2, ease: 1.8, twin: 0.83, dull: 1400, bright: 10000 }, fifths: { tape: 'valley fifths', loud: 0.24, ease: 1.6, twin: 0.75, dull: 900, bright: 6000 },
+  brink: { tape: 'valley brink', loud: 0.34, ease: 1.4, twin: 0.93, dull: 300, bright: 4000 },
+  belly: { tape: 'valley belly', loud: 0.34, ease: 0.09, dull: 900, bright: 10000 }, flutter: { tape: 'valley flutter', loud: 0.26, ease: 0.12, dull: 1200, bright: 8000 },
 };
 const BED_NAMES = Object.keys(BEDS) as BedName[];
 /** Where the wide sounds really come from, so they turn as you turn. */
@@ -785,6 +796,39 @@ const push = (strength: number) => (strength <= 1 ? Math.max(0, strength) : 1 + 
 const vary = (cents: number) => 2 ** (((Math.random() * 2 - 1) * cents) / 1200);
 
 const shelf = new Map<string, AudioBuffer>();
+/** On a page that is being played, a tape that is not there yet is sent for. Tests and the listening room draw it on the spot. */
+let patient = false;
+const sentFor = new Map<string, Promise<AudioBuffer>>();
+/** Have a tape drawn off the page's own thread, and laid on the shelf between two pictures. */
+function send(name: string, take: number, soon = false): Promise<AudioBuffer> {
+  const key = `${name} ${take}`, there = shelf.get(key), coming = sentFor.get(key);
+  if (there) return Promise.resolve(there);
+  // Asked for in a hurry after all: a second order goes to the front, and whichever is done first is used.
+  if (coming && !soon) return coming;
+  const tape = carved({ name: `tape/${name}/${take}`, args: [coarse ? 1 : 0] }, soon)
+    .then((shape) => (shape ? sidesOf(shape, 'tape') : sliced(BOOK[name].draw(take), soon)))
+    .then((drawn) => sliced(recording(drawn), soon))
+    .then((buffer) => { const first = shelf.get(key) ?? buffer; shelf.set(key, first); return first; });
+  sentFor.set(key, tape);
+  return tape;
+}
+/** For the hands that carve: draw one tape as the page would have, and pack it like a shape. */
+export function sculptTape(name: string, take: number, low: boolean, rate = 0): BufferGeometry {
+  const was = coarse, shape = new BufferGeometry();
+  coarse = low;
+  try { packTape(shape, 'tape', rate ? finish(spaceTape(rate)) : make(name, take)); } finally { coarse = was; }
+  return shape;
+}
+function packTape(shape: BufferGeometry, name: string, tape: Tape): void {
+  tape.sides.forEach((side, i) => shape.setAttribute(`${name}-${i}`, new BufferAttribute(side, 1)));
+  shape.setAttribute(`${name}-rate`, new BufferAttribute(new Float32Array([tape.rate]), 1));
+}
+type Drawn = Pick<Tape, 'sides' | 'rate' | 'length'>;
+function sidesOf(shape: BufferGeometry, name: string): Drawn {
+  const sides: Float32Array<ArrayBuffer>[] = [];
+  for (let i = 0; shape.hasAttribute(`${name}-${i}`); i++) sides.push(shape.getAttribute(`${name}-${i}`).array as Float32Array<ArrayBuffer>);
+  return { sides, length: sides[0]!.length, rate: shape.getAttribute(`${name}-rate`).getX(0) };
+}
 function tapeFor(name: string, take = 0): AudioBuffer {
   const key = `${name} ${take}`, ready = shelf.get(key);
   if (ready) return ready;
@@ -792,28 +836,22 @@ function tapeFor(name: string, take = 0): AudioBuffer {
   shelf.set(key, buffer);
   return buffer;
 }
-function record({ sides, rate, length }: Pick<Tape, 'sides' | 'rate' | 'length'>): AudioBuffer {
+function* recording({ sides, rate, length }: Drawn): Generator<void, AudioBuffer> {
   const buffer = new AudioBuffer({ length, numberOfChannels: sides.length, sampleRate: rate });
-  sides.forEach((side, i) => buffer.copyToChannel(side, i));
+  for (const [i, side] of sides.entries()) { yield; buffer.copyToChannel(side, i); }
   return buffer;
 }
+const record = (drawn: Drawn): AudioBuffer => finish(recording(drawn));
 const OPENING_TAPES = ['space', 'roar', 'river', 'ride', 'tunnel', 'falls', 'night', 'wind', 'under'];
 /** Pure sample drawing can run in the same worker as the town's other slow shapes. */
 export function sculptOpeningSound(): BufferGeometry {
   const shape = new BufferGeometry();
-  for (const name of OPENING_TAPES) {
-    const tape = make(name);
-    tape.sides.forEach((side,i) => shape.setAttribute(`${name}-${i}`, new BufferAttribute(side,1)));
-    shape.setAttribute(`${name}-rate`, new BufferAttribute(new Float32Array([tape.rate]),1));
-  }
+  for (const name of OPENING_TAPES) packTape(shape, name, make(name));
   return shape;
 }
-export function useOpeningSound(shape: BufferGeometry): void {
-  for(const name of OPENING_TAPES) {
-    const sides: Float32Array<ArrayBuffer>[] = [];
-    for(let i=0;shape.hasAttribute(`${name}-${i}`);i++) sides.push(shape.getAttribute(`${name}-${i}`).array as Float32Array<ArrayBuffer>);
-    shelf.set(`${name} 0`, record({sides,length:sides[0]!.length,rate:shape.getAttribute(`${name}-rate`).getX(0)}));
-  }
+export async function useOpeningSound(shape: BufferGeometry): Promise<void> {
+  patient = true;
+  for (const name of OPENING_TAPES) shelf.set(`${name} 0`, await sliced(recording(sidesOf(shape, name))));
   openingDone();
 }
 let openingDone: () => void;
@@ -825,29 +863,26 @@ export function prepareOpeningSound(): Promise<void> {
   return openingReady;
 }
 let stocked = false;
-/** Draw every tape in the background, a few thousandths of a second per frame, so nothing has to wait when the lake lets go. */
+/** Draw every tape in the background, so nothing has to wait when the lake lets go. */
 function stock(): void {
   if (stocked || typeof AudioBuffer === 'undefined') return;
   stocked = true;
-  const todo = Object.entries(BOOK).flatMap(([name, { takes }]) => Array.from({ length: takes }, (_, take) => ({ name, take, key: `${name} ${take}` })));
+  draw(Object.entries(BOOK).filter(([name]) => !(name in VALLEY_BOOK)));
+}
+let outdoors = false;
+/** Somebody has walked out of town: draw what it sounds like there, the same way. */
+function stockValley(): void {
+  if (outdoors || typeof AudioBuffer === 'undefined') return;
+  outdoors = true;
+  draw(Object.entries(VALLEY_BOOK));
+}
+function draw(book: [string, Recipe][]): void {
+  const todo = book.flatMap(([name, { takes }]) => Array.from({ length: takes }, (_, take) => ({ name, take })));
+  // The game has its opening tapes already. Without them they come first.
   todo.sort((a,b) => Number(!OPENING_TAPES.includes(a.name)) - Number(!OPENING_TAPES.includes(b.name)));
-  let drawing: Drawing | null = null;
-  const next = () => {
-    const until = performance.now() + 6;
-    while (todo.length && performance.now() < until) {
-      const { name, take, key } = todo[0];
-      drawing ??= BOOK[name].draw(take);
-      // Somebody may have needed this one in a hurry and drawn it already.
-      const step = shelf.has(key) ? null : drawing.next();
-      if (step && !step.done) continue;
-      if (step?.done) shelf.set(key, record(step.value));
-      drawing = null;
-      todo.shift();
-      if(OPENING_TAPES.every(name => shelf.has(`${name} 0`))) openingDone();
-    }
-    if (todo.length) setTimeout(next, 10);
-  };
-  setTimeout(next, 0);
+  setTimeout(() => {
+    for (const { name, take } of todo) void send(name, take).then(() => { if (OPENING_TAPES.every((name) => shelf.has(`${name} 0`))) openingDone(); });
+  }, 0);
 }
 
 export class Sound implements Ears {
@@ -855,7 +890,7 @@ export class Sound implements Ears {
   private readonly makeContext: () => AudioContext;
   private readonly lastTake = new Map<string, number>();
   private readonly running = new Map<BedName, Bed>();
-  private readonly want: Record<BedName, number> = { water: 0, falls: 0, night: 0, wind: 0, ride: 0, under: 0, tunnel: 0 };
+  private readonly want: Record<BedName, number> = { water: 0, falls: 0, night: 0, wind: 0, ride: 0, under: 0, tunnel: 0, meadow: 0, bog: 0, leaves: 0, hollow: 0, hush: 0, fifths: 0, brink: 0, belly: 0, flutter: 0 };
   private voices: Voice[] = [];
   private readonly here: P3 = [0, 2, 12];
   private readonly ahead: P3 = [0, 0, -1];
@@ -904,9 +939,19 @@ export class Sound implements Ears {
 
   get awake(): boolean { return this.desk !== null && (this.desk.ctx.state === 'running' || this.resting); }
 
+  private laid: Desk | null = null;
+  /** Set the desk up before the first press, so that the press itself is only a press. It stays silent: a browser lets nothing sound before that. */
+  *prepare(): Generator<void> {
+    if (this.desk || typeof AudioContext === 'undefined') return;
+    const ctx = this.makeContext();
+    yield;
+    if (!this.desk) this.laid = this.build(ctx);
+  }
+
   wake(): void {
     if (!this.desk) {
-      this.desk = this.build(this.makeContext());
+      this.desk = this.laid ?? this.build(this.makeContext());
+
       this.wokeAt = performance.now();
       this.lastSlap = this.nextTune = this.desk.ctx.currentTime;
       this.nextOwl = this.lastSlap + 6;
@@ -955,6 +1000,7 @@ export class Sound implements Ears {
   }
 
   beds(levels: Partial<Record<BedName, number>>): void {
+    if (!outdoors && VALLEY_BEDS.some((name) => levels[name])) stockValley();
     for (const name of BED_NAMES) {
       const level = levels[name];
       if (level === undefined || level === this.want[name] || (level && Math.abs(level - this.want[name]) < 0.004)) continue;
@@ -981,6 +1027,17 @@ export class Sound implements Ears {
     this.stir();
     const hit = push(strength);
     this.play(`slap ${on}`, (on === 'ground' ? 0.55 : 0.62) * (0.35 + 0.65 * hit), { at, rate: vary(70) * (1.08 - 0.1 * hit), bright: 2600 + 13000 * hit, echo: 0.26 });
+  }
+
+  hill(at: P3, sound: 'foot' | 'snore' | 'sneeze'): void {
+    if (sound === 'sneeze') this.play('voice sneeze', .88, { at, rate: .49, carry: .34 });
+    else if (sound === 'snore') {
+      this.play('voice effort', .27, { at, rate: .28, bright: 420 });
+      this.play('leaves', .25, { at, rate: .42, when: 1.2 });
+    } else {
+      this.play('whomp', .66, { at, rate: .56, bright: 280, carry: .3 });
+      this.play('slap ground', .46, { at, rate: .38, bright: 940, carry: .45 });
+    }
   }
 
   splash(at: P3, size: number): void {
@@ -1093,10 +1150,26 @@ export class Sound implements Ears {
     this.play('slap ground', 0.1, { at, when: 0.07, rate: vary(110) });
   }
 
-  step(at: P3, on: 'wood' | 'grass' | 'stone' | 'water', speed: number): void {
-    const level = { wood: 0.17, grass: 0.1, stone: 0.11, water: 0.17 }[on];
+  step(at: P3, on: 'wood' | 'grass' | 'stone' | 'water' | 'snow', speed: number): void {
+    const level = { wood: 0.17, grass: 0.1, stone: 0.11, water: 0.17, snow: 0.12 }[on];
+    if (on === 'snow' && !shelf.has('step snow 0')) on = 'grass';
     this.play(`step ${on}`, level * clamp(0.4 + 0.12 * speed, 0.4, 1) * vary(200), { at, rate: vary(130), echo: 0.12 });
   }
+
+  // ---- out in the valley
+
+  /** Something from the valley's own shelf, if it has been drawn yet. */
+  private outside(name: string, level: number, how: How): void { stockValley(); if (shelf.has(`${name} 0`) && shelf.has(`${name} ${VALLEY_BOOK[name]!.takes - 1}`)) this.play(name, level, how); }
+  /** Skipping off water: higher and shorter every time. */
+  skim(at: P3, speed: number, n: number): void { this.play('slap water', 0.2 + 0.02 * Math.min(15, speed), { at, rate: Math.min(1.9, 1.05 + n * 0.13) * vary(50), bright: 9000 }); this.play('splash small', 0.24, { at, when: 0.03, rate: 1.2 }); }
+  /** A sling with somebody in it: the wood says so, more and more often, and then it lets go. */
+  windUp(at: P3): void { [0, 0.34, 0.62, 0.86, 1.06, 1.22].forEach((when, i) => this.play('creak', 0.16 + 0.045 * i, { at, when, rate: 0.62 + 0.09 * i, bright: 2600 + 900 * i, echo: 0.3 })); }
+  twang(at: P3): void { this.outside('twang', 0.85, { at, rate: vary(60), echo: 0.4 }); this.play('thunk', 0.4, { at, rate: 0.8 }); }
+  leafOpen(at: P3): void { this.outside('leaf pop', 0.5, { at, rate: vary(80) }); this.play('leaves', 0.12, { at, rate: 1.5 }); }
+  leafShut(at: P3): void { this.outside('leaf pop', 0.24, { at, rate: 1.5 * vary(80) }); }
+  heap(at: P3): void { this.outside('rustle', 0.8, { at, rate: vary(70), echo: 0.15 }); }
+  bonk(at: P3, speed: number): void { this.play('thunk', Math.min(0.8, 0.25 + speed * 0.03), { at, rate: 0.9 * vary(80) }); this.play('voice huh', 0.3, { at, when: 0.1, rate: vary(80) }); }
+  cloud(at: P3): void { this.outside('carried', 0.4, { at, echo: 0.8 }); }
 
   voice(at: P3, mood: 'effort' | 'yelp' | 'happy' | 'huh' | 'sneeze' | 'hello'): void {
     const level = { effort: 0.24, yelp: 0.28, happy: 0.26, huh: 0.26, sneeze: 0.34, hello: 0.3 }[mood];
@@ -1140,6 +1213,13 @@ export class Sound implements Ears {
     this.play('leaves', 0.3 * hit, { at: [TREE.x, TREE.crownLow + 6, TREE.z], when: 1.3, carry: 0.3, echo: 0.4 });
   }
 
+  /** The wires themselves, for a sound that goes on for as long as something in the world does. Null while nobody listens. */
+  tap(): { ctx: AudioContext; mix: AudioNode; room: AudioNode; choir: PeriodicWave; near(at: P3, carry?: number): { near: number; side: number; clear: number } } | null {
+    if (!this.desk || this.resting) return null;
+    const { ctx, mix, room, choir } = this.desk;
+    return { ctx, mix, room, choir, near: (at, carry) => this.place(at, carry) };
+  }
+
   // ---- inside
 
   private build(ctx: AudioContext): Desk {
@@ -1166,7 +1246,10 @@ export class Sound implements Ears {
     veil.connect(wait);
     const mix = node(0.8, veil), room = ctx.createConvolver(), roomLevel = node(ROOM, mix);
     // Every other tape may run at its own speed, but a browser refuses a room that does not match the sound card.
-    room.buffer = ctx.sampleRate === 48000 ? tapeFor('space') : record(finish(spaceTape(ctx.sampleRate)));
+    if (ctx.sampleRate === 48000 && (!patient || shelf.has('space 0'))) room.buffer = tapeFor('space');
+    else if (!patient) room.buffer = record(finish(spaceTape(ctx.sampleRate)));
+    else void carved({ name: 'tape/space/0', args: [0, ctx.sampleRate] }, true)
+      .then((shape) => (shape ? sidesOf(shape, 'tape') : sliced(spaceTape(ctx.sampleRate), true))).then((drawn) => sliced(recording(drawn), true)).then((buffer) => { room.buffer = buffer; });
     room.connect(roomLevel);
     const tune = node(1, mix);
     tune.connect(node(0.9, room));
@@ -1220,7 +1303,8 @@ export class Sound implements Ears {
   /** One channel on the desk, or nothing if it would not be heard over everyone else. */
   private strip(start: number, length: number, level: number, { at, bright = 18000, echo = 0.2, carry = 1 }: How): Voice | null {
     const { ctx, mix, room } = this.desk!, { near, side, clear } = this.place(at, carry), loud = level * near;
-    if (loud < 0.0015) return null;
+    // Half a valley away nobody hears a pond, and it must not take a voice from what is close.
+    if (loud < 0.0015 || (at && Math.hypot(at[0] - this.here[0], at[1] - this.here[1], at[2] - this.here[2]) * carry > 160)) return null;
     this.voices = this.voices.filter((v) => v.end > ctx.currentTime);
     const sounding = this.voices.filter((v) => v.start <= start && v.end > start);
     if (sounding.length >= CROWD) {
@@ -1247,6 +1331,16 @@ export class Sound implements Ears {
     const { ctx } = this.desk, { when = 0, rate = 1 } = how, start = ctx.currentTime + Math.max(0, when - this.late), { takes } = BOOK[name];
     let take = Math.floor(Math.random() * takes);
     if (take === this.lastTake.get(name)) take = (take + 1) % takes;
+    if (patient && !shelf.has(`${name} ${take}`)) {
+      const there = Array.from({ length: takes }, (_, i) => i).find((i) => shelf.has(`${name} ${i}`));
+      if (there === undefined) {
+        // It must never hold a picture up. If it comes while it still belongs to what happened, it is heard.
+        const asked = ctx.currentTime;
+        void send(name, take, true).then(() => { const late = ctx.currentTime - asked; if (late < when + 0.2) this.play(name, level, { ...how, when: Math.max(0, when - late) }); });
+        return;
+      }
+      take = there;
+    }
     this.lastTake.set(name, take);
     const buffer = tapeFor(name, take), voice = this.strip(start, buffer.duration / rate, level, how);
     if (!voice) return;
@@ -1264,6 +1358,8 @@ export class Sound implements Ears {
     let bed = this.running.get(name);
     if (!bed) {
       if (!level) return;
+      // Nothing in the valley is worth holding up a frame for: it comes in when it has been drawn.
+      if (name in this.want && plan.tape.startsWith('valley') && !shelf.has(`${plan.tape} 0`)) { this.want[name] = 0; return; }
       const pan = ctx.createStereoPanner(), gain = this.gain(0, pan), tone = ctx.createBiquadFilter();
       // Under water you hear the under-water bed through nothing.
       pan.connect(name === 'under' ? mix : beds);
@@ -1282,6 +1378,7 @@ export class Sound implements Ears {
     }
     bed.level.gain.setTargetAtTime(plan.loud * level ** 1.4, now, plan.ease);
     bed.tone.frequency.setTargetAtTime(plan.dull * (plan.bright / plan.dull) ** level, now, plan.ease);
+    if (name === 'belly' || name === 'flutter') bed.sources[0].playbackRate.setTargetAtTime(0.7 + 0.55 * level, now, 0.12);
     if (name === 'ride') bed.sources[0].playbackRate.setTargetAtTime(0.72 + 0.46 * level, now, 0.2);
     if (name === 'tunnel') roomLevel.gain.setTargetAtTime(ROOM * (1 + 1.3 * level), now, 0.2);
     if (name === 'under') veil.frequency.setTargetAtTime(20000 * (420 / 20000) ** level, now, level ? 0.15 : 0.05);

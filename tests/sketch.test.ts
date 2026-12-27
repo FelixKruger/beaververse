@@ -151,3 +151,12 @@ test('island ideas: at least eighty, all understood, all readable', () => {
     assert.doesNotMatch(`${d.isle.name} ${d.surprise}`, /[\u2014!]/);
   }
 });
+
+test('the colour somebody names is on all of it, also when two words make one thing', () => {
+  for (const words of ['tall blue mushroom house', 'a blue teapot house', 'a green pumpkin lamp']) {
+    const s = sketch(words, { kind: 'thing', size: 2.2, seed: 1 })!, want = words.includes('blue') ? [0.52, 0.68] : [0.18, 0.42];
+    const hue = (c: string) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255) as [number, number, number], hi = Math.max(r, g, b), lo = Math.min(r, g, b), d = hi - lo; if (d < 0.12) return -1; return (((hi === r ? (g - b) / d : hi === g ? 2 + (b - r) / d : 4 + (r - g) / d) / 6) + 1) % 1; };
+    const big = (p: (typeof s.thing.parts)[number]) => p.z[0] * p.z[1] * p.z[2], all = s.thing.parts.reduce((n, p) => n + big(p), 0), ours = s.thing.parts.filter((p) => hue(p.c) >= want[0]! && hue(p.c) <= want[1]!).reduce((n, p) => n + big(p), 0);
+    assert.ok(ours / all > 0.15, `${words}: only ${Math.round((ours / all) * 100)} percent of it`);
+  }
+});

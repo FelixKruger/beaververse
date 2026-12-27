@@ -62,6 +62,7 @@ export function makeSky(): Mesh {
     fragmentShader: /* glsl */ `
       varying vec3 vDir;
       ${GLSL_WORLD}
+      uniform float uAurora;
       float cloud(vec2 p, vec2 drift) {
         vec2 q = p * 0.060 + drift;
         vec2 w = texture2D(uDetail, q * 0.6 + 0.2).ra - 0.5;
@@ -99,8 +100,17 @@ export function makeSky(): Mesh {
           c += vec3(0.85, 0.92, 1.0) * star * uNight * smoothstep(0.05, 0.4, d.y) * 1.3;
           // The river of stars runs the same way as the river below.
           vec2 sk = vec2(atan(d.z, d.x) * 0.30, d.y * 0.62);
-          float band = exp(-pow((d.x * 0.62 - d.z * 0.35 + (texture2D(uDetail, sk).r - 0.5) * 0.4) * 3.4, 2.0));
+          float band = exp(-pow(abs(d.x * 0.62 - d.z * 0.35 + (texture2D(uDetail, sk).r - 0.5) * 0.4) * 3.4, 2.0));
           c += vec3(0.30, 0.38, 0.62) * band * uNight * 0.32 * smoothstep(0.08, 0.5, d.y) * (0.35 + 1.1 * texture2D(uDetail, sk * 2.3 + 0.4).r);
+        }
+        if(uAurora>.001 && d.y>.02){
+          float x=atan(d.x,-d.z);
+          float edge=.28+.09*sin(x*4.+uTime*.12)+.06*sin(x*9.+sin(x*3.)*4.);
+          float t=d.y-edge;
+          float fold=texture2D(uDetail,vec2(x*.16+uTime*.006,.18)).r;
+          float silk=texture2D(uDetail,vec2(.2+t*.048,x*.85+uTime*.013)).g;
+          c+=mix(vec3(.035,.52,.34),vec3(.32,.09,.51),smoothstep(.0,.24,t))
+             *smoothstep(-.045,.015,t)*(1.-smoothstep(0.,.43,t))*fold*(.5+silk)*uAurora*uNight;
         }
         float sun = dot(d, uSunDir);
         vec3 disc = mix(uSunCol * 1.5, vec3(1.5, 1.6, 1.75), smoothstep(0.35, 0.8, uNight));

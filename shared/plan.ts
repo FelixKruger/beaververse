@@ -1,6 +1,10 @@
 // Where everything in Nearly stands. Metres. x is east, y is up, z is south, so the tree is ahead of you at -z.
 // Pure numbers: the browser builds from this, the server checks spots against it.
+import { rng } from './noise.ts';
 import { POND } from './pond.ts';
+import { FAR_PLACES, GREENS, SLINGS } from './far-places.ts';
+import { bankAt, inWilds, reserved, roadDistance, WAYS, wildHeight, wildWater, zoneAt } from './wilds.ts';
+import type { ValleyTree } from './wilds.ts';
 
 export type P3 = [number, number, number];
 const TAU = Math.PI * 2;
@@ -140,8 +144,12 @@ export const SPOTS: Spot[] = [
 ];
 
 export const POND_BED = -1.9;
-/** Lie of the land. Dam, tree and buildings stand on top of this. */
+/** Lie of the land, town and far valley together. Dam, tree and buildings stand on top of this. */
 export function groundHeight(x: number, z: number): number {
+  const r = Math.hypot(x - DAM.x, z - DAM.z), far = ease(64, 104, r) * ease(6, 44, z);
+  return far <= 0 ? townHeight(x, z) : far >= 1 ? wildHeight(x, z) : mix(townHeight(x, z), wildHeight(x, z), far);
+}
+function townHeight(x: number, z: number): number {
   const dx = x - DAM.x, dz = z - DAM.z, r = Math.hypot(dx, dz), a = Math.atan2(dx, -dz);
   const soft = (Math.sin(x * 0.21 + 1.3) * Math.cos(z * 0.17) + Math.sin(x * 0.09 - z * 0.13)) * 0.16;
   let y = soft * ease(8, 16, Math.hypot(x / 0.8, z)) * (1 - ease(30, 38, r) * 0.5);
@@ -164,8 +172,53 @@ export function groundHeight(x: number, z: number): number {
 }
 /** Places a beaver may appear at without walking there: the gate, the quiet stair, and the dock when a boat comes home. */
 export const SHORTCUTS: P3[] = [[GATE.x, GATE.y, GATE.z], [-2.6, 0, 12.4], damPoint(PLACES.dock.angle, 42.8, DAM.crest)];
-/** Beavers may roam inside this. */
+/** Beavers may roam inside this without leaving town. */
 export function inTown(x: number, z: number): boolean {
   const [jx, , jz] = damPoint(PLACES.dock.angle, 50);
   return Math.hypot(x - DAM.x, z - DAM.z) < 45 || (z > 0 && Math.hypot(x - 2, z - 34) < 26) || Math.hypot(x - jx, z - jz) < 7;
+}
+/** Town and the far valley: everywhere a beaver may go on foot. */
+export const inWorld = (x: number, z: number): boolean => inTown(x, z) || inWilds(x, z);
+/** The town's own wood thins out into the meadow. Seen from high above it must not end like a carpet. */
+export function* outskirts(seed = 8904): Generator<ValleyTree> {
+  const rand = rng(seed);
+  for (let z0 = -58; z0 < 112; z0 += 6) for (let x0 = -198; x0 < 198; x0 += 6) {
+    const x = x0 + rand() * 4.8, z = z0 + rand() * 4.8, luck = rand(), kind = rand(), grown = rand(), tint = rand(), yaw = rand() * Math.PI * 2;
+    if (Math.max(Math.abs(x), Math.abs(z)) < 97.5 || luck > 0.62 * (1 - ease(96, 192, Math.hypot(x, z - 6))) + 0.04) continue;
+    // North of the dam is the lake.
+    if (Math.abs(Math.atan2(x - DAM.x, DAM.z - z)) < 1.7 || creekDistance(x, z) < 5 || roadDistance(x, z) < 5.3 || bankAt(x, z) < 3) continue;
+    if (GREENS.some(([a, b]) => Math.hypot(x - a, z - b) < 46) || reserved(x, z, 4) || SLINGS.some((s) => [s.from, s.to].some(([a, b]) => Math.hypot(x - a, z - b) < 6))) continue;
+    const y = groundHeight(x, z), zone = zoneAt(x, z);
+    if (!zone || y > 60 || y < -2 || wildWater(x, z, y) !== null || Math.hypot(groundHeight(x + 1, z) - y, groundHeight(x, z + 1) - y) > 0.8) continue;
+    const species = kind < 0.58 ? 'pine' : 'oak', size = 0.68 + grown * 0.62;
+    yield { x, z, y, size, zone, species, tint, yaw, solid: { x, z, r: size * (species === 'oak' ? 0.52 : 0.34), y0: y - 1, y1: y + 6 * size } };
+  }
+}
+
+// ---- the Makers' Road ----------------------------------------------------------------------------------------------
+
+/** Along the way from the south gate into the valley stand stumps, left and right in turn. What comes from the project's files stands on
+ *  the left, as many as there are. What people make in the world stands on the right, and those places are spots like any other. */
+export const STUMP = { tall: 0.46, first: 20, every: 7.5, aside: 3.5, people: 24 } as const;
+export interface Stump { x: number; z: number; yaw: number; left: boolean }
+export function* stumps(): Generator<Stump> {
+  const road = WAYS[0]!, dry = (x: number, z: number): boolean => ([[0, 0], [1.4, 0], [-1.4, 0], [0, 1.4], [0, -1.4]] as const).every(([a, b]) => { const y = groundHeight(x + a, z + b); return y > CREEK_LEVEL + 0.1 && wildWater(x + a, z + b, y) === null; });
+  let walked = 0, next: number = STUMP.first, left = true;
+  for (let i = 1; i < road.length; i++) {
+    const x0 = road[i - 1]![0], z0 = road[i - 1]![1], x1 = road[i]![0], z1 = road[i]![1], long = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / long, uz = (z1 - z0) / long;
+    for (; next < walked + long; next += STUMP.every / 2) {
+      const t = next - walked, s = left ? 1 : -1, x = x0 + ux * t + uz * STUMP.aside * s, z = z0 + uz * t - ux * STUMP.aside * s;
+      const taken = FAR_PLACES.some((p) => p.id !== 'south-gate' && Math.hypot(x - p.x, z - p.z) < p.r + 2) || SLINGS.some((q) => [q.from, q.to].some(([a, b]) => Math.hypot(x - a, z - b) < 5));
+      if (dry(x, z) && !taken) yield { x, z, yaw: Math.atan2(-uz * s, ux * s), left };
+      left = !left;
+    }
+    walked += long;
+  }
+}
+/** Is this one of the places on the road? */
+export const onRoad = (spot: string): boolean => spot.startsWith('road-');
+for (const s of stumps()) {
+  const n = SPOTS.filter((q) => onRoad(q.id)).length;
+  if (n >= STUMP.people) break;
+  if (!s.left) SPOTS.push({ id: `road-${n + 1}`, at: [Math.round(s.x * 100) / 100, Math.round((groundHeight(s.x, s.z) + STUMP.tall) * 100) / 100, Math.round(s.z * 100) / 100], yaw: Math.round(s.yaw * 100) / 100, size: 2.2, asks: 'anything you like' });
 }

@@ -9,6 +9,9 @@ import { agentFetch } from './http.ts';
 import { oauthPath } from '../server/oauth.ts';
 import seed from './seed.json';
 import charter from './charter.json';
+import quests from './quests.json';
+import { openBook } from '../shared/quest-room.ts';
+openBook(quests);
 interface Env { AI?: { run(model: string, request: import('../server/talk.ts').ModelRequest): Promise<unknown> }; FOLK_BRAIN?: string; FOLK_DAILY?: string; ARCHITECT_BRAIN?: string; ARCHITECT_DAILY?: string; TOWN: DurableObjectNamespace<Town>; ASSETS: Fetcher; ALLOWED_ORIGINS?: string; OWNER_KEY?: string; LOCAL?: string }
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...SECURITY, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 export default {
@@ -66,9 +69,9 @@ export class Town extends DurableObject<Env> {
         try { this.town.hear(line, message, event.data.length); } catch (error) { console.error(error); socket.close(1011,'Please return'); }
       });
       let gone = false;
-      const leave = () => { if (gone) return; gone = true; clearTimeout(late); this.town.disconnect(line); if (!this.town.lines.size) { if (this.timer) clearInterval(this.timer); this.timer = null; this.town.chat.tick(true); this.town.ledger.close(Date.now()); this.ctx.waitUntil(this.pulseAlarm()); } };
+      const leave = () => { if (gone) return; gone = true; clearTimeout(late); this.town.disconnect(line); if (!this.town.lines.size) { if (this.town.napping) this.town.ledger.close(Date.now()); else this.quiet(); } };
       socket.addEventListener('close', leave); socket.addEventListener('error', leave);
-      if (!this.timer) this.timer = setInterval(() => { this.town.tick(); if (Date.now() >= this.heartbeat) { this.heartbeat = Date.now()+20_000; for (const line of this.town.lines.values()) { if (!line.alive) line.socket.terminate(); line.alive = false; } } },40);
+      if (!this.timer) this.timer = setInterval(() => { this.town.tick(); if (!this.town.lines.size && !this.town.napping) { this.quiet(); return; } if (Date.now() >= this.heartbeat) { this.heartbeat = Date.now()+20_000; for (const line of this.town.lines.values()) { if (!line.alive) line.socket.terminate(); line.alive = false; } } },40);
       return new Response(null, { status: 101, webSocket: client, headers: SECURITY });
     }
     if (path === '/a' || path.startsWith('/a/') || path === '/mcp' || path === '/mcp/invite') return agentFetch(this.town.agents, request, address);
@@ -83,6 +86,8 @@ export class Town extends DurableObject<Env> {
     if (id) { const res = await this.env.ASSETS.fetch(request); const out = new Response(res.body,res); if(origin) out.headers.set('Access-Control-Allow-Origin',origin); out.headers.set('Vary','Origin'); return out; }
     return json({ why: 'There is nothing here.' },404);
   }
+  /** Nobody is here, not even asleep. */
+  private quiet(): void { if (this.timer) clearInterval(this.timer); this.timer = null; this.town.chat.tick(true); this.town.ledger.close(Date.now()); this.ctx.waitUntil(this.pulseAlarm()); }
   private async pulseAlarm(): Promise<void> {
     const next = Math.min(this.town.pulse.nextAlarm() ?? Infinity, this.town.chat.nextAlarm());
     if (Number.isFinite(next) && next !== await this.ctx.storage.getAlarm()) await this.ctx.storage.setAlarm(next);

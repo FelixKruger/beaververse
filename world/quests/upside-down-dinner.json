@@ -1,0 +1,38 @@
+{
+  "v": 1,
+  "kind": "quest",
+  "id": "upside-down-dinner",
+  "zone": "redleaf",
+  "name": "Dinner at the Upside-Down House",
+  "who": "upside-down-cousin",
+  "at": "upside-down/giver",
+  "ask": [
+    "Read the plan upside down, so the front door is on the roof.",
+    "Dinner is hot! Slap my three guests up through the door."
+  ],
+  "do": "Slap all three dinner guests up through the roof door.",
+  "steps": [
+    { "do": "slap", "what": "agnes", "to": [150, 21, 187.1], "near": 1.7, "say": "Slap Agnes up through the door on the roof." },
+    { "do": "slap", "what": "nibs", "to": [150, 21, 187.1], "near": 1.7, "say": "Now Nibs. Same door." },
+    { "do": "slap", "what": "otis", "to": [150, 21, 187.1], "near": 1.7, "say": "And Otis. He takes his time." }
+  ],
+  "missed": [
+    "Agnes hit the hedge. Her tart survived. Try again.",
+    "Nibs bounced off the eaves. 'Higher!'",
+    "Otis landed in the fern. He says take your time."
+  ],
+  "almost": "Two inside eating. Just Otis left on the lawn.",
+  "done": "Otis lands dead centre on the cushion. Dinner is served!",
+  "gives": {
+    "souvenir": {
+      "name": "Ceiling Napkin",
+      "line": "Folded linen. Sticks upside down if you press hard.",
+      "look": { "v": 1, "kind": "hat", "name": "Ceiling Napkin", "habits": [], "parts": [
+        {"s": "cloth", "p": [0, 0.14, 0], "z": [0.5, 0.34, 0.06], "c": "#f2e6cf", "m": "cloth"},
+        {"s": "cloth", "p": [0, 0.05, 0.02], "z": [0.5, 0.07, 0.065], "c": "#d8543a", "m": "cloth"},
+        {"s": "ball", "p": [0.12, 0.17, 0.05], "z": [0.08, 0.06, 0.03], "c": "#b5562f"}
+      ] }
+    },
+    "saying": "slapped dinner onto a roof"
+  }
+}

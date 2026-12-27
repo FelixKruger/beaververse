@@ -57,8 +57,10 @@ export const quietDay = (): PulseDay => ({ visits: 0, phones: 0, returning: 0, t
 export interface RecentVisit { day: number; steps: PulseBatch['steps'] }
 export interface PulseTotals { days: Record<number, PulseDay>; recent: RecentVisit[]; words: Record<string, number> }
 export const quietPulse = (): PulseTotals => ({ days: {}, recent: [], words: {} });
+/** Eight metres to a square in and around town. The far valley is counted in squares four times as wide, written as the small square in the middle of each. */
 export function square(x: number, z: number): string | null {
-  return Math.abs(x) < 128 && Math.abs(z) < 128 ? `${Math.floor(x / 8)},${Math.floor(z / 8)}` : null;
+  if (Math.abs(x) < 128 && Math.abs(z) < 128) return `${Math.floor(x / 8)},${Math.floor(z / 8)}`;
+  return Math.abs(x) < 352 && z > -128 && z < 704 ? `${Math.floor(x / 32) * 4 + 2},${Math.floor(z / 32) * 4 + 2}` : null;
 }
 export const minuteBand = (seconds: number): 0 | 1 | 2 | 3 => seconds < 60 ? 0 : seconds < 300 ? 1 : seconds < 900 ? 2 : 3;
 export const respectsPrivacy = (headers: Headers): boolean => headers.get('DNT') === '1' || headers.get('Sec-GPC') === '1';

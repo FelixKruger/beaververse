@@ -730,7 +730,7 @@ plant('willow, willow tree, weeping willow', 'leaf #8fae4a, bark #7a5a40, #6b8a3
 plant('flower, daisy, sunflower, daffodil, poppy, blossom', '#f2b632, #6b3f24, leaf #5f9238', 0.4, (c) => { c.bars([[0, 0, 0], [0.03, 0.34, 0.01], [-0.01, 0.72, 0.02]], 0.075, 0.065, 2).put('leaf', [0.18, 0.28, 0.03], [0.2, 0.42, 0.07], 2, { r: [0, 0, -58] }).put('leaf', [-0.17, 0.42, 0.03], [0.18, 0.38, 0.07], 2, { r: [0, 0, 56] }); c.as('crown', () => c.at([0, 0.88, 0.06], [-14, 0, 0], 1, () => { c.around(11, (a) => c.put('leaf', [Math.cos(a) * 0.3, Math.sin(a) * 0.3, 0], [0.2, 0.4, 0.09], 0, { r: [0, 0, (a * 180) / Math.PI - 90] })); c.put('ball', [0, 0, 0.04], [0.42, 0.42, 0.18], 1); c.look([0, 0, 0.13], 0.17, { eyes: 'big', drawn: false, lid: 1 }); })); c.mark('top', [0, 1.3, 0.02], 0.2); }, undefined, { paint: 0, lend: (c) => { FEATURES.flowers(c, 4); } });
 plant('tulip', '#c9485a, #e8a0a8, leaf #6a9a4a', 0.4, (c) => { c.bars([[0, 0, 0], [0.02, 0.4, 0], [0, 0.74, 0]], 0.08, 0.07, 2).put('leaf', [0.16, 0.36, 0.02], [0.17, 0.74, 0.08], 2, { r: [0, 0, -17] }).put('leaf', [-0.17, 0.3, 0.02], [0.16, 0.62, 0.08], 2, { r: [0, 0, 20] }); c.as('crown', () => { c.put('egg', [0, 0.92, 0], [0.42, 0.46, 0.4], 0); c.around(5, (a, i) => c.put('drop', [Math.cos(a) * 0.12, 1.02, Math.sin(a) * 0.12], [0.24, 0.46, 0.16], i % 2 ? 1 : 0, { r: [Math.sin(a) * 9, -(a * 180) / Math.PI + 90, -Math.cos(a) * 9] })); }); c.look([0, 0.92, 0.2], 0.16, { eyes: 'big', drawn: false }).mark('top', [0, 1.2, 0], 0.2); }, undefined, { paint: 0, lend: (c) => { FEATURES.flowers(c, 4); } });
 plant('rose, rosebush, rose bush', '#b3324a, #d9647a, leaf #3f7a45', 0.6, (c) => { c.as('crown', () => crown(c, [0, 0.42, 0], 0.46, 2)); for (const [x, y, z] of [[0.05, 0.86, 0.12], [0.36, 0.56, 0.3], [-0.34, 0.6, 0.3], [0.02, 0.44, 0.5], [-0.2, 0.86, -0.1], [0.44, 0.74, -0.02], [-0.5, 0.36, 0.2]] as const) { c.put('ball', [x, y, z], [0.24, 0.22, 0.22], 0).put('ball', [x, y + 0.01, z + 0.09], [0.13, 0.13, 0.1], 1, { k: 1 }); } c.mark('top', [0, 0.92, 0], 0.4); c.look([0, 0.6, 0.46], 0.2, { eyes: 'big', drawn: false }); }, undefined, { paint: 0, lend: (c) => { FEATURES.flowers(c, 5); } });
-plant('mushroom, toadstool, fungus', '#c23b2c, #f1e4c8, #fbf3e0', 0.3, (c) => { c.put('egg', [0, 0.28, 0], [0.4, 0.62, 0.4], 1).put('ring', [0, 0.44, 0], [0.42, 0.08, 0.42], 2); c.as('crown', () => { c.put('ball', [0, 0.66, 0], [1.06, 0.68, 1.06], 0).put('rod', [0, 0.54, 0], [0.9, 0.09, 0.9], '#e0cda6'); for (const [a, h, s] of [[0.5, 0.42, 0.2], [1.5, 0.62, 0.16], [2.5, 0.36, 0.2], [1.3, 0.2, 0.17], [2.2, 0.8, 0.13], [3.6, 0.5, 0.18], [5.4, 0.5, 0.18], [0.1, 0.18, 0.13]] as const) { const e = h * 1.3, r = Math.cos(e) * 0.52; c.put('ball', [Math.cos(a) * r, 0.66 + Math.sin(e) * 0.33, Math.sin(a) * r], [s, s * 0.62, s], 2); } }); c.look([0, 0.32, 0.19], 0.17, { eyes: 'big', drawn: false }).mark('top', [0, 1.0, 0], 0.6); }, [['near', 'sway', 'crown'], ['wave', 'hop'], ['slap', 'puff', 'crown']], { paint: 0, lend: (c) => { FEATURES.cap(c, 1); } });
+plant('mushroom, toadstool, fungus', '#c23b2c, #f1e4c8, #fbf3e0', 0.3, (c) => { c.put('egg', [0, 0.28, 0], [0.4, 0.62, 0.4], 1).put('ring', [0, 0.44, 0], [0.42, 0.08, 0.42], 2); c.as('crown', () => { c.put('ball', [0, 0.66, 0], [1.06, 0.68, 1.06], 0).put('rod', [0, 0.54, 0], [0.9, 0.09, 0.9], '#e0cda6'); for (const [a, h, s] of [[0.5, 0.42, 0.2], [1.5, 0.62, 0.16], [2.5, 0.36, 0.2], [1.3, 0.2, 0.17], [2.2, 0.8, 0.13], [3.6, 0.5, 0.18], [5.4, 0.5, 0.18], [0.1, 0.18, 0.13]] as const) { const e = h * 1.3, r = Math.cos(e) * 0.52; c.put('ball', [Math.cos(a) * r, 0.66 + Math.sin(e) * 0.33, Math.sin(a) * r], [s, s * 0.62, s], 2); } }); c.look([0, 0.32, 0.19], 0.17, { eyes: 'big', drawn: false }).mark('top', [0, 1.0, 0], 0.6); }, [['near', 'sway', 'crown'], ['wave', 'hop'], ['slap', 'puff', 'crown']], { paint: 0, lend: (c, coat) => { FEATURES.cap(c, 1, coat[0].c === '#c23b2c' ? undefined : `clay ${coat[0].c}`); } });
 plant('cactus, cacti', 'clay #5c9a5a, #c46a42, #e2708a', 0.4, (c) => { c.put('cup', [0, 0.19, 0], [0.62, 0.38, 0.62], 1).put('ring', [0, 0.35, 0], [0.68, 0.1, 0.68], 1); c.as('crown', () => { c.put('ball', [0, 0.82, 0], [0.42, 1.12, 0.42], 0); c.bars([[0.16, 0.74, 0], [0.4, 0.78, 0], [0.42, 1.02, 0]], 0.19, 0.18, 0).put('ball', [0.42, 1.1, 0], [0.19, 0.2, 0.19], 0).put('ball', [0.36, 0.76, 0], [0.22, 0.2, 0.2], 0).bars([[-0.16, 0.6, 0], [-0.36, 0.64, 0], [-0.38, 0.84, 0]], 0.17, 0.16, 0).put('ball', [-0.38, 0.92, 0], [0.17, 0.18, 0.17], 0).put('ball', [-0.33, 0.62, 0], [0.2, 0.18, 0.18], 0); for (let i = 0; i < 12; i++) { const a = i * 2.4, y = 0.5 + (i / 12) * 0.76, r = 0.2 * Math.sqrt(Math.max(0.1, 1 - ((y - 0.82) / 0.56) ** 2)); c.put('cone', [Math.cos(a) * r, y, Math.sin(a) * r], [0.035, 0.11, 0.035], '#f6efd6', { r: [Math.sin(a) * 90, 0, -Math.cos(a) * 90], k: 1 }); } c.put('star', [0.02, 1.4, 0.02], [0.24, 0.24, 0.1], 2, { r: [-70, 0, 0] }); }); c.look([0, 0.9, 0.2], 0.17, { eyes: 'big', drawn: false }).mark('top', [0, 1.38, 0], 0.2); }, [['touch', 'hop'], ['near', 'sway', 'crown'], ['wave', 'sway', 'crown']], { lend: (c) => { FEATURES.spikes(c, 10); } });
 plant('bush, shrub, hedge, topiary', 'leaf #5c8f3e, bark #7a5638, #e2708a', 1, (c) => { c.as('crown', () => crown(c, [0, 0.42, 0], 0.5)); c.look([0, 0.5, 0.5], 0.22, { eyes: 'big', drawn: false }).mark('top', [0, 0.92, 0], 0.5); }, undefined, { lend: (c) => { FEATURES.leaves(c, 5); } });
 plant('fern, bracken, grass, reed, reeds, bulrush, cattail', 'leaf #4f8f4a, leaf #6fa84f, #7a4a2c', 0.6, (c) => { c.as('crown', () => c.around(9, (a, i) => { c.out('leaf', [0, 0.02, 0], 0.66 + (i % 3) * 0.13, 0.21, 0.1, a, 34 + (i % 2) * 24, i % 2 ? 1 : 0); })); c.mark('top', [0, 0.6, 0], 0.4); });
@@ -1251,7 +1251,8 @@ function make(p: Phrase, r: () => number, kind: ThingKind, plain = 0): Made {
   if (p.like) { const coat = p.like.coat.map((q) => toneOf(q)); for (const b of c.bits) if (b.tone >= 0 && !isEye(b)) { const t = coat[b.tone % coat.length]; b.c = t.c; b.m = t.m === 'glow' ? 'glow' : t.m; } const s = span(c); for (let i = 0; i < 3; i++) { const q = bare(sculpt(p.like, r, 1)); trimTo(q, 5); const at = onFront(c, s, 0.24 + i * 0.26, 0.3 + ((i * 0.31) % 0.45)); setAt(q, [0, 0, 0], s.w * 0.22, s.h * 0.2).shift(add(at, [0, -s.h * 0.08, 0.01])); c.take(q); } }
 
   for (const m of as) {
-    const coat = m.coat.map((q) => toneOf(q));
+    // `a blue mushroom house`: the mushroom is blue as well, or nobody would say they got what they asked for.
+    const said = !m.kin && p.tones.length > 0, coat = m.coat.map((q, i) => (said && i === (m.paint ?? 0) ? { ...toneOf(q), c: p.tones[0]! } : toneOf(q)));
     if (m.key === 'ghost') { recast(c, ['cloth', '#eef0ea'], false); if (c.face) c.face.drawn = true; else findFace(c); }
     else if (m.key === 'snowman') recast(c, ['clay', '#f0f2f0'], false);
     else if (m.key === 'robot') { recast(c, ['brass', '#8fa3a8'], false); m.lend!(c, coat); }
@@ -1264,7 +1265,7 @@ function make(p: Phrase, r: () => number, kind: ThingKind, plain = 0): Made {
     else if (m.sort === 'hat') wear(c, sculpt(m, r, 1));
     else if (m.key === 'lamp') { lightUp(c); acts.unshift(['night', 'glow', undefined, 1]); }
     else if (m.lend) { m.lend(c, coat); }
-    else { const s = span(c), top = peak(c), q = bare(sculpt(m, r, 1)); trimTo(q, 10); setAt(q, [top.p[0], top.p[1] - s.h * 0.02, top.p[2]], Math.max(top.w, s.w * 0.4), s.h * 0.44); c.take(q, 'rider'); acts.unshift(['wave', 'hop', 'rider']); }
+    else { const s = span(c), top = peak(c), q = bare(sculpt(m, r, 1, said ? { ...blank(), tones: p.tones, tint: p.tint } : blank())); trimTo(q, 10); setAt(q, [top.p[0], top.p[1] - s.h * 0.02, top.p[2]], Math.max(top.w, s.w * 0.4), s.h * 0.44); c.take(q, 'rider'); acts.unshift(['wave', 'hop', 'rider']); }
   }
 
   for (const f of p.fixes) { const limb = LIMB_OF[f.part]; if (limb && f.part === 'legs' && noun.sort !== 'beast' && noun.sort !== 'folk') c.bits = c.bits.filter((b) => b.limb !== limb); FEATURES[f.part](c, f.n, f.tone); if (f.part === 'wings') acts.unshift(['wave', 'sway', 'wings']); if (f.part === 'wheels') acts.unshift(['wave', 'spin', 'rollers']); if (f.part === 'propeller') acts.unshift(['always', 'spin', 'prop', 0.8]); if (f.part === 'sails') acts.unshift(['always', 'spin', 'wheel', 0.4]); if (f.part === 'bell') acts.unshift(['wave', 'sway', 'bell'], ['wave', 'note', undefined, 74]); if (f.part === 'lantern' || f.part === 'candles') acts.unshift(['night', 'glow']); if (f.part === 'flag') acts.push(['always', 'sway', 'flag', 0.5]); if (f.part === 'balloons') acts.push(['always', 'sway', 'balloons', 0.3]); if (f.part === 'legs') acts.push(['near', 'hop']); }
@@ -1436,6 +1437,7 @@ function nameFrom(words: string, noun: Noun): string {
   const stop = w.findIndex((q, i) => i > 0 && /^(?:that|which|who|when|whenever|if|and|for|,|made|would|could|should|can|will|is|are)$/i.test(q)), take = stop > 0 ? w.slice(0, stop) : w;
   let s = '';
   for (const q of take) { const next = s ? `${s} ${q}` : q; if (next.length > LIMITS.name) break; s = next; }
+  if (s.split(' ').length < take.length) { const cut = s.replace(/\s+(?:with|on|in|and|under|beside|next|near|holding|wearing|riding)\s+(?!.*\s(?:with|on|in|and|under|beside|next|near|holding|wearing|riding)\s).*$/i, ''); if (cut.length > 3) s = cut; }
   s = s.replace(/[\s,.;:!?-]+$/, '').replace(/\s+(?:of|on|in|with|a|an|the|to|under|at|as|its|by)$/i, '') || noun.key;
   return s[0].toUpperCase() + s.slice(1).slice(0, LIMITS.name - 1);
 }
@@ -1587,22 +1589,7 @@ export function tweak(thing: Thing, how: Tweak, seed = 1): Thing {
   }
 }
 
-export type Lean = 'carving' | 'sound' | 'water' | 'how' | 'far' | 'company';
-export interface Starter { words: string; kind: ThingKind; lean: Lean }
-const set = (lean: Lean, kind: ThingKind, words: string): Starter[] => words.split('|').map((w) => ({ words: w, kind, lean }));
-export const STARTERS: Starter[] = [
-  ...set('carving', 'thing', 'a chair with only one leg|a crooked tower of cups|a chewed rocking horse|a throne for a mouse|a half finished boat|an old mossy stone frog|a wooden bear with a fish'),
-  ...set('sound', 'thing', 'a drum that wakes a duck|a bell that hums at night|an octopus playing the piano|a fox with an accordion|a snail that plays one low note|five bottles that whistle in the wind|a very proud rooster'),
-  ...set('water', 'thing', 'a whale that spits when someone slaps|an elephant in a bath|a frog in a teacup|a fish with legs|a snail under an umbrella|a teapot that rains a little|a sad cloud'),
-  ...set('how', 'thing', 'a teapot with legs|a machine that spins a brass cog|a clock with wings|a lamp shaped like a mushroom|a chest that opens when you come near|a windmill on wheels|a snail with a propeller'),
-  ...set('far', 'thing', 'an owl lighthouse|a house on a snail|a hot air balloon with a flag|a tall crooked house|a tower of snails|a rocket made of cheese|a moon that glows when somebody slaps'),
-  ...set('company', 'thing', 'a bench for two|a bear hugging a lantern|two ducks under an umbrella|a chair with a cat asleep on it|a very shy monster|a hedgehog holding a balloon|a small ghost with a candle|a grumpy teapot'),
-  ...set('carving', 'hat', 'a hat with antlers|a crown of acorns|a stack of books'),
-  ...set('sound', 'hat', 'a hat with a bell|a sleepy gramophone|a robin that sings when a ring comes in'),
-  ...set('water', 'hat', 'a duck in a nest|a boat with a red sail|a surprised fish'),
-  ...set('how', 'hat', 'a propeller hat|a windmill|a cuckoo clock'),
-  ...set('far', 'hat', 'a lighthouse that glows at night|a wizard hat with a bird on it'),
-  ...set('company', 'hat', 'a sleepy cat|a birthday cake|a small house with a chimney'),
-];
+export { STARTERS } from './sketch-starters.ts';
+export type { Lean, Starter } from './sketch-starters.ts';
 /** One word for everything on the shelf. */
 export const SHELF: readonly string[] = [...NOUNS.keys()];

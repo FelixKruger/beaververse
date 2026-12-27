@@ -474,8 +474,9 @@ class Flock {
   seen: Caddis[] = [];
   private here: Caddis[] = [];
   private stamp = -1;
-  private readonly root = new Group();
-  private readonly texture = new DataTexture(this.table, COLS, ROWS, RGBAFormat, FloatType);
+  readonly root = new Group();
+  private readonly texture
+ = new DataTexture(this.table, COLS, ROWS, RGBAFormat, FloatType);
   private readonly geos: InstancedBufferGeometry[] = [];
 
   constructor() {
@@ -513,6 +514,8 @@ function onShow(o: Group): boolean {
   return false;
 }
 let flock: Flock | null = null;
+/** Shape them before the first one shows itself, so that nobody's landing waits for it. */
+export function shapeCaddis(): Group { return (flock ??= new Flock()).root; }
 
 // ---- How it behaves ----
 

@@ -13,7 +13,7 @@ export type LeafName = keyof typeof Leaf;
 let atlas: CanvasTexture | null = null;
 
 /** Four sprays of leaves, painted with canvas strokes. Red is light, alpha is shape. */
-function leafAtlas(): CanvasTexture {
+export function leafAtlas(): CanvasTexture {
   if (atlas) return atlas;
   const S = 256, c = document.createElement('canvas');
   c.width = c.height = S * 2;
@@ -234,7 +234,7 @@ export function* crownGeometrySteps(masses: Mass[], look: CrownLook): Generator<
   return leaves.build(look.size * 1.5);
 }
 
-const CARD_VERT = /* glsl */ `
+export const CARD_VERT = /* glsl */ `
 attribute vec4 aCard; attribute vec4 aLight;
 varying vec3 vUv2; varying float vShade; varying vec4 vLight;
 uniform float uShake;
@@ -249,6 +249,9 @@ vec4 cardPosition(out vec3 world, out vec3 worldN) {
   float f = sin(uTime * 2.1 + w.x * 0.8 + w.y * 0.9) * 0.5 + sin(uTime * 3.4 + w.z * 1.1) * 0.3;
   w.xyz += vec3(uWind.x, 0.25 * f, uWind.y) * (g * 0.7 + f * 0.22) * uWind.z * SWAY_M;
   w.xyz += vec3(sin(uTime * 23.0 + w.y * 1.7), 0.7 * sin(uTime * 29.0 + w.x * 1.3), sin(uTime * 26.0 + w.z * 1.5)) * uShake;
+  #ifdef BOW_M
+    vec3 bow = pressed(m[3].xz); float tall = max(0.0, w.y - m[3].y); w.xz += bow.xy * tall * BOW_M; w.y -= tall * (bow.z * 0.34 + 0.2 * min(1.0, length(bow.xy)));
+  #endif
   world = w.xyz; worldN = normalize(mat3(m) * normal);
   float cell = floor(aCard.z / 1048576.0), rest = aCard.z - cell * 1048576.0, v = floor(rest / 1024.0);
   vUv2 = vec3((rest - v * 1024.0) / 1023.0, v / 1023.0, cell);

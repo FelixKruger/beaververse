@@ -518,7 +518,7 @@ export interface IntroQuestion { id: string; /** What the light says as it lets 
 const thing = (name: string, parts: Thing['parts'], habits: Thing['habits'] = []): Thing => ({ v: 1, kind: 'thing', name, parts, habits });
 export const INTRO: readonly IntroQuestion[] = [
   {
-    id: 'yours', ask: 'I brought three things. Pick the one you like.', left: 'I will keep them, then. My house has room.',
+    id: 'yours', ask: 'I brought three things. Pick the one you like.', left: 'Fine. I will put them away.',
     answers: [
       { id: 'cog', event: 'pick:cog', says: 'It is missing a tooth. You had noticed.', thing: thing('A cog', [
         { s: 'ring', p: [0, 0.05, 0], z: [0.3, 0.07, 0.3], c: '#c98a3a', m: 'brass' },
@@ -534,7 +534,7 @@ export const INTRO: readonly IntroQuestion[] = [
     ],
   },
   {
-    id: 'awake', ask: 'One of these kept me awake. Pick one to guess.', left: 'You are right. It was the pond.',
+    id: 'awake', ask: 'Here are three more. Which one do you like best?', left: 'Fine. I will put them away.',
     answers: [
       { id: 'twig', event: 'pick:chewed twig', says: 'It smelled of fresh wood. I had to get up twice.', thing: thing('A chewed twig', [
         { s: 'rod', p: [-0.1, 0.05, 0], z: [0.16, 0.085, 0.085], c: '#8a5a34', m: 'bark' }, { s: 'rod', p: [0.1, 0.05, 0], z: [0.16, 0.08, 0.08], c: '#8a5a34', m: 'bark' }, { s: 'rod', p: [0, 0.05, 0], z: [0.12, 0.04, 0.04], c: '#e3bd84', m: 'wood' }, { s: 'cone', p: [0.21, 0.05, 0], z: [0.075, 0.09, 0.075], r: [0, 0, -90], c: '#e3bd84', m: 'wood' }, { s: 'cone', p: [-0.21, 0.05, 0], z: [0.08, 0.09, 0.08], r: [0, 0, 90], c: '#e3bd84', m: 'wood' },
@@ -548,7 +548,7 @@ export const INTRO: readonly IntroQuestion[] = [
     ],
   },
   {
-    id: 'rain', ask: 'Say it rains. Pick what you would take.', left: 'Nothing. Good. It is only water.',
+    id: 'rain', ask: 'If it rains, which of these would you take along?', left: 'Fine. I will put them away.',
     answers: [
       { id: 'leaf', event: 'pick:wide leaf', says: 'Wide enough for two. I checked.', thing: thing('A wide leaf', [
         { s: 'leaf', p: [0, 0.3, 0], z: [0.44, 0.03, 0.4], r: [8, 0, 0], c: '#6f9a37', m: 'leaf' }, { s: 'leaf', p: [0.02, 0.315, 0.03], z: [0.28, 0.02, 0.26], r: [8, 40, 0], c: '#8bb24a', m: 'leaf' }, { s: 'rod', p: [0, 0.14, -0.02], z: [0.025, 0.28, 0.025], r: [-6, 0, 0], c: '#58752c', m: 'wood' },

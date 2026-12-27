@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { answer, BOOK, closingShape, CROWD, hz, make, phrase, reach, Sound } from '../src/play/sound.ts';
+import { answer, BOOK, closingShape, CROWD, hz, make, phrase, reach, sculptTape, Sound } from '../src/play/sound.ts';
 import { SCALE } from '../shared/log.ts';
 import { rng } from '../src/engine/noise.ts';
 
@@ -67,6 +67,17 @@ test('sounds fade with distance and never vanish suddenly', () => {
   assert.ok(reach(20) < 0.4 && reach(20) > 0.2 && reach(80) < 0.08);
 });
 
+test('a tape drawn by the hands that carve is the tape the page would have drawn, and a phone gets its own coarser one', () => {
+  for (const [name, take] of [['log 62', 0], ['slap water', 2], ['river', 0], ['step snow', 0]] as const) {
+    const here = make(name, take), away = sculptTape(name, take, false), phone = sculptTape(name, take, true);
+    here.sides.forEach((side, i) => assert.deepEqual(away.getAttribute(`tape-${i}`).array, side, name));
+    assert.equal(away.getAttribute('tape-rate').getX(0), here.rate);
+    assert.ok(phone.getAttribute('tape-0').count < here.length || !name.startsWith('log'), name);
+    assert.deepEqual(make(name, take).sides, here.sides, 'and the page goes on drawing as before');
+  }
+  assert.equal(sculptTape('space', 0, false, 44100).getAttribute('tape-rate').getX(0), 44100, 'the room is drawn to fit the sound card');
+});
+
 /** Just enough of a browser to watch what gets booked. */
 function studio() {
   const started: { at: number; stopped: number }[] = [], made: string[] = [];
@@ -101,6 +112,8 @@ function use(s: Sound): void {
   for (const mood of ['effort', 'yelp', 'happy', 'huh', 'sneeze', 'hello'] as const) s.voice(here, mood);
   for (const mood of ['chirp', 'think', 'glad', 'hello', 'bye'] as const) s.companion(here, mood);
   for (const kind of ['tap', 'open', 'close', 'yes', 'ghost'] as const) s.ui(kind);
+  s.step(here, 'snow', 1); s.skim(here, 14, 2); s.windUp(here); s.twang(here); s.leafOpen(here); s.leafShut(here); s.heap(here); s.bonk(here, 9); s.cloud(here);
+  s.beds({ belly: 0.7, meadow: 0.5, brink: 0.2 }); s.beds({ belly: 0, meadow: 0, brink: 0 });
   s.hush(true); s.hush(false);
 }
 

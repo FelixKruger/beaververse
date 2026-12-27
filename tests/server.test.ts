@@ -116,12 +116,12 @@ test('friends rooms: a fresh code, typing, and the same town underneath', async 
   assert.match((await lost.hear('no')).why, /six letters/);
 });
 
-test('the seventeenth person opens a second copy of the town, which closes when it is empty', async () => {
+test('thirty fit in one town and its valley, and the next person opens a second copy, which closes when it is empty', async () => {
   const { url } = await town(), rooms: string[] = [];
   let last: Client | null = null;
-  for (let i = 0; i < 17; i++) { const [c, w] = await come(url); rooms.push(w.room); last = c; }
+  for (let i = 0; i < 31; i++) { const [c, w] = await come(url); rooms.push(w.room); last = c; }
   assert.deepEqual([...new Set(rooms)], ['town', 'town-2']);
-  assert.equal(rooms.filter((r) => r === 'town').length, 16);
+  assert.equal(rooms.filter((r) => r === 'town').length, 30);
   const [invited, w] = await come(url, { room: 'town' });
   assert.equal(w.room, 'town', 'a friend’s link leads to the copy your friend is in');
   invited.socket.close();

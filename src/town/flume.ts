@@ -388,9 +388,10 @@ const plankTop = (k: number) => DOOR_HIGH - 0.012 - 0.05 * noise3(k * 3.7, 1, 2)
 const BATTENS = [15.18, 16.98];
 
 /** What light gets through the shut doors. The haze, the glare and the gleam on the water all read this one picture. */
-function doorLight(): DataTexture {
+function* doorLight(): Generator<void, DataTexture> {
   const w = 256, h = 128, d = new Uint8Array(w * h * 4);
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    if (!i && j % 8 === 7) yield;
     const x = -1.6 + (i + 0.5) * (3.2 / w), y = 14.6 + (j + 0.5) * (2.9 / h);
     let open = 0;
     SLITS.forEach((_, k) => { open = Math.max(open, smoothstep(0.014, -0.004, Math.max(slitEdge(k, -1, y) - x, x - slitEdge(k, 1, y)))); });
@@ -1117,6 +1118,7 @@ export function* buildFlumeSteps(): Generator<void, Flume> {
   yield;
 
   const leaves = ([1, -1] as const).map((side) => { const g = doorLeaf(side).build(); return show(new Mesh(g, moving), [X(side * HINGE), 0, FRONT]); });
+  yield;
   const log = show(new Mesh(gateLog(), moving), GRIP);
   const bell = show(new Mesh(bellShape(), moving));
   const ROPE_STEPS = LOW ? 7 : 14, ropeGeo = new BufferGeometry(), ropeSides = 5;
@@ -1128,8 +1130,12 @@ export function* buildFlumeSteps(): Generator<void, Flume> {
   const rope = show(new Mesh(ropeGeo, moving));
   rope.frustumCulled = false;
 
-  G.uDoorMap.value = doorLight();
-  const rush = rushMaterial(), water = new Mesh(river(), rush), surge = new Surge(rush), drops = spray(), light = beams();
+  yield;
+  G.uDoorMap.value = yield* doorLight();
+  yield;
+  const rush = rushMaterial();
+  yield;
+  const water = new Mesh(river(), rush), surge = new Surge(rush), drops = spray(), light = beams();
   water.renderOrder = 6;
   water.name = 'flume water';
   group.add(water, surge.mesh, drops, light);

@@ -1,0 +1,24 @@
+{
+  "v": 1,
+  "kind": "quest",
+  "id": "after-you",
+  "zone": "sogwood",
+  "name": "After You",
+  "who": "moose",
+  "at": "moose-bridge/start",
+  "ask": ["Oh, hello! After you, please. I could never cross first.", "I have all night. Go right ahead."],
+  "do": "Lie flat on the boardwalk so the moose walks over you.",
+  "steps": [
+    { "do": "pose", "at": "moose-bridge/start", "r": 4, "beats": 12, "as": "flat", "say": "Be more polite than a moose. Lie down flat and let him walk over you." }
+  ],
+  "missed": ["You stood up! He stopped with one hoof in the air. \"No, no. After you.\""],
+  "almost": "One huge hoof clears your ears. Stay flat!",
+  "done": "Most polite beaver in the valley. Lovely evening to you!",
+  "gives": {
+    "souvenir": {
+      "name": "Wooden Bow Tie",
+      "line": "Hector insisted you take it first."
+    },
+    "saying": "let a moose walk over them"
+  }
+}

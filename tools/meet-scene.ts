@@ -59,8 +59,8 @@ export async function meetScene(page: Page, url: string, phone: boolean, quiet: 
     await press('Back to the landing');
     await page.waitForFunction('Math.hypot(beaver.me.at.x + 2.6, beaver.me.at.z - 12.4) < 1');
     await press('Pockets');
-    await press('Build something');
-    await page.getByRole('heading', { name: 'What I made' }).waitFor();
+    await press('What people made here');
+    await page.getByRole('heading', { name: 'Your turn' }).waitFor();
     assert.equal((await page.request.get(url + '/card.jpg')).status(), 200);
     assert.match(await page.content(), /property="og:image" content="https?:\/\//);
     await page.waitForTimeout(450);

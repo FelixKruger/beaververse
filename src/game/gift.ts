@@ -1,6 +1,7 @@
+import { pane } from '../ui/pane.ts';
 import { Vector3 } from 'three';
 import { SPOTS } from '../../shared/plan.ts';
-import { tooBig } from '../../shared/room.ts';
+import { tooBig } from '../../shared/small.ts';
 import { hashString } from '../../shared/noise.ts';
 import { bundle, ease } from '../play/bundle.ts';
 import { arrive, blank, carveGift, forget, land, motives, notice, reason, unwrap } from '../play/gift-recipes.ts';
@@ -158,18 +159,18 @@ export class Gift {
     if (crossed(3.87)) this.choose(cut);
     const front = g.screen(this.bank,bag.h*.61);
     const flip = ease(t,3,3.68);
-    this.paper.hidden = this.age < 1.4 || !front || (t<0 && (distance>5.6 || me.speed>.6 || front.x<0 || front.x>innerWidth || front.y<0 || front.y>innerHeight));
+    this.paper.hidden = this.age < 1.4 || !front || (t<0 && (distance>5.6 || me.speed>.6 || front.x<0 || front.x>pane.w || front.y<0 || front.y>pane.h));
     if (front) {
-      const width = Math.min(innerWidth*.9,490);
-      const x = front.x+(innerWidth*.5-front.x)*flip;
+      const width = Math.min(pane.w*.9,490);
+      const x = front.x+(pane.w*.5-front.x)*flip;
       const drop = ease(t,.44,1.58);
-      const y = front.y+(innerHeight*(innerHeight<530 ? .56 : innerWidth>700 ? .715 : .66)-front.y)*drop;
+      const y = front.y+(pane.h*(pane.h<530 ? .56 : pane.w>700 ? .715 : .66)-front.y)*drop;
       const text = flip>.5 ? reason(cut) : GIFT.for(who)+(t<0 ? ' · '+GIFT.open : '');
       if(this.paper.textContent!==text) this.paper.textContent=text;
       this.paper.style.maxWidth = width+'px';
       const pad = this.paper.offsetWidth/2+10;
-      this.paper.style.left = Math.max(pad,Math.min(innerWidth-pad,x))+'px';
-      this.paper.style.top = Math.max(48,Math.min(innerHeight-48,y))+'px';
+      this.paper.style.left = Math.max(pad,Math.min(pane.w-pad,x))+'px';
+      this.paper.style.top = Math.max(48,Math.min(pane.h-48,y))+'px';
       this.paper.style.transform = 'translate(-50%,-50%) rotate('+(8-flip*11)+'deg) scaleY('+Math.abs(Math.cos(flip*Math.PI))+')';
       this.paper.style.opacity = String(1-.95*ease(t,.44,.94)+.95*ease(t,2.62,3));
     }

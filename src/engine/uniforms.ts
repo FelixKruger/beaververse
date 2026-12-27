@@ -8,6 +8,7 @@ export const MAX_LAMPS = 14;
 /** Uniform objects shared by every material, so the whole world changes light together. */
 export const U = {
   uTime: { value: 0 },
+  uAurora: { value: 0 },
   uSunDir: { value: new Vector3(0.5, 0.4, 0.3).normalize() },
   uSunCol: { value: new Color(1, 0.8, 0.6) },
   uSkyTop: { value: new Color(0.2, 0.4, 0.8) },
@@ -27,6 +28,10 @@ export const U = {
   /** direction x, direction z, strength, gust phase */
   uWind: { value: new Vector4(0.8, 0.6, 0.5, 0) },
   uPlayer: { value: new Vector3(0, -999, 0) },
+  /** Paws of those who are bigger than the valley: x, z, how wide, and how hard they press. */
+  uPaw: { value: Array.from({ length: 3 }, () => new Vector4(0, 0, 1, 0)) },
+  /** Somebody up there is blowing: x and z of the mouth, which way (0 is south, positive east), and how far the front of the breath has come. Below 0 there is none. */
+  uGust: { value: new Vector4(0, 0, 0, -1) },
   uDetail: { value: null as DataTexture | null },
   /** Slopes of the detail texture: RG for soft noise, BA for brush strokes. */
   uDetailN: { value: null as DataTexture | null },
@@ -99,6 +104,28 @@ uniform vec4 uFog, uWind;
 uniform vec4 uLamp[LAMPS];
 uniform vec3 uLampCol[LAMPS];
 uniform sampler2D uDetail, uDetailN;
+uniform vec4 uPaw[3], uGust;
+// How anything rooted at p gives way to a paw or to a breath: sideways for every metre of its height, and in z how far it is pressed down.
+vec3 pressed(vec2 p) {
+  vec3 s = vec3(0.0);
+  for (int i = 0; i < 3; i++) {
+    vec4 w = uPaw[i]; if (w.w < 0.002) continue;
+    vec2 d = p - w.xy; float l = length(d), k = w.w * (1.0 - smoothstep(w.z * 0.3, w.z * 1.9, l));
+    s += vec3(d / max(l, 0.6) * k * 1.15, k);
+  }
+  if (uGust.w >= 0.0) {
+    vec2 d = p - uGust.xy; float l = length(d), aim = dot(d / max(l, 1.0), vec2(sin(uGust.z), cos(uGust.z))), off = l - uGust.w;
+    float wave = exp(-off * off / 2600.0) + 0.42 * smoothstep(0.0, -60.0, off) * (1.0 - smoothstep(-60.0, -340.0, off)) * (0.75 + 0.25 * sin(l * 0.09 - uTime * 9.0));
+    s.xy += d / max(l, 1.0) * wave * smoothstep(0.62, 0.9, aim) * 0.95;
+  }
+  return s;
+}
+// Bend a leaf over and it shows its pale side. A breath runs through the woods as a bright wave, and a paw stands in a ring of light.
+vec3 turned(vec3 c, vec2 p) {
+  vec3 s = pressed(p);
+  float day = max(max(uSkyMid.r, uSkyMid.g), uSkyMid.b);
+  return mix(c, c * 1.55 + vec3(0.21, 0.23, 0.13) * (0.3 + 0.7 * day), 0.85 * smoothstep(0.10, 0.80, length(s.xy)));
+}
 
 vec3 skyColor(vec3 d) {
   float h = clamp(d.y, -0.08, 1.0);
@@ -108,14 +135,23 @@ vec3 skyColor(vec3 d) {
   c += uGlowCol * (0.42 * pow(s, 5.0) + 0.5 * pow(s, 42.0)) * (1.0 - 0.6 * uNight);
   return c;
 }
+float sunlight(vec3 p) {
+  vec2 shadow = p.xz + (178.-p.y)*uSunDir.xz/max(.25,uSunDir.y);
+  float bank = texture2D(uDetail,(shadow-uTime*vec2(1.65,.54))*.0026).r;
+  return 1.-.38*smoothstep(.48,.64,bank);
+}
 vec3 air(vec3 col, vec3 wpos, vec3 cam) {
   vec3 v = wpos - cam;
   float dist = length(v);
   vec3 dir = v / max(dist, 0.001);
-  float far = 1.0 - exp(-pow(dist * uFog.x, 1.35));
-  // Mist pools low and thickens over distance, like breath over water.
-  float low = exp(-max(wpos.y - uFog.y, 0.0) * uFog.z);
-  float mist = uFog.w * low * (1.0 - exp(-dist * 0.016));
+  // Long sight lines above the mist keep a little contrast, even at dusk.
+  float height = smoothstep(3.0, 44.0, max(wpos.y, cam.y) - uFog.y);
+  float reach = mix(0.76, 0.40, height);
+  float far = 1.0 - exp(-pow(dist * uFog.x * reach, 1.13));
+  float a0 = max(cam.y - uFog.y, 0.0) * uFog.z;
+  float a1 = max(wpos.y - uFog.y, 0.0) * uFog.z;
+  float low = abs(a1-a0) < 0.001 ? exp(-a0) : (exp(-a0)-exp(-a1))/(a1-a0);
+  float mist = uFog.w * low * (1.0 - exp(-dist * 0.022));
   float wisps = texture2D(uDetail, wpos.xz * 0.006 + uTime * vec2(0.0016, 0.0009)).r;
   mist *= 0.45 + 1.1 * wisps;
   float a = clamp(far + mist * (1.0 - far), 0.0, 1.0);

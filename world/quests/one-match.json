@@ -1,0 +1,37 @@
+{
+  "v": 1,
+  "kind": "quest",
+  "id": "one-match",
+  "zone": "whitetooth",
+  "name": "One Match",
+  "who": "lamp-keeper",
+  "at": "peak/giver",
+  "ask": [
+    "The peak lamp is out and my flint is soaked.",
+    "Carry fire from town to the top. Any lamp or beaver flame relights it."
+  ],
+  "do": "Carry a flame from the town fire to Whitetooth Top.",
+  "steps": [
+    { "do": "reach", "at": "town-fire", "r": 5, "say": "Light a stick at the town fire." },
+    { "do": "carry", "what": "torch", "to": "peak/land", "r": 6, "level": 0.5, "say": "Carry the flame up to the lamp on Whitetooth." }
+  ],
+  "missed": [
+    "Snow gust took it. Relight at the nearest lamp or beaver.",
+    "Wet stick! Step out of the puddle and light up again.",
+    "Hard fall snuffed it. Shake off and grab a fresh spark."
+  ],
+  "almost": "Last bend! Shield the flame and touch the lamp.",
+  "done": "The peak lamp catches. The whole valley sees your light until dawn.",
+  "gives": {
+    "souvenir": {
+      "name": "Peak Lamp Wax Drip",
+      "line": "Faintly warm. Smells of pine resin and cold wind.",
+      "look": { "v": 1, "kind": "hat", "name": "Peak Lamp Wax Drip", "habits": [], "parts": [
+        {"s": "drop", "p": [0, 0.16, 0], "z": [0.18, 0.34, 0.18], "c": "#ffe2a0", "m": "glow"},
+        {"s": "egg", "p": [0, 0.03, 0], "z": [0.34, 0.09, 0.3], "c": "#f3e6c8", "m": "clay"},
+        {"s": "drop", "p": [0.12, 0.05, 0.05], "z": [0.08, 0.12, 0.08], "c": "#f3e6c8", "m": "clay", "r": [180, 0, 0]}
+      ] }
+    },
+    "saying": "lit the Whitetooth lamp"
+  }
+}

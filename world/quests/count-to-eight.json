@@ -1,0 +1,34 @@
+{
+  "v": 1,
+  "kind": "quest",
+  "id": "count-to-eight",
+  "zone": "drop",
+  "name": "Count to Eight",
+  "at": "last-stump/land",
+  "ask": ["One stump stands over nothing at the Drop. Try slapping it."],
+  "do": "Slap the Last Stump at the Drop and count to eight.",
+  "steps": [
+    { "do": "answer", "at": "last-stump/land", "r": 3.4, "count": 8, "say": "Slap the last stump once. Then stand still and count to eight." }
+  ],
+  "missed": [
+    "Too soon. Let the first one fall all the way down. Slap once and wait.",
+    "Too soft. The wind ate it. Hold the tail a little longer.",
+    "You walked off. Slap once, and stay until eight."
+  ],
+  "almost": "Six... seven... keep listening.",
+  "done": "On eight, far down in the cloud, a tail slaps back.",
+  "gives": {
+    "souvenir": {
+      "name": "Cloud Pebble",
+      "line": "Dry on top, damp underneath. Feels heavier on eight.",
+      "look": { "v": 1, "kind": "hat", "name": "Cloud Pebble", "habits": [], "parts": [
+        {"s": "egg", "p": [0, 0.1, 0], "z": [0.34, 0.2, 0.28], "c": "#cfd6e6", "m": "stone"},
+        {"s": "egg", "p": [0, 0.06, 0], "z": [0.36, 0.1, 0.3], "c": "#8fb6cf", "m": "stone"},
+        {"s": "ball", "p": [0.08, 0.18, 0.08], "z": [0.06, 0.05, 0.06], "c": "#ffffff", "m": "glow"}
+      ] }
+    },
+    "saying": "heard a slap from below",
+    "know": "below"
+  },
+  "story": true
+}

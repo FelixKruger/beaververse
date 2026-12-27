@@ -7,7 +7,7 @@ import type { Part, Solid } from '../contract.ts';
 import { canopy, canopyGeometry } from '../engine/foliage.ts';
 import type { CanopyLook, Puff } from '../engine/foliage.ts';
 import { curve, hex, Kit } from '../engine/kit.ts';
-import { bakeLandSteps, frondGeometry, makeFronds, makeGrass, makeLandSteps, makeTufts } from '../engine/land.ts';
+import { bakeLandSteps, frondGeometry, makeFronds, makeGrass, makeLandSteps, makeTufts, plantSteps } from '../engine/land.ts';
 import { Plant } from '../engine/land.ts';
 import type { Land, PlantName, Tuft } from '../engine/land.ts';
 import { clamp, fbm, lerp, noise3, rng, smoothstep } from '../engine/noise.ts';
@@ -129,12 +129,12 @@ const TINTS = { fresh: '#86a83e', oak: '#5b9442', deep: '#3a7850', gold: '#e0a03
 /** Neutral light and shade. Each tree's own colour multiplies it. */
 const SHADED: Omit<CanopyLook, 'size'> = { leaf: 'broad', dark: '#7d8f96', mid: '#cfd0c4', light: '#fffbe2' };
 
-const OAK: Puff[] = [
+export const OAK: Puff[] = [
   { c: [0.2, 8.4, 0], r: 2.35 }, { c: [2.5, 7.0, 0.7], r: 2.05 }, { c: [-2.3, 7.4, 1.0], r: 1.95 }, { c: [0.3, 7.1, 2.6], r: 1.8 }, { c: [-0.5, 7.3, -2.5], r: 1.9 },
   { c: [3.9, 5.5, -0.9], r: 1.35 }, { c: [-3.9, 5.8, -0.5], r: 1.45 }, { c: [1.6, 5.3, 3.3], r: 1.15 }, { c: [-2.0, 5.2, 3.0], r: 1.1 }, { c: [1.6, 5.4, -3.2], r: 1.2 },
   { c: [4.7, 6.7, 1.7], r: 0.8 }, { c: [-1.3, 10.2, 0.5], r: 1.1 }, { c: [1.7, 9.8, -0.8], r: 1.0 }, { c: [-4.4, 7.1, 1.5], r: 0.75 },
 ].map((p) => ({ ...p, squash: 0.76 }) as Puff);
-const MAPLE: Puff[] = [
+export const MAPLE: Puff[] = [
   { c: [0, 6.0, 0], r: 2.1 }, { c: [0.3, 8.6, 0.2], r: 1.9 }, { c: [-0.1, 10.7, -0.1], r: 1.35 }, { c: [1.8, 6.6, 0.8], r: 1.35 }, { c: [-1.7, 7.1, 0.7], r: 1.4 }, { c: [0.3, 5.1, -1.8], r: 1.25 },
   { c: [-0.6, 4.6, 1.9], r: 1.1 }, { c: [1.3, 9.1, -1.0], r: 1.05 }, { c: [-1.0, 9.5, 0.9], r: 0.95 }, { c: [0.4, 12.0, 0.2], r: 0.7 }, { c: [2.4, 5.0, -0.4], r: 0.75 },
 ].map((p) => ({ ...p, squash: 0.95 }) as Puff);
@@ -161,7 +161,7 @@ function firGeometry(tiers: number, boughs: number, steps: number, cols: 2 | 3):
 }
 
 /** Trunk with forks and roots that grip the ground, up to where the leaves hide it. */
-function trunkGeometry(kind: 'oak' | 'maple' | 'pine'): BufferGeometry {
+export function trunkGeometry(kind: 'oak' | 'maple' | 'pine'): BufferGeometry {
   const kit = new Kit(kind === 'oak' ? 31 : kind === 'maple' ? 32 : 33), sides = lite || kind === 'pine' ? 5 : 9, bark = { color: kind === 'oak' ? '#80604a' : kind === 'maple' ? '#8f7663' : '#6f4f3e', kind: 'bark', moss: 0.42, vary: 0.04 } as const;
   const thick = kind === 'oak' ? 0.52 : kind === 'maple' ? 0.34 : 0.32, top = kind === 'oak' ? 5.4 : kind === 'maple' ? 7.5 : 11.6, bow = kind === 'pine' ? 0.05 : 0.3;
   kit.tube(curve([[0, -0.4, 0], [bow * 0.5, top * 0.2, 0.05], [bow, top * 0.5, -0.1], [bow * 0.2, top, 0]], lite || kind === 'pine' ? 1 : 3), (t, q) => thick * (1 - (kind === 'pine' ? 0.93 : 0.55) * t + Math.max(0, 0.2 - t) * 3.4 * (0.55 + 0.45 * Math.sin(q * 5 + 1))) * (0.95 + 0.1 * Math.sin(q * 3 + t * 6)), bark, sides, false);
@@ -487,10 +487,11 @@ function farHeight(x: number, z: number): number {
   return lerp(lerp(flank, south, smoothstep(1.85, 2.45, a)), shore, 1 - smoothstep(1.32, 1.62, a));
 }
 
-function farLand(): Mesh {
+function* farLand(): Generator<void, Mesh> {
   const around = lite ? 120 : 260, rings = [94, 97, 102, 110, 120, 131, 144, 158, 174, 192, 212, 235, 262, 294, 332, 378, 430], P: number[] = [], N: number[] = [], C: number[] = [], I: number[] = [], row = around + 1;
   const green = ['#4f7f45', '#6f9440', '#3d6d50', '#a8964a', '#8d7a48'].map(hex), meadow = hex('#93a94e');
-  rings.forEach((s, k) => {
+  for (const [k, s] of rings.entries()) {
+    yield;
     for (let j = 0; j <= around; j++) {
       // The first rings are square, to meet the edge of the map, and grow round.
       const q = (j / around) * 6.2832, c = Math.cos(q), d = Math.sin(q), square = s / Math.max(Math.abs(c), Math.abs(d)), l = lerp(square, s * 1.18, smoothstep(1, 6, k)), x = c * l, z = d * l;
@@ -500,7 +501,7 @@ function farLand(): Mesh {
       P.push(x, y, z); N.push(nx / n, (e * 2) / n, nz / n); C.push(...meadow.map((v, i) => lerp(v, tone[i]!, wood) * lerp(1, 0.8, wood)), wood);
       if (k && j) { const o = k * row + j; I.push(o - row - 1, o - row, o - 1, o - row, o, o - 1); }
     }
-  });
+  }
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(P), 3)); g.setAttribute('normal', new BufferAttribute(new Float32Array(N), 3)); g.setAttribute('aTone', new BufferAttribute(new Float32Array(C), 4)); g.setIndex(I);
   const mesh = new Mesh(g, new ShaderMaterial({
@@ -524,7 +525,7 @@ function farLand(): Mesh {
 
 // ---- Small life ----
 
-/** Fireflies, pollen, moths and one window lit a long way down the valley. One draw call, all of it moved by the graphics card. */
+/** Fireflies, pollen and moths. One draw call, all of it moved by the graphics card. */
 function smallLife(): Points {
   const rand = rng(61), seat: number[] = [], kind: number[] = [], flies = lite ? 130 : 560, pollen = lite ? 90 : 320, moths = Math.min(quality.lamps, 8) * 3;
   for (let i = 0, n = 0; n < flies && i < 9000; i++) {
@@ -534,7 +535,6 @@ function smallLife(): Points {
   }
   for (let i = 0; i < pollen; i++) { seat.push(rand() * 26, rand() * 9, rand() * 26); kind.push(1, rand()); }
   for (let i = 0; i < moths; i++) { seat.push(Math.floor(i / 3), 0, 0); kind.push(2, rand()); }
-  seat.push(-13, farHeight(-13, 226) + 3.4, 226); kind.push(3, 0.5);
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(seat), 3)); g.setAttribute('aKind', new BufferAttribute(new Float32Array(kind), 2));
   const pts = new Points(g, new ShaderMaterial({
@@ -596,15 +596,18 @@ function birds(): Mesh {
 
 export function sculptTownLand(): BufferGeometry { return finish(bakeLandSteps({half:HALF, height:groundHeight, cover}, 512)); }
 
-export function buildWild(): Part & { land: Land; drawWater(gl: WebGLRenderer, scene: Scene, camera: PerspectiveCamera): void } { return finish(buildWildSteps()); }
-export function* buildWildSteps(): Generator<void, Part & { land: Land; drawWater(gl: WebGLRenderer, scene: Scene, camera: PerspectiveCamera): void }> {
+/** `openSouth` takes down the painted hills once there is a real valley behind them. The far shore of the lake stays. */
+export type Wild = Part & { grass: Mesh; land: Land; drawWater(gl: WebGLRenderer, scene: Scene, camera: PerspectiveCamera): void; openSouth(): void };
+export function buildWild(): Wild { return finish(buildWildSteps()); }
+export function* buildWildSteps(): Generator<void, Wild> {
   const group = new Group(), solids: Solid[] = [];
   group.name = 'wild';
   const land = yield* makeLandSteps({ half: HALF, height: groundHeight, cover }, 512, CREEK_LEVEL, ready('town-land', sculptTownLand));
   yield;
+  yield* plantSteps();
   const grass = makeGrass();
   yield;
-  const creek = new Water({ level: CREEK_LEVEL, half: HALF, flow, mirror: false, span: 760 });
+  const creek = new Water({ level: CREEK_LEVEL, half: HALF, flow, mirror: false, span: 136 }, yield* Water.currents({ half: HALF, flow }));
   const thicket = new Thicket(solids);
   yield;
   growUndergrowth(thicket);
@@ -631,11 +634,11 @@ export function* buildWildSteps(): Generator<void, Part & { land: Land; drawWate
   };
   yield;
   firs(firGeometry(lite ? 6 : 9, lite ? 6 : 8, lite ? 1 : 2, 3), trees.pine);
-  group.add(makeTufts(trees.far));
+  let farTrees = makeTufts(trees.far);
+  group.add(farTrees);
 
-  const wood = paint();
   for (const [kind, at] of [['oak', [...HEROES, ...trees.oak]], ['maple', trees.maple], ['pine', trees.pine]] as const) {
-    const mesh = new InstancedMesh(trunkGeometry(kind), wood, at.length);
+    const mesh = new InstancedMesh(trunkGeometry(kind), paint({}, true), at.length);
     at.forEach((t, i) => mesh.setMatrixAt(i, stood(t, 0.12)));
     mesh.computeBoundingSphere();
     mesh.castShadow = mesh.receiveShadow = true;
@@ -645,14 +648,25 @@ export function* buildWildSteps(): Generator<void, Part & { land: Land; drawWate
   stand(bushes, thicket.bushes, { size: lite ? 0.7 : 0.42, density: 1.5, seed: 11 });
 
   yield;
-  const solid = new Mesh(thicket.kit.build(), wood);
+  const solid = new Mesh(thicket.kit.build(), paint());
   solid.castShadow = solid.receiveShadow = true;
   const steps = lite ? 2 : 4;
   const ferns = makeFronds(frondGeometry([{ plant: 'frond', count: lite ? 6 : 9, length: 0.92, width: 0.30, rise: 0.8, steps }, { plant: 'frond', count: lite ? 2 : 4, length: 0.66, width: 0.24, rise: 1.05, steps }], 5), thicket.ferns.map((f) => f.at), thicket.ferns.map((f) => f.tint));
   const docks = makeFronds(frondGeometry([{ plant: 'leaf', count: lite ? 6 : 8, length: 0.62, width: 0.34, rise: 0.55, steps }, { plant: 'leaf', count: 3, length: 0.5, width: 0.26, rise: 0.95, steps }], 6), thicket.docks.map((f) => f.at), thicket.docks.map((f) => f.tint));
   yield;
-  const tufts = makeTufts(thicket.tufts), life = smallLife(), flock = birds(), hills = farLand();
+  const tufts = makeTufts(thicket.tufts);
+  yield;
+  const life = smallLife(), flock = birds();
+  const hills = yield* farLand();
+  yield;
   group.add(land.mesh, grass, creek.mesh, solid, ...weeping, ferns, docks, tufts, hills, life, flock);
   const unmirrored: Object3D[] = [grass, tufts, life, ferns, docks, flock];
-  return { group, solids, unmirrored, land, drawWater: (gl, scene, camera) => creek.drawMirror(gl, scene, camera) };
+  const openSouth = () => {
+    const at = hills.geometry.getAttribute('position'), from = hills.geometry.getIndex()!.array, keep: number[] = [];
+    for (let i = 0; i < from.length; i += 3) if (at.getZ(from[i]!) < -20 && at.getZ(from[i + 1]!) < -20 && at.getZ(from[i + 2]!) < -20) keep.push(from[i]!, from[i + 1]!, from[i + 2]!);
+    hills.geometry.setIndex(keep);
+    farTrees.removeFromParent(); farTrees.geometry.dispose();
+    farTrees = makeTufts(trees.far.filter((t) => t.z < -20 || (Math.max(Math.abs(t.x), Math.abs(t.z)) < HALF && t.z < 82))); group.add(farTrees);
+  };
+  return { group, solids, unmirrored, grass, land, openSouth, drawWater: (gl, scene, camera) => creek.drawMirror(gl, scene, camera) };
 }

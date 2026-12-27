@@ -3,13 +3,15 @@ import { GLSL_WORLD, U } from './uniforms.ts';
 import { landUniforms } from './land.ts';
 import { quality } from './quality.ts';
 import { fbm } from './noise.ts';
+import { ready } from './ready.ts';
+import { finish } from './slices.ts';
 import { POND } from '../../shared/pond.ts';
 import { DAM, EMBER, TREE } from '../../shared/plan.ts';
 
 let ripple: DataTexture | null = null;
 /** Tiling ripples: RG slope, B height, A foam lace. */
-export function rippleTexture(size = 256): DataTexture {
-  if (ripple) return ripple;
+/** The slow half, which a worker can do. */
+export function sculptRipple(size = 256): BufferGeometry {
   const h = new Float32Array(size * size), d = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const u = x / size, v = y / size, r = (n: number, s: number) => 1 - Math.abs(fbm(u * n, v * n, s, 3, n) * 2 - 1);
@@ -23,6 +25,11 @@ export function rippleTexture(size = 256): DataTexture {
     d[o + 2] = at(x, y) * 255;
     d[o + 3] = Math.pow(1 - Math.abs(fbm(u * 9, v * 9, 31, 3, 9) * 2 - 1), 3) * 255;
   }
+  return new BufferGeometry().setAttribute('ripple', new BufferAttribute(d, 4));
+}
+export function rippleTexture(size = 256): DataTexture {
+  if (ripple) return ripple;
+  const d = ready('ripple', () => sculptRipple(size)).getAttribute('ripple').array as Uint8Array<ArrayBuffer>;
   ripple = new DataTexture(d, size, size, RGBAFormat);
   ripple.wrapS = ripple.wrapT = RepeatWrapping; ripple.magFilter = LinearFilter; ripple.minFilter = LinearMipmapLinearFilter;
   ripple.generateMipmaps = true; ripple.anisotropy = 8; ripple.needsUpdate = true;
@@ -69,9 +76,11 @@ export class Mirror {
     // Tilt the near plane onto the water so nothing under the surface shows in it.
     const plane = new Plane(new Vector3(0, 1, 0), -L + 0.03).applyMatrix4(e.matrixWorldInverse);
     const c = new Vector4(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant), m = e.projectionMatrix.elements;
-    const q = new Vector4((Math.sign(c.x) + m[8]!) / m[0]!, (Math.sign(c.y) + m[9]!) / m[5]!, -1, (1 + m[10]!) / m[14]!);
-    c.multiplyScalar(2 / c.dot(q));
-    m[2] = c.x; m[6] = c.y; m[10] = c.z + 1; m[14] = c.w;
+    // At the opposite corner the far clip plane is z=0 for reverse depth, z=w otherwise.
+    const reverse = camera.reversedDepth;
+    const q = new Vector4(Math.sign(c.x), Math.sign(c.y), reverse ? 0 : 1, 1).applyMatrix4(camera.projectionMatrixInverse);
+    c.multiplyScalar((reverse ? -1 : 2) / c.dot(q));
+    m[2] = c.x; m[6] = c.y; m[10] = c.z + (reverse ? -1 : 1); m[14] = c.w;
     const shown = hide.filter((x) => x.visible), auto = gl.shadowMap.autoUpdate;
     shown.forEach((x) => { x.visible = false; });
     gl.shadowMap.autoUpdate = false;
@@ -97,14 +106,21 @@ export class Water {
   readonly unmirrored: Object3D[] = [];
   private readonly mirror: boolean;
 
-  constructor(o: WaterOptions) {
-    this.glass = new Mirror(o.level);
-    this.mirror = (o.mirror ?? true) && quality.mirror;
+  /** How the water runs, looked up across the whole land. Slow enough to be worth doing in steps. */
+  static *currents(o: Pick<WaterOptions, 'half' | 'flow'>): Generator<void, Uint8Array<ArrayBuffer>> {
     const n = 192, flow = new Uint8Array(n * n * 4);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      if (!i && j % 6 === 5) yield;
       const [vx, vz, churn] = o.flow(-o.half + ((i + 0.5) / n) * 2 * o.half, -o.half + ((j + 0.5) / n) * 2 * o.half);
       flow.set([127.5 + Math.max(-1, Math.min(1, vx / 4)) * 127, 127.5 + Math.max(-1, Math.min(1, vz / 4)) * 127, Math.min(1, churn) * 255, 255], (j * n + i) * 4);
     }
+    return flow;
+  }
+
+  constructor(o: WaterOptions, flow = finish(Water.currents(o))) {
+    this.glass = new Mirror(o.level);
+    this.mirror = (o.mirror ?? true) && quality.mirror;
+    const n = 192;
     const flowTex = new DataTexture(flow, n, n, RGBAFormat);
     flowTex.magFilter = flowTex.minFilter = LinearFilter; flowTex.needsUpdate = true;
     this.mat = new ShaderMaterial({
@@ -143,7 +159,7 @@ export class Water {
           vec3 R = reflect(-toCam, n); R.y = abs(R.y);
           #ifdef MIRROR
             vec2 muv = vM.xy / vM.w + slope * vec2(0.16, 0.22);
-            vec3 refl = texture2D(uMirror, clamp(muv, 0.002, 0.998)).rgb;
+            vec3 refl = mix(texture2D(uMirror, clamp(muv, 0.002, 0.998)).rgb, skyColor(R), smoothstep(65.0, 95.0, length(vW-cameraPosition)));
           #else
             vec3 refl = skyColor(R);
             float wood = smoothstep(0.34, 0.10, R.y + (texture2D(uDetail, R.xz * 0.9).r - 0.5) * 0.22);
@@ -522,8 +538,8 @@ export class PondWater {
   }
 
   drawMirror(gl: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, hide: Object3D[]): void {
-    if (!quality.mirror) return;
-    this.seen.setFromProjectionMatrix(this.view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    if (!quality.mirror || camera.position.lengthSq() > 85 * 85) return;
+    this.seen.setFromProjectionMatrix(this.view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
     if (this.seen.intersectsSphere(this.reach)) this.glass.draw(gl, scene, camera, hide);
   }
 }

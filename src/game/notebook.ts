@@ -1,6 +1,6 @@
 import { checkNotebook, editNotebook, emptyNotebook } from '../../shared/notes.ts';
 import type { Notebook, NoteEdit } from '../../shared/notes.ts';
-import { newId, sha256 } from '../../shared/room.ts';
+import { newId, sha256 } from '../../shared/small.ts';
 import { currentTown, saveKey } from '../net/town.ts';
 export const privateKey = (): string => { try { return JSON.parse(localStorage.getItem(saveKey()) ?? (currentTown()===location.origin?localStorage.getItem('beaver.save'):null) ?? '{}').key ?? ''; } catch { return ''; } };
 export async function privateCall(path: string, body?: unknown): Promise<Response> {

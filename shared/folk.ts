@@ -39,6 +39,8 @@ export class FolkSim {
       this.folk.push({ id, at, yaw: 0, job: id === 5 ? 'travel' : 'wait', doing: false, held: false, lit: false, wet: false, look: 0, line: '', planner: null, path: [], goal: at, next: 0, tired: 0, afraid: 0, stuck: 0, attempts: 0, work: 0, target: null, done: 0 });
     });
   }
+  /** Stand still for somebody who has come to sit beside you. */
+  pause(id: number, seconds: number): void { const f = this.folk[id]; if (!f || (f.id === 2 && this.game)) return; f.path = []; f.planner = null; f.afraid = 0; f.next = Math.max(f.next, this.time + seconds); }
   private random(): number { this.seed = (Math.imul(1664525, this.seed) + 1013904223) >>> 0; return this.seed / 4294967296; }
   views(): FolkView[] { return this.folk.map(f => ({ id: f.id, at: f.at.map(n => Math.round(n * 100) / 100) as P3, yaw: Math.round(f.yaw * 100) / 100, job: f.job, doing: f.doing, held: f.held, lit: f.lit, wet: f.wet, look: f.look, line: f.line })); }
   leave(owner: string): void { if (this.game?.owner === owner) this.game = null; for (const f of this.folk) if (f.target === owner) { f.target = null; f.next = 0; } }

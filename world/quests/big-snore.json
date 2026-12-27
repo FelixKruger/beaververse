@@ -1,0 +1,25 @@
+{
+  "v": 1,
+  "kind": "quest",
+  "id": "big-snore",
+  "zone": "whitetooth",
+  "name": "Big Snore",
+  "who": "snore-vole",
+  "at": ["snore-cave", 7.5, 1.5],
+  "ask": ["Hhhhhh—WOOOSH! Wind blasts out of the cave every few seconds."],
+  "do": "Step in on the inhale and roll Midge onto her side.",
+  "steps": [
+    { "do": "reach", "at": "snore-vole", "r": 2.4, "say": "Walk in on the breath in. Hold on tight on the breath out.", "touch": "Walk in on the breath in. Hold the tail button on the breath out." },
+    { "do": "hush", "at": "snore-vole", "r": 3.4, "beats": 6, "say": "Stay beside her while she rolls over. Hold on each time she breathes out.", "touch": "Stay beside her while she rolls over. Hold the tail button each time she breathes out." }
+  ],
+  "missed": ["She turned back. Keep still a moment longer."],
+  "almost": "No bigger than a plum! Give her a gentle nudge.",
+  "done": "She rolls onto her side and tugs a leaf over her nose. Quiet at last.",
+  "gives": {
+    "souvenir": {
+      "name": "Plum-Sized Birch Leaf",
+      "line": "Stops drafts for even the loudest sleeper."
+    },
+    "saying": "tucked in the cave snorer"
+  }
+}

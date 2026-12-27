@@ -12,7 +12,7 @@ function pickTier(): Tier {
 }
 
 const TIERS = {
-  low: { land: 112, pixelRatio: 1.15, shadow: 1024, lamps: 5, samples: 0, ao: false, rays: false, mirror: false, grass: 14000, leaves: 0.45 },
+  low: { land: 112, pixelRatio: 1.15, shadow: 1024, lamps: 5, samples: 2, ao: false, rays: false, mirror: false, grass: 14000, leaves: 0.45 },
   mid: { land: 160, pixelRatio: 1.5, shadow: 1536, lamps: 8, samples: 2, ao: false, rays: true, mirror: false, grass: 32000, leaves: 0.7 },
   high: { land: 288, pixelRatio: 2, shadow: 3072, lamps: 14, samples: 4, ao: true, rays: true, mirror: true, grass: 130000, leaves: 1 },
 } as const;

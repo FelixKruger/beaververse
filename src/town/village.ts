@@ -568,20 +568,25 @@ function boards(k: Kit, a: V3, b: V3, face: V3, top: (x: number, z: number) => n
   }
 }
 
-function raiseWorkshop(yard: Yard): void {
+function* raiseWorkshop(yard: Yard): Generator<void> {
   const { solid: k, soft: s } = yard, W = PLACES.workshop, gy = groundHeight(W.x, W.z), out = from(W.x, gy, W.z, W.yaw), HX = HALL.x;
   const lamp = (p: V3, radius: number, phase: number, power = 1) => yard.lamps.push(lampAt(out(p), radius, phase, power));
   const block = (x: number, z: number, hw: number, hd: number, y0: number, y1: number) => { const p = out([x, 0, z]); yard.solids.push({ x: p[0], z: p[2], y0: gy + y0, y1: gy + y1, r: Math.hypot(hw, hd), hw, hd, yaw: W.yaw }); };
   const ribbon = (width: number, ...pts: V3[]) => yard.decks.push({ kind: 'ribbon', points: pts.map(out), width });
   const leaf = (p: V3, r: number, squash = 0.7) => yard.ivy.push({ c: out(p), r, squash });
 
+  const under = (x: number, z: number) => hallRoof(x, z) - 0.12, doorX = 0.62, doorW = 1.12;
+
+  // One piece at a time, so that nobody at the gate notices.
   frame(k, s, W.x, gy, W.z, W.yaw, () => {
     // Footings: river stones a beaver could roll.
     const footing = (a: V3, b: V3, h: number) => { const long = size(sub(b, a)), n = Math.round(long / some(0.62, 0.95)), yaw = Math.atan2(-(b[2] - a[2]), b[0] - a[0]); for (let row = low ? 1 : 0; row < 2; row++) for (let i = 0; i < n; i++) { const p = mix3(a, b, (i + (row ? 0.5 : 0.15)) / n); stone(k, [p[0], -0.12 + (row + 0.5) * h * 0.5, p[2]], [(long / n) * k.r(0.5, 0.62), h * k.r(0.27, 0.34), k.r(0.2, 0.28)], { yaw, moss: row ? 0.5 : 0.85 }); } };
     footing([5.05, 0, 1.9], [5.05, 0, -4], 0.95); footing([5, 0, -4.05], [-1, 0, -4.05], 0.95); footing([-1, 0, -3.65], [-5.6, 0, -3.65], 0.75); footing([-5.65, 0, -3.6], [-5.65, 0, 0.7], 0.75); footing([-1, 0, 4.02], [-0.55, 0, 4.02], 0.4); footing([1.9, 0, 4.02], [5, 0, 4.02], 0.4);
 
+  });
+  yield;
+  frame(k, s, W.x, gy, W.z, W.yaw, () => {
     // The hall.
-    const under = (x: number, z: number) => hallRoof(x, z) - 0.12, doorX = 0.62, doorW = 1.12;
     boards(k, [-1, 0.3, 1.9], [5, 0.3, 1.9], [0, 0, 1], under, { gap: (x) => { const d = Math.abs(x - doorX); return d < doorW / 2 ? [0.3, 1.8 + Math.sqrt(Math.max(0, 0.56 ** 2 - d * d))] : null; } });
     boards(k, [5, 0.3, 1.9], [5, 0.3, -4], [1, 0, 0], under); boards(k, [5, 0.3, -4], [-1, 0.3, -4], [0, 0, -1], under); boards(k, [-1, 0.1, -4], [-1, 0.1, 1.9], [-1, 0, 0], under);
     for (const [x, z] of [[-1, 1.95], [5, 1.95], [5.02, -4], [-1, -4]] as const) timber(k, [x, 0.1, z], [x, under(x, z) + 0.05, z], { r: 0.17, bow: 0.008 });
@@ -591,6 +596,9 @@ function raiseWorkshop(yard: Yard): void {
 
     timber(k, [-1.1, 3.0, -4.1], [5.1, 3.04, -4.1], { r: 0.12, h: 0.14 }); for (const q of [-1, 1]) { timber(k, [HX + q * 2.7, 1.0, -4.1], [HX + q * 1.5, 2.95, -4.1], { r: 0.09 }); timber(k, [HX + q * 2.0, 3.1, -4.1], [HX + q * 0.3, 6.0, -4.1], { r: 0.09 }); }
 
+  });
+  yield;
+  frame(k, s, W.x, gy, W.z, W.yaw, () => {
     // The front truss: two great posts, a tie beam that outruns them, and rafters that cross at the peak.
     for (const [x, lean] of [[-1, 0.05], [5, -0.04]] as const) {
       masonry(k, x, 3.72, -0.3, 0.98, () => [0.36, 0.36], 0.42);
@@ -615,16 +623,25 @@ function raiseWorkshop(yard: Yard): void {
     const ridge = Array.from({ length: 8 }, (_, i) => { const u = i / 7, p = hallSlope(1)(u, 1); return [HX, p[1] + 0.05, p[2] + (u - 0.5) * 0.7] as V3; });
     sweep(k, ridge, { r: 0.17, bark: true, moss: 0.95, a: 0.2, b: 0.38, color: '#6a5446' });
 
+  });
+  yield;
+  frame(k, s, W.x, gy, W.z, W.yaw, () => {
     const patchWork = (u: number, v: number) => Math.hypot((u - 0.74) * 9, (v - 0.4) * 7) < 0.8;
     roof(k, { at: hallSlope(1), across: 9, up: 7, moss: 0.62 });
     roof(k, { at: hallSlope(-1), across: 9, up: 7, moss: 0.62, mended: patchWork, keep: (p) => p[0] > -1.5 || p[1] > wingRoof(p[0], p[2]) - 0.3, hide: (p) => p[1] < wingRoof(p[0], p[2]) - 0.02 });
 
+  });
+  yield;
+  frame(k, s, W.x, gy, W.z, W.yaw, () => {
     // The porch.
     for (let i = 0; i < 21; i++) { const x = lerp(-0.9, 4.95, (i + 0.5) / 21); slat(k, [x, 0.33 + k.r(-0.008, 0.008), 1.85], [x + k.r(-0.02, 0.02), 0.33, 4.12 + k.r(-0.05, 0.09)], [0, 1, 0], 0.275, 0.07, tone(patch(k, [...TIMBER, '#b58e60'], [x * 2, 0, 0], 3), 1.05), { nib: 0.09, moss: 0.12 }); }
     timber(k, [-0.7, 0.2, 3.98], [4.7, 0.2, 3.98], { r: 0.1, h: 0.09, bow: 0.003 });
     for (const [y, z, w] of [[0.18, 4.32, 1.35], [0.04, 4.72, 1.6]] as const) timber(k, [doorX + 0.25 - w, y - 0.08, z], [doorX + 0.25 + w, y - 0.08, z], { r: 0.13, h: 0.24, bow: 0, a: 0.14, b: 0.14, moss: 0.4, tip: 0.6 });
     ribbon(1.2, [-0.6, 0.37, 2.45], [4.6, 0.37, 2.45]); ribbon(1.1, [-0.35, 0.37, 3.55], [4.4, 0.37, 3.55]); ribbon(0.6, [-0.7, 0.2, 4.35], [2.2, 0.2, 4.35]);
 
+  });
+  yield;
+  frame(k, s, W.x, gy, W.z, W.yaw, () => {
     // Behind the door: a room with a fire already lit.
     boards(k, [2.6, 0.3, -1.5], [-0.9, 0.3, -1.5], [0, 0, 1], () => 3.1, { chips: ['#a07a52', '#8d6a4a'] });
     boards(k, [-0.9, 0.3, 1.85], [-0.9, 0.3, -1.5], [1, 0, 0], () => 3.1, { chips: ['#a07a52', '#8d6a4a'] }); boards(k, [2.55, 0.3, -1.5], [2.55, 0.3, 1.85], [-1, 0, 0], () => 3.1);
@@ -638,6 +655,9 @@ function raiseWorkshop(yard: Yard): void {
     hung(k, [0.2, 2.9, -0.2], 0.2, 0.7, 0.5);
     // Shelves by the fire: jars, a teapot nobody remembers buying, a scarf drying.
     for (const [y, n] of [[1.22, 4], [1.72, 5], [2.2, 3]] as const) { slat(k, [-0.84, y, -1.25], [0.32, y + 0.01, -1.25], [0, 1, 0], 0.26, 0.05, hex('#785a3f'), { nib: 0.04 }); for (let i = 0; i < n; i += low ? 2 : 1) { const q = k.r(0.055, 0.1), x = lerp(-0.7, 0.2, (i + 0.5) / n) + k.r(-0.03, 0.03); stone(k, [x, y + 0.025 + q * 1.1, -1.24], [q * 0.85, q * 1.1, q * 0.85], { color: patch(k, [INDIGO, CREAM, '#b5652f', '#6b8a30', '#8d6a4a'], [x * 7, y * 5, 0]), moss: 0, round: 0.8 }); } }
+  });
+  yield;
+  frame(k, s, W.x, gy, W.z, W.yaw, () => {
     // A Dutch door: the lower half keeps the draught out, the upper half lets the talk in.
     for (let i = 0; i < 4; i++) { const x = doorX - 0.4 + i * 0.27; slat(k, [x, 0.37, 1.96], [x, 1.16 + k.r(0, 0.05), 1.96], [0, 0, 1], 0.262, 0.07, tone(hex('#9c7046'), k.r(0.85, 1.12)), { nib: 0.05 }); }
     slat(k, [doorX - 0.5, 0.56, 2.02], [doorX + 0.5, 1.02, 2.02], [0, 0, 1], 0.12, 0.05, hex('#785a3f')); slat(k, [doorX - 0.56, 1.2, 1.98], [doorX + 0.56, 1.2, 1.98], [0, 1, 0], 0.24, 0.06, tone(FRESH, 0.8), { nib: 0.05 });
@@ -646,6 +666,9 @@ function raiseWorkshop(yard: Yard): void {
     sweep(k, arch, { r: 0.11, h: 0.11, color: '#a07a52' });
     block(HX, 1.95, 3.1, 0.2, -0.5, 3.2); block(HX, -1.1, 3.1, 3, -0.5, 6); block(6.1, -1.4, 0.95, 0.85, -0.5, 9);
 
+  });
+  yield;
+  frame(k, s, W.x, gy, W.z, W.yaw, () => {
     // Windows, and the balcony above the door.
     k.at(3.45, 0.98, 1.98, 0, () => glass(k, 2.0, 1.75, 'arch', 0.52, { bars: [5, 4], frame: 0.1, things: true }));
     k.at(HX, 3.62, 1.98, 0, () => glass(k, 1.55, 1.95, 'arch', 0.55, { bars: [3, 4], frame: 0.1, sill: false }));
@@ -672,6 +695,9 @@ function raiseWorkshop(yard: Yard): void {
     slat(k, [2.55, 0.74, 2.38], [4.55, 0.72, 2.42], [0, 1, 0], 0.42, 0.08, patch(k, TIMBER, [3, 0, 3]), { nib: 0.12 }); for (const x of [2.8, 4.3]) timber(k, [x, 0.36, 2.4], [x + 0.04, 0.72, 2.4], { r: 0.09, h: 0.13 });
     stone(k, [3.0, 0.83, 2.4], [0.2, 0.08, 0.17], { color: hex(INDIGO), moss: 0, round: 0.7 }); stone(k, [3.45, 0.83, 2.38], [0.19, 0.07, 0.17], { color: hex(CREAM), moss: 0, round: 0.7 });
 
+  });
+  yield;
+  frame(k, s, W.x, gy, W.z, W.yaw, () => {
     // The wing: open on two sides, so you can see what people are up to.
     for (let i = 0; i < 17; i++) { const x = lerp(-5.75, -1.05, (i + 0.5) / 17); slat(k, [x, 0.08 + k.r(-0.01, 0.01), -3.6], [x + k.r(-0.03, 0.03), 0.08, 3.98 + k.r(-0.12, 0.08)], [0, 1, 0], 0.27, 0.08, tone(patch(k, [...TIMBER, '#b58e60'], [x * 2, 0, 5], 3), 0.95), { nib: 0.1, moss: 0.12 }); }
     ribbon(2.4, [-4.45, 0.13, -2.6], [-4.45, 0.13, 2.9]); ribbon(2.4, [-2.25, 0.13, -2.6], [-2.25, 0.13, 2.9]);
@@ -686,6 +712,9 @@ function raiseWorkshop(yard: Yard): void {
     timber(k, [-5.62, 3.0, 4.1], [-5.62, 3.02, -4.2], { r: 0.13, h: 0.16, bow: 0.006, a: 0.2, b: 0.2, steps: 5 });
     sweep(k, curve([[-5.5, 1.75, 3.62], [-5.2, 2.4, 3.62], [-4.5, 2.84, 3.62]], 3), { r: 0.09, h: 0.11 }); sweep(k, curve([[-1.1, 1.85, 3.62], [-1.4, 2.45, 3.62], [-2.1, 2.86, 3.62]], 3), { r: 0.09, h: 0.11 });
     sweep(k, curve([[-5.62, 1.75, 3.5], [-5.62, 2.45, 3.2], [-5.62, 2.9, 2.5]], 3), { r: 0.09, h: 0.1 });
+  });
+  yield;
+  frame(k, s, W.x, gy, W.z, W.yaw, () => {
     // Somebody's repair: the beam sagged, so a prop and a wedge went in, and stayed.
     timber(k, [-1.92, 0.1, 3.6], [-1.86, 2.68, 3.6], { r: 0.085, bark: true, color: '#8a7360', b: 0.12, a: 0.05, tip: 0.6 }); slat(k, [-2.1, 2.76, 3.6], [-1.64, 2.73, 3.6], [0, 1, 0], 0.26, 0.07, tone(FRESH, 0.9), { nib: 0.04 }); block(-1.9, 3.6, 0.1, 0.1, 0, 2.6);
     for (const front of [true, false]) {
@@ -695,6 +724,9 @@ function raiseWorkshop(yard: Yard): void {
     sweep(k, Array.from({ length: 6 }, (_, i) => { const p = wingSlope(true)(i / 7, 1); return [p[0] - (i ? 0 : 0.35), p[1] + 0.03, WING.spine] as V3; }), { r: 0.15, bark: true, moss: 0.95, a: 0.3, color: '#6a5446' });
     k.at(-5.76, 3.55, 0.2 + WING.spine, -Math.PI / 2, () => glass(k, 0.8, 0.8, 'round', 0.55, { bars: [1, 1] }));
     sweep(k, Array.from({ length: 6 }, (_, i) => add(wingSlope(true)(i / 5, 0.03), [0, -0.17, 0])), { r: 0.06, h: 0.085, a: 0.12 });
+  });
+  yield;
+  frame(k, s, W.x, gy, W.z, W.yaw, () => {
     const intoHall = (p: V3) => p[1] < hallRoof(p[0], p[2]) - 0.02;
     roof(k, { at: wingSlope(true), across: 8, up: 6, moss: 0.7 }); roof(k, { at: wingSlope(false), across: 8, up: 4.6, moss: 0.8 });
 
@@ -791,12 +823,14 @@ function grindstone(k: Kit, s: Soft, x: number, y: number, z: number, yaw: numbe
 // ---------------------------------------------------------------- shade
 
 /** Soft shade baked into the colours: tucked under, behind or close to the ground goes darker and cooler. */
-function settle(geo: BufferGeometry, cell: number, floor: (x: number, z: number) => number): BufferGeometry {
+function* settle(geo: BufferGeometry, cell: number, floor: (x: number, z: number) => number): Generator<void, BufferGeometry> {
   geo.computeBoundingBox();
   const { min, max } = geo.boundingBox!, P = geo.getAttribute('position').array, N = geo.getAttribute('normal').array, C = geo.getAttribute('color').array as Float32Array, S = geo.getAttribute('aSurf').array, I = geo.index!.array;
   const nx = Math.ceil((max.x - min.x) / cell) + 1, ny = Math.ceil((max.y - min.y) / cell) + 1, nz = Math.ceil((max.z - min.z) / cell) + 1, grid = new Uint8Array(nx * ny * nz), ground = new Float32Array(nx * nz);
-  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) ground[j * nx + i] = floor(min.x + i * cell, min.z + j * cell);
+  for (let j = 0; j < nz; j++) { if (j % 8 === 7) yield; for (let i = 0; i < nx; i++) ground[j * nx + i] = floor(min.x + i * cell, min.z + j * cell); }
+  yield;
   for (let t = 0; t < I.length; t += 3) {
+    if (t % 6000 === 5997) yield;
     const [a, b, c] = [I[t]! * 3, I[t + 1]! * 3, I[t + 2]! * 3];
     if (S[(a / 3) * 4] === Kind.glow) continue;
     const long = Math.max(Math.hypot(P[a]! - P[b]!, P[a + 1]! - P[b + 1]!, P[a + 2]! - P[b + 2]!), Math.hypot(P[a]! - P[c]!, P[a + 1]! - P[c + 1]!, P[a + 2]! - P[c + 2]!)), n = Math.max(1, Math.ceil(long / (cell * 0.8)));
@@ -808,6 +842,7 @@ function settle(geo: BufferGeometry, cell: number, floor: (x: number, z: number)
   }
   const dirs: V3[] = Array.from({ length: 16 }, (_, i) => { const y = 1 - (2 * (i + 0.5)) / 16, a = i * 2.39996, r = Math.sqrt(1 - y * y); return [Math.cos(a) * r, y, Math.sin(a) * r]; }), steps = [1.1, 2.1, 3.3, 4.8, 6.8];
   for (let v = 0; v < P.length / 3; v++) {
+    if (v % 1000 === 999) yield;
     if (S[v * 4] === Kind.glow) continue;
     const px = P[v * 3]! + N[v * 3]! * cell * 1.15 - min.x, py = P[v * 3 + 1]! + N[v * 3 + 1]! * cell * 1.15 - min.y, pz = P[v * 3 + 2]! + N[v * 3 + 2]! * cell * 1.15 - min.z;
     let open = 0, total = 0;
@@ -1504,30 +1539,37 @@ export function* buildVillageSteps(): Generator<void, Part & { wishTags(count: n
   group.name = 'village';
   const show = (name: string, mesh: Mesh) => { mesh.name = name; group.add(mesh); return mesh; };
   const yard = (seed: number): Yard => ({ solid: new LeanKit(seed), soft: new Soft(seed + 1), ivy, lamps, solids, decks });
-  const plant = (name: string, y: Yard, cell: number) => {
-    const firm = show(name, new Mesh(settle(y.solid.build(), cell, groundHeight), paint())), pliant = show(`${name} leaves`, new Mesh(y.soft.build(), softPaint()));
+  const plant = function* (name: string, y: Yard, cell: number): Generator<void, Mesh> {
+    const built = y.solid.build();
+    yield;
+    const firm = show(name, new Mesh(yield* settle(built, cell, groundHeight), paint()));
+    yield;
+    const pliant = show(`${name} leaves`, new Mesh(y.soft.build(), softPaint()));
     for (const m of [firm, pliant]) m.castShadow = m.receiveShadow = true;
     return pliant;
   };
 
   const shop = yard(11), square = yard(21), trees = yard(31);
-  raiseWorkshop(shop);
+  yield* raiseWorkshop(shop);
   yield;
   setSquare(square);
   yield;
-  const { at: fireAt, seats } = layFire(square), signAt = raiseSign(square), hooks = growWishTree(square, blossom);
+  const { at: fireAt, seats } = layFire(square), signAt = raiseSign(square);
   yield;
-  raisePerch(square); raiseBridge(square);
+  const hooks = growWishTree(square, blossom);
+  yield;
+  raisePerch(square); yield; raiseBridge(square);
   yield;
   const bramble = hatchSteward(square);
+  yield;
   settleElder(trees, 'west', crown); yield; settleElder(trees, 'east', crown); yield;
   const W = PLACES.workshop, eaves = from(W.x, groundHeight(W.x, W.z), W.z, W.yaw), west = ELDERS.west, east = ELDERS.east, atWest = from(west.x, 0, west.z, west.yaw), atEast = from(east.x, 0, east.z, east.yaw);
   lampLine(trees.solid, atWest([-1.6, 7.75, 3.3]), eaves([-6.7, 5.9, -1]), 1.5, 0.82, 0.62); lampLine(trees.solid, atWest([1.2, 7.7, 3.4]), [-9.95, 2.65 + groundHeight(-9.4, 11.8), 11.95], 1.3, 0.83, 0.64); lampLine(trees.solid, atEast([0.4, 6.15, 3.1]), [14.55, 3.0, 14.35], 1.4, 0.88, 0.75);
 
-  plant('workshop', shop, 0.2);
+  yield* plant('workshop', shop, 0.2);
   yield;
-  const softSquare = plant('square', square, 0.24); yield;
-  const softTrees = plant('elders', trees, 0.34); yield;
+  const softSquare = yield* plant('square', square, 0.24); yield;
+  const softTrees = yield* plant('elders', trees, 0.34); yield;
   show('ivy', canopy(canopyGeometry(ivy, { leaf: 'ivy', dark: '#2f5526', mid: '#6c9632', light: '#c2cc52', size: some(0.34, 0.5), density: 1.5, seed: 4 }), 'ivy', undefined, 0.05));
   yield;
   show('blossom', canopy(canopyGeometry(blossom, { leaf: 'blossom', dark: '#b06a7e', mid: '#ecb0a8', light: '#fff0df', size: some(0.6, 0.85), density: 1.9, seed: 6 }), 'blossom', undefined, 0.1));

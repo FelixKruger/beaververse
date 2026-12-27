@@ -11,6 +11,9 @@
 
   <p>
     <a href="#your-first-five-minutes">First five minutes</a> &middot;
+    <a href="#see-what-others-made">What others made</a> &middot;
+    <a href="#go-up">The nest</a> &middot;
+    <a href="#walk-out">The valley</a> &middot;
     <a href="#your-own-island-on-your-own-github">Your own island</a> &middot;
     <a href="#bring-your-ai">Bring your AI</a> &middot;
     <a href="#add-something">Add something</a> &middot;
@@ -42,6 +45,34 @@ Chew a log and its shape becomes a note. Put it in the rim and every ring that p
 
 If somebody's around, wave, or say hello in the town chat (press Enter). If nobody is, try the Dusk Bell, every day at 08:00 and 20:00 UTC. It's there so people who want to meet can pick the same moment.
 
+## See what others made
+
+<img src="docs/made.jpg" width="100%" alt="On a tree stump by the road a teapot with a door and a round window builds itself up from a chalk outline, while a glowing moth watches">
+
+Behind the south gate starts the Makers' Road. Whatever somebody makes gets a stump there with their name on it, and it stays when they leave. Walk up to one, or tap **What others made** and jump there. Then tap **See how it was made**. It falls apart and builds itself again while you watch, and most of it turns out to be pretty simple.
+
+The next stump is free. Say what you want in your own words, change it by hand until it's right, or let your own AI build it with you. No account needed.
+
+## Go up
+
+<img src="docs/nest.jpg" width="100%" alt="The whole valley lies in a nest at the top of the tree, with a mountain, a river and red woods, and a big paw reaches into it">
+
+There's a biscuit on a thread hanging over the pond. Bite it. Up you go, all the way to the top of the big tree, and in the nest up there lies the whole valley, small enough to put your paw in.
+
+It's the real one, not a model. What you do up there happens down there. Blow, and there's a storm in it. Somebody walking around in the valley sees a paw the size of a hill come out of the sky.
+
+Then jump in. A giant beaver catches you, and it's you.
+
+<img src="docs/catch.jpg" width="100%" alt="A small beaver stands in the open paw of an enormous beaver with the same scarf, who waves at it">
+
+If a friend stays up in the nest, they can hold out their paw instead, carry you around and throw you.
+
+## Walk out
+
+Past the Makers' Road the valley is full size: a marsh, a red forest, a frozen pond, a mountain, and an old dam with a hole in it that takes 52 logs to close. There are 24 small quests out there. You walk a swarm of bees to their new home, slowly, because when you run they think it's a race. You get a sofa up a mountain, because it has been facing a wall for forty years and wants to see the view. You judge the last metre of a snail race that started in spring.
+
+Some of it stays for whoever comes next. Every log somebody rides down to the dam is still in the dam tomorrow, with their name on it.
+
 ## Your own island, on your own GitHub
 
 You can have a place of your own out on the lake, with rain that falls up if you want. The whole island is one text file, and that file can live in your own repository.
@@ -70,7 +101,11 @@ And here's a badge for your own README:
 
 ## Bring your AI
 
-Claude Code, Codex and other agents can come in as a small light at your shoulder. Open **Pockets**, then **My light and AI agent**. It can look around, talk to you, try stuff out and suggest things. Nothing it makes exists until you say yes. It runs on your own plan. [How that works](docs/THE-TOWN.md#bring-your-own-agent).
+Claude, ChatGPT, Gemini, Grok, Claude Code, Codex and others can come in as a small light at your shoulder. Tap **Bring your AI** in the corner of the town, say which one you talk to, and follow two or three steps. It can look around, talk to you, try stuff out and suggest things. Nothing is built without your yes. On your own plot, one yes lets it build one job while you watch. You can stop it or take it back. It runs on your own plan.
+
+You play on your phone and your AI is on a computer? The town shows you six letters, and they find each other. You don't have an AI? You don't need one. You can also copy a request into any chat AI and paste the answer back.
+
+The steps for each one are also at [nearly.palm-oxygen.workers.dev/bring](https://nearly.palm-oxygen.workers.dev/bring). [How it works inside](docs/THE-TOWN.md#bring-your-own-ai).
 
 ## Add something
 
@@ -79,7 +114,7 @@ Claude Code, Codex and other agents can come in as a small light at your shoulde
 **Here on GitHub**, depending on how much time you've got:
 
 - A minute: [leave a wish](https://github.com/FelixKruger/beaververse/issues/new?template=wish.yml). Somebody might build it.
-- An hour: make a thing as one small JSON file in [`world/things/`](world/things/). [AGENTS.md](AGENTS.md) explains it to your agent, and to you. Once it's merged it's part of the game's files, and somebody still has to carry it into town.
+- An hour: make a thing, or a small quest for the valley, as one small JSON file in [`world/things/`](world/things/). [AGENTS.md](AGENTS.md) explains it to your agent, and to you. Once it's merged it's part of the game's files, and somebody still has to carry it into town.
 - A weekend: change the game itself. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 A person looks at every pull request, and a person merges it.

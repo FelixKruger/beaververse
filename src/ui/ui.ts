@@ -13,11 +13,12 @@ import { Tags } from './tags.ts';
 import type { Bounds } from './tags.ts';
 import { elsewhere } from '../net/town.ts';
 import { CONTROLS, ELSEWHERE, HUD, PANEL, PEOPLE } from './words.ts';
+import { BRING } from './agent-words.ts';
 
 export const createUi: CreateUi = (root, on) => {
   const glass = new Glass(), tags = new Tags(), stick = new Stick(), notes = new Notes(on), composer = new Composer(on), panels = new Panels(on);
   const dot = h('i', { class: 'dot', hidden: true });
-  const peg = (name: 'pack' | 'speech', label: string, kind: PanelKind) => cut(h('button', { type: 'button', class: `peg round-peg ${kind}`, 'aria-label': label, title: label, onclick: (e: MouseEvent) => { panels.ask(kind); if (e.detail) (e.currentTarget as HTMLElement).blur(); } }, icon(name, 24)), 'board', { bite: 9, seed: kind.length });
+  const peg = (name: 'pack' | 'speech' | 'isle', label: string, kind: PanelKind) => cut(h('button', { type: 'button', class: `peg round-peg ${kind}`, 'aria-label': label, title: label, onclick: (e: MouseEvent) => { panels.ask(kind); if (e.detail) (e.currentTarget as HTMLElement).blur(); } }, icon(name, 24)), 'board', { bite: 9, seed: kind.length });
   const menu = peg('pack', HUD.menu, 'menu'), say = peg('speech', HUD.say, 'say');
   menu.append(dot);
   const count = h('span', {}, PEOPLE.peg(null));
@@ -25,14 +26,20 @@ export const createUi: CreateUi = (root, on) => {
   const wave = cut(h('button', { type: 'button', class: 'peg round-peg wave-peg', 'aria-label': PEOPLE.wave, title: PEOPLE.waveKey, onclick: () => on.meet('wave') }, icon('paw', 22)), 'board');
   const cards = h('div', { class: 'meet-cards', hidden: true, 'aria-label': PEOPLE.card },
     ...Array.from({ length: 10 }, (_, i) => h('button', { type: 'button', class: 'slip', onclick: () => on.meet('card', String(i + 1)) }, String(i + 1))));
-  const pegs = h('nav', { class: 'pegs late', hidden: true }, people, wave, say, menu);
+  const map = peg('isle', PANEL.map, 'map'); map.hidden = true;
+  const snap = cut(h('button', { type: 'button', class: 'peg round-peg snap-peg', 'aria-label': HUD.picture, title: HUD.pictureKey, onclick: (e: MouseEvent) => { on.photo(); if (e.detail) (e.currentTarget as HTMLElement).blur(); } }, icon('camera', 22)), 'board');
+  const pegs = h('nav', { class: 'pegs late', hidden: true }, map, people, wave, say, snap, menu);
+  // A lantern in the other corner. It says that an AI can come along, and later how things stand with it.
+  const told = h('span'), lamp = cut(h('button', { type: 'button', class: 'lamp-peg late', hidden: true, onclick: (e: MouseEvent) => { if (asks && seen) on.agent('see'); else panels.ask('agent'); if (e.detail) (e.currentTarget as HTMLElement).blur(); } }, h('i', { class: 'lantern' }), told), 'cloth', { bite: 9, seed: 5 });
+  let asks = false, seen = false;
   const shade = h('div', { class: 'shade late', hidden: true, onpointerdown: () => panels.close() });
   const markers = Array.from({ length: 3 }, () => h('span', { class: 'meet-marker', hidden: true }));
   const inset = h('i', { class: 'inset' });
 
   root.prepend(stockroom(), glass.el, tags.el, stick.el);
   const grip = new Grip(root, on);
-  const jump = h('button', { type: 'button', class: 'jump late', 'aria-label': CONTROLS.jump }, icon('hop', 30), h('kbd', { class: 'keys' }, 'Space'));
+  const jump = h('button', { type: 'button', class: 'jump late', 'aria-label': CONTROLS.jump }, icon('hop', 30), h('span', { class: 'now' }), h('kbd', { class: 'keys' }, 'Space'));
+  let jumpNow: string | null = null;
   jump.addEventListener('pointerdown', e => { jump.setPointerCapture(e.pointerId); on.jump(); });
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) jump.addEventListener(type, () => on.jumpRelease());
   jump.addEventListener('click', e => { if (!e.detail) { on.jump(); on.jumpRelease(); } });
@@ -46,7 +53,7 @@ export const createUi: CreateUi = (root, on) => {
   light.addEventListener('pointercancel', () => { lightDown=null; });
   light.addEventListener('click', e => { if(!e.detail) on.light(); });
   root.append(jump, light, cards, ...markers);
-  root.append(panels.chat.latest, panels.chat.heard, tags.heard, notes.pinned, notes.low, pegs, shade, composer.el, panels.el, inset);
+  root.append(panels.chat.latest, panels.chat.heard, tags.heard, notes.pinned, notes.low, pegs, lamp, shade, composer.el, panels.el, inset);
   const host = elsewhere();
   if (host) root.append(h('p', { class: 'elsewhere', role: 'status' }, ELSEWHERE(host)));
   followKeyboard(root);
@@ -56,10 +63,10 @@ export const createUi: CreateUi = (root, on) => {
   const measure = () => {
     const s = getComputedStyle(inset), px = (v: string) => parseFloat(v) || 0;
     area = { l: 10 + px(s.paddingLeft), t: 10 + px(s.paddingTop), r: innerWidth - 10 - px(s.paddingRight), b: innerHeight - 10 - px(s.paddingBottom) };
-    keep = [pegs, grip.el, jump].filter((e) => !e.hidden && e.offsetParent !== null).map((e) => { const b = e.getBoundingClientRect(); return { l: b.left - 8, t: b.top - 8, r: b.right + 8, b: b.bottom + 8 }; });
+    keep = [pegs, lamp, grip.el, jump, panels.chat.latest, root.querySelector<HTMLElement>('.home-row')].filter((e) => e !== null).filter((e) => !e.hidden && e.offsetParent !== null).map((e) => { const b = e.getBoundingClientRect(); return { l: b.left - 8, t: b.top - 8, r: b.right + 8, b: b.bottom + 8 }; });
   };
-  const seen = new ResizeObserver(measure);
-  seen.observe(root); seen.observe(pegs); seen.observe(grip.el);
+  const resized = new ResizeObserver(measure);
+  resized.observe(root); resized.observe(pegs); resized.observe(lamp); resized.observe(grip.el); resized.observe(panels.chat.latest);
   // Lines still have to be readable while you type, so they stand on top of the composer.
   new ResizeObserver(() => root.style.setProperty('--over', composer.el.offsetHeight ? `${composer.el.offsetHeight + 34}px` : '0px')).observe(composer.el);
 
@@ -96,6 +103,8 @@ export const createUi: CreateUi = (root, on) => {
     if (busy()) return;
     if (e.key === 'Enter' && playing && panels.chat.live && !e.repeat && (at === document.body || at === null || at instanceof HTMLCanvasElement)) { used(e); panels.ask('say'); return; }
     if (e.key === 'Tab' && !e.shiftKey && notes.ghostText && (at === document.body || at === null || at instanceof HTMLCanvasElement)) { used(e); notes.take(true); return; }
+    if ((e.code === 'KeyM' || e.code === 'KeyJ') && playing && !e.repeat) { used(e); panels.ask(e.code === 'KeyM' ? 'map' : 'journal'); return; }
+    if (e.code === 'KeyP' && playing && !e.repeat) { used(e); on.photo(); return; }
     if (e.code === 'KeyV' && playing && !e.repeat) { used(e); on.meet('wave'); return; }
     if (!cards.hidden && /^Digit[0-9]$/.test(e.code) && !e.repeat) { used(e); on.meet('card', String(Number(e.code[5]) || 10)); return; }
     if (e.code === 'KeyE' && !e.repeat) { used(e); on.use(); return; }
@@ -113,7 +122,7 @@ export const createUi: CreateUi = (root, on) => {
 
   panels.changed = (kind) => {
     shade.hidden = !kind;
-    pegs.inert = !!kind;
+    pegs.inert = lamp.inert = !!kind;
     root.classList.toggle('reading', !!kind);
     if (kind) stick.drop();
     if (kind === 'news' && panels.data) { news = panels.data.news.length; dot.hidden = true; }
@@ -123,13 +132,25 @@ export const createUi: CreateUi = (root, on) => {
     panels.data = data;
     count.textContent = PEOPLE.peg(data.people.count); people.setAttribute('aria-label', PEOPLE.count(data.people.count)); people.title = PANEL.people;
     document.documentElement.classList.toggle('big-text', data.settings.bigText);
-    const waiting = data.news.length > news || data.agent.state === 'knocking';
+    const { agent } = data, here = agent.state === 'here' || agent.state === 'quiet', name = agent.name ?? '';
+    asks = !!agent.waiting && !agent.door; seen = here;
+    const mood = agent.door ? (agent.door.match ? 'door' : 'coming') : asks ? 'ideas' : here ? agent.state : agent.code ? 'waiting' : 'none';
+    lamp.dataset.mood = mood;
+    lamp.style.setProperty('--hue', String(agent.hue ?? 40));
+    told.textContent = agent.door ? (agent.door.match ? BRING.peg.door : BRING.peg.coming)(agent.door.name) : asks ? BRING.peg.ideas(agent.waiting!) : here ? name : BRING.peg.none;
+    lamp.setAttribute('aria-label', here && !asks && !agent.door ? BRING.peg.here(name) : told.textContent);
+    const waiting = data.news.length > news;
     dot.hidden = !waiting;
     menu.setAttribute('aria-label', waiting ? `${HUD.menu}. ${HUD.news}` : HUD.menu);
   };
 
   const ui: Ui = {
     chat: panels.chat,
+    sheet(kind, draw) { panels.later[kind] = draw; panels.redraw(); },
+    redraw() { panels.redraw(); },
+    outside(yes) { if (map.hidden === !yes) return; map.hidden = !yes; root.classList.toggle('outside', yes); measure(); },
+    bring: panels.bring,
+    jump(label) { if (label === jumpNow) return; jumpNow = label; jump.classList.toggle('says', !!label); jump.setAttribute('aria-label', label ?? CONTROLS.jump); jump.querySelector('.now')!.textContent = label ?? ''; },
     cards(show) { cards.hidden = !show; },
     markers(list) { markers.forEach((tag, i) => { const m = list[i]; tag.hidden = !m || !playing || busy(); if (m) { tag.textContent = m.label; tag.style.left = `${m.x}px`; tag.style.top = `${m.y}px`; } }); },
     lightTarget(at, name) { light.hidden = !at || !playing || busy(); if(at) { light.style.transform = `translate(${at.x}px,${at.y}px) translate(-50%,-50%)`; light.setAttribute('aria-label', name); light.querySelector('span')!.textContent = name; } },
@@ -140,7 +161,8 @@ export const createUi: CreateUi = (root, on) => {
       if (look?.icon === 'bite') stick.drop();
       root.classList.toggle('chewing', look?.icon === 'bite');
       root.classList.toggle('carrying', look?.icon === 'drop');
-      if (was !== grip.el.hidden) measure();
+      if (was !== grip.el.hidden) requestAnimationFrame(measure);
+
     },
     prompt: (p) => notes.prompt(p, area, keep),
     ghost: (text) => notes.ghost(text),
@@ -153,15 +175,18 @@ export const createUi: CreateUi = (root, on) => {
     veil: (amount, tone) => glass.veil(amount, tone),
     stick,
     get busy() { return busy(); },
+    still(on) { root.classList.toggle('still', on); if (on) stick.drop(); },
     hud(show) {
       playing = show;
       jump.hidden = !show;
       if (!show) light.hidden = true;
       if (show) grip.leaveDoor();
-      pegs.hidden = !show;
+      pegs.hidden = lamp.hidden = !show;
       root.classList.toggle('hud', show);
       if (!show) { tags.show([], area, keep); stick.drop(); }
-      measure();
+      // Everything has just moved. Ask where to once the page has laid it out by itself.
+      requestAnimationFrame(measure);
+
     },
   };
   measure();

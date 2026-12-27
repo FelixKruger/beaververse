@@ -171,6 +171,14 @@ test('an offer is only an outline until its person says yes, and every rule of t
   ben.say({ t: 'offer-answer', id: offer.id, yes: true });
   assert.match((await ben.hear('no')).why, /gone/);
 });
+test('what an AI built says so, by name, and belongs to whoever said yes', async () => {
+  const url = await town(), ana = await Person.come(url), agent = await pair(url, ana);
+  await agent.ask('POST', '/a/offer', { what: 'thing', spot: 'road-1', thing: stool('A lamp'), why: 'So that people find the road.' });
+  const lamp = (await ana.hear('offer', (m) => m.offer.spot === 'road-1')).offer;
+  ana.say({ t: 'offer-answer', id: lamp.id, yes: true });
+  const stands = (await ana.hear('thing', (m) => m.thing.spot === 'road-1')).thing;
+  assert.equal(stands.how, 'ai'); assert.ok(stands.ai, 'the AI is thanked by name'); assert.equal(stands.by, ana.welcome.you.id, 'and it belongs to whoever said yes');
+});
 test('things, hats and islands: reasons for the agent, choice for the person', async () => {
   const url = await town(), ana = await Person.come(url), agent = await pair(url, ana);
   assert.match((await agent.ask('POST', '/a/offer', { what: 'thing', spot: 'meadow', thing: { ...stool('A'), parts: [] }, why: 'x' })).body.why as string, /1 to 40 parts/);
@@ -272,7 +280,7 @@ test('codes last ten minutes, keys two hours, and two minutes after their person
   r.join('b', { ...HELLO, key: mine });
   assert.equal(p.last('b', 'agent').state, 'here');
   r.leave('b');
-  p.pass(AGENT.awayMs + 1000);
+  p.pass(AGENT.napMs + 1000);
   assert.equal((await p.call('GET', '/a/look', undefined, key)).status, 401);
   r.join('c', { ...HELLO, key: mine });
   r.handle('c', { t: 'agent-invite' });
@@ -320,6 +328,63 @@ test('nothing a stranger can write ever reaches a look', async () => {
   assert.ok(JSON.stringify(look).length < 6000, `${JSON.stringify(look).length} letters`);
 });
 
+test('an MCP lodge plan asks once, stops halfway and can be taken back by its owner', async () => {
+  const url = await town(), person = await Person.come(url), stranger = await Person.come(url);
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' };
+  let number = 0;
+  const rpc = async (method: string, params: unknown) => {
+    const response = await fetch(url + '/mcp/invite', { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', id: ++number, method, params }) });
+    return { session: response.headers.get('mcp-session-id'), json: await response.json() as Json };
+  };
+  const tool = async (name: string, args: object = {}) => {
+    const r = await rpc('tools/call', { name, arguments: args });
+    assert.equal(r.json.result.isError, undefined, r.json.result.content[0].text);
+    return JSON.parse(r.json.result.content[0].text) as Json;
+  };
+  const owner = person.welcome.you.id;
+  const started = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'home test', version: '1' } });
+  headers['Mcp-Session-Id'] = started.session!;
+  person.say({ t: 'home', action: 'open' });
+  await person.hear('home-row');
+  person.say({ t: 'home', action: 'starter', style: 0 });
+  await person.hear('home-plot', m => !!m.plot?.work);
+  const ready = await person.hear('home-plot', m => !!m.plot && !m.plot.work, 8500);
+  const before = ready.plot!.parts.length;
+  person.say({ t: 'agent-invite' });
+  await tool('join', { code: (await person.hear('agent', m => m.state === 'invited')).code, name: 'Moth' });
+  await person.hear('agent', m => m.state === 'knocking');
+  person.say({ t: 'agent-mine', yes: true });
+  await person.hear('agent', m => m.state === 'here');
+  const steps = [
+    { do: 'place', piece: 'round-door', at: [0, 0, 10], id: 'annex-door' },
+    { do: 'place', piece: 'log-wall', at: [-4, 0, 10], id: 'annex-wall' },
+    { do: 'place', piece: 'stump', beside: 'annex-door', id: 'annex-seat' },
+    { do: 'place', piece: 'amber-window', at: [4, 0, 10], id: 'annex-window' },
+    { do: 'place', piece: 'log-wall', at: [-6, 0, 8], turn: 6, id: 'annex-west' },
+    { do: 'place', piece: 'log-wall', at: [6, 0, 8], turn: 6, id: 'annex-east' },
+    { do: 'place', piece: 'stick-dome', at: [0, 4, 8], id: 'annex-roof' },
+    { do: 'place', piece: 'lantern', on: 'annex-seat', id: 'annex-light' },
+  ];
+  const plan = await tool('plan', { steps });
+  assert.equal(plan.fit, steps.length, JSON.stringify(plan));
+  const offer = await tool('build', { name: 'A lodge wing', steps: plan.steps });
+  assert.ok(offer.waiting);
+  assert.equal((await tool('plot')).parts.length, before);
+  await person.hear('home-offer', m => m.offer?.id === offer.id);
+  stranger.say({ t: 'home', action: 'answer', id: offer.id, yes: true });
+  assert.match((await stranger.hear('no', m => m.what === 'home')).why, /gone/);
+  person.say({ t: 'home', action: 'answer', id: offer.id, yes: true });
+  await person.hear('home-plot', m => m.plot?.work?.id === offer.id);
+  await new Promise(resolve => setTimeout(resolve, 2150));
+  person.say({ t: 'home', action: 'stop', plot: owner });
+  const stopped = await person.hear('home-plot', m => !!m.plot && !m.plot.work);
+  assert.equal(stopped.plot!.parts.length, before + 4);
+  assert.equal((await tool('plot')).job, null);
+  person.say({ t: 'home', action: 'take-back', plot: owner });
+  const undone = await person.hear('home-plot', m => m.plot?.parts.length === before);
+  assert.ok(undone.plot?.parts.every(p => !p.id.startsWith('annex-')));
+});
+
 test('the same door as tools, over MCP', async () => {
   const url = await town(), ana = await Person.come(url), headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' };
   let n = 0;
@@ -332,7 +397,7 @@ test('the same door as tools, over MCP', async () => {
   assert.equal((await fetch(`${url}/mcp/invite`, { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) })).status, 202);
   assert.deepEqual((await rpc('ping')).body.result, {});
   const { tools } = (await rpc('tools/list')).body.result;
-  assert.deepEqual((tools as Json[]).map((t) => t.name), ['appear', 'remember', 'note_search', 'note_read', 'note_write', 'join', 'guide', 'look', 'say', 'try', 'offer', 'play', 'wishes', 'take_wish', 'meet']);
+  assert.deepEqual((tools as Json[]).map((t) => t.name), ['look', 'read', 'check', 'offer', 'plot', 'pieces', 'plan', 'build', 'place', 'move', 'paint', 'remove', 'undo', 'point', 'carve', 'say', 'appear', 'wishes', 'take_wish', 'try', 'play', 'meet', 'note_search', 'note_read', 'note_write', 'remember', 'guide', 'join']);
   assert.ok((tools as Json[]).every((t) => t.inputSchema.type === 'object' && !('what' in t)));
   assert.match((await tool('look')).text, /Join first/);
   ana.say({ t: 'agent-invite' });

@@ -2,6 +2,8 @@
 //   node tools/play.ts first        the opening, desktop, with pictures at every beat
 //   node tools/play.ts first --phone
 //   node tools/play.ts two          two people, one pond
+//   node tools/play.ts leak         the dam leaks. Add alone, two, many or flood
+//   node tools/play.ts door         bringing an AI, five ways. Add claude, chatgpt, code, borrow or nap for only one of them
 import { giftScene } from './gift-scene.ts';
 import { folkScene } from './folk-scene.ts';
 import { flopScene } from './flop-scene.ts';
@@ -19,13 +21,18 @@ import { hiveScene } from './hive-scene.ts';
 import { busyScene } from './busy-scene.ts';
 import { damScene } from './dam.ts';
 import { privateScene } from './private-scene.ts';
+import { FEET, feetScene } from './feet-scene.ts';
 import { deskScene, DESK_FIXTURE_KEY } from './desk-scene.ts';
+import { doorScene } from './door-scene.ts';
+import { homeScene } from './home-scene.ts';
+import { questScene } from './quest-scene.ts';
+import { leakScene } from './leak-scene.ts';
 
 const root = resolve(import.meta.dirname, '..'), [scene = 'first', ...flags] = process.argv.slice(2), phone = flags.includes('--phone');
-const out = join(root, 'artifacts/play', `${scene}${phone ? '-phone' : ''}${flags.includes('--low') ? '-low' : flags.includes('--high') ? '-high' : ''}`), data = mkdtempSync(join(tmpdir(), 'beaver-play-'));
+const out = join(root, 'artifacts/play', `${scene}${scene === 'leak' ? `-${flags.find((f) => !f.startsWith('--')) ?? 'alone'}` : ''}${phone ? '-phone' : ''}${flags.includes('--low') ? '-low' : flags.includes('--high') ? '-high' : ''}`), data = mkdtempSync(join(tmpdir(), 'beaver-play-'));
 mkdirSync(out, { recursive: true });
 await bundle();
-const server = spawn(process.execPath, [scene === 'folk' ? 'tools/folk-server.ts' : 'server/main.ts'], { cwd: root, env: { ...process.env, ...(scene === 'desk' || scene === 'chat' ? { FOLK_BRAIN: 'none', OWNER_KEY: DESK_FIXTURE_KEY, ARCHITECT_BRAIN: 'none' } : {}), HOST: '127.0.0.1', PORT: '0', DATA_DIR: data }, stdio: ['ignore', 'pipe', 'pipe'] });
+const server = spawn(process.execPath, [scene === 'folk' ? 'tools/folk-server.ts' : 'server/main.ts'], { cwd: root, env: { ...process.env, ...(scene === 'desk' || scene === 'chat' || scene === 'homes' ? { FOLK_BRAIN: 'none', OWNER_KEY: DESK_FIXTURE_KEY, ARCHITECT_BRAIN: 'none' } : {}), HOST: '127.0.0.1', PORT: '0', DATA_DIR: data }, stdio: ['ignore', 'pipe', 'pipe'] });
 server.stderr.on('data', (d) => process.stdout.write(`[server] ${d}`));
 // Wait for this child to bind its own port. Another checkout may be running the same scene.
 const port = await new Promise<number>((ok, fail) => {
@@ -36,18 +43,27 @@ const port = await new Promise<number>((ok, fail) => {
     if (match) ok(Number(match[1]));
   });
 });
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=user-gesture-required'] });
+const launch = () => chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', ...(scene === 'quests' ? ['--disable-audio-output'] : []), '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=user-gesture-required'] });
+const browser = await launch();
 let twoWave = false, twoArrival = false;
 const problems: string[] = [], later: (() => void)[] = [];
-async function join_(name: string, query = ''): Promise<Page> {
-  const ctx = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true } : { viewport: { width: 1280, height: 720 } });
+async function join_(name: string, query = '', host = browser): Promise<Page> {
+  const ctx = await host.newContext(phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true } : { viewport: { width: 1280, height: 720 } });
   const p = await ctx.newPage();
+  if (scene === 'valley' && !phone) await p.setViewportSize({ width: 1920, height: 1080 });
+  if (scene === 'valley' && flags.includes('--forward')) await p.addInitScript(() => {
+    const proto = WebGL2RenderingContext.prototype, get = proto.getExtension;
+    proto.getExtension = function (this: WebGL2RenderingContext, id: string) {
+      return id === 'EXT_clip_control' ? null : Reflect.apply(get, this, [id]);
+    } as typeof get;
+  });
   if (scene === 'two') p.on('websocket', ws => ws.on('framereceived', event => {
     try { const m=JSON.parse(String(event.payload)); if(m.t==='wave')twoWave=true; if(m.t==='arrive' && m.who?.length)twoArrival=true; if(m.t==='no' && m.what==='slap')problems.push(`server refused slap: ${m.why}`); } catch { /* not a JSON room frame */ }
   }));
+  if (scene === 'leak') p.on('websocket', ws => ws.on('framereceived', f => { const m = JSON.parse(String(f.payload)); if (m.t === 'no') console.log(name, 'refused', m.what, m.why); }));
   if (scene === 'dam') p.on('websocket', ws => { ws.on('framesent', f => { const m = JSON.parse(String(f.payload)); if (m.t === 'place') console.log(name, 'sent place', m.where); }); ws.on('framereceived', f => { const m = JSON.parse(String(f.payload)); if (m.t === 'no') console.log(name, 'refused', m.what, m.why); }); });
   p.on('pageerror', (e) => { problems.push(`${name}: ${e.message}`); console.log(`[${name} pageerror] ${(e.stack ?? e.message).slice(0, 900)}`); });
-  p.on('console', (m) => { if (m.type() === 'error' && !(scene === 'log' && /CONNECTION_REFUSED/.test(m.text()))) { problems.push(`${name}: ${m.text()}`); console.log(`[${name}] ${m.text().slice(0, 900)}`); } });
+  p.on('console', (m) => { if (m.type() === 'error' && !((scene === 'log' || scene === 'leak') && /CONNECTION_REFUSED/.test(m.text()))) { problems.push(`${name}: ${m.text()}`); console.log(`[${name}] ${m.text().slice(0, 900)}`); } });
   await p.goto(`http://127.0.0.1:${port}/?${query}`);
   return p;
 }
@@ -60,9 +76,17 @@ const built = (p: Page) => p.waitForFunction(() => (window as never as { beaver?
 try {
   if (scene === 'desk') await deskScene(browser, `http://127.0.0.1:${port}`, phone, snap);
   else if (scene === 'busy') await busyScene(browser, `http://127.0.0.1:${port}`, phone, snap);
+  else if (scene === 'door') {
+    const enter = async () => { const p = await join_('door', flags.includes('--low') ? 'q=low' : ''); await built(p); await p.waitForFunction('beaver.arrival.ready', undefined, { timeout: 60000 }); await p.evaluate('beaver.save.done.push("looks","jump-key","tail-key","light"); beaver.save.settings.sound=false; beaver.keep(); beaver.straightIn()'); await wait(700); return p; };
+    await doorScene({ browser, base: `http://127.0.0.1:${port}`, phone, snap, only: flags.find((f) => !f.startsWith('--')), enter, restart: async () => {
+      server.kill('SIGKILL'); await wait(600);
+      const again = spawn(process.execPath, ['server/main.ts'], { cwd: root, env: { ...process.env, HOST: '127.0.0.1', PORT: String(port), DATA_DIR: data }, stdio: 'ignore' }); later.push(() => again.kill());
+      for (let i = 0; i < 60 && !(await fetch(`http://127.0.0.1:${port}/health`).then((r) => r.ok, () => false)); i++) await wait(150);
+    } });
+  }
   else if (scene === 'hive') await hiveScene(browser, `http://127.0.0.1:${port}`, phone, snap);
   else {
-  const t0 = performance.now(), a = await join_('a', flags.includes('--low') ? 'q=low' : flags.includes('--high') ? 'q=high' : scene === 'dam' && phone ? 'q=low' : '');
+  const t0 = performance.now(), a = await join_('a', (scene === 'valley' || scene === 'homes') ? 'shaders&q=' + (phone ? 'low' : 'high') : flags.includes('--low') ? 'q=low' : flags.includes('--high') ? 'q=high' : (scene === 'dam' || scene === 'hill' || scene === 'hill-pair') && phone ? 'q=low' : '');
   await a.waitForFunction(() => 'beaver' in window, undefined, { timeout: 30000 });
   console.log('first script running after', Math.round(performance.now() - t0), 'ms');
   await wait(500); await snap(a, 'gate');
@@ -75,8 +99,23 @@ try {
   }
   const quiet = async (p: Page) => { await p.waitForFunction('beaver.arrival.ready', undefined, {timeout:60000}); await p.keyboard.up('Space').catch(() => undefined); await p.evaluate(() => { const g = (window as never as { beaver: { slipIn(): void; phase: string } }).beaver; (g as unknown as { save: { done: string[] } }).save.done.push('looks'); if (g.phase === 'gate') g.slipIn(); }); await wait(600); };
   const run = <T>(p: Page, js: string) => p.evaluate(js) as Promise<T>;
+  if (scene==='hill' || scene==='hill-pair') {
+    await quiet(a);
+    const second = scene === 'hill-pair' ? await launch() : null;
+    try {
+      const b = second ? await join_('b', phone ? 'q=low' : 'q=high', second) : null;
+      if (b) { await built(b); await quiet(b); }
+      await (await import('./hill-scene.ts')).hillScene(a,b,out,phone,flags);
+    } finally { await second?.close(); }
+  }
+  if (scene === 'homes') await homeScene(a, phone, snap);
+  if (scene === 'leak') await leakScene({ page: a, url: `http://127.0.0.1:${port}`, phone, only: flags.find((f) => !f.startsWith('--')), join: () => join_('b', flags.includes('--low') ? 'q=low' : ''), quiet, snap, restart: async () => {
+    server.kill('SIGKILL'); await wait(600);
+    const again = spawn(process.execPath, ['server/main.ts'], { cwd: root, env: { ...process.env, HOST: '127.0.0.1', PORT: String(port), DATA_DIR: data }, stdio: 'ignore' }); later.push(() => again.kill());
+  } });
   if (scene === 'chat') await chatScene(a, await join_('b'), 'http://127.0.0.1:' + port, phone, quiet, snap);
   if (scene === 'meet') await meetScene(a, `http://127.0.0.1:${port}`, phone, () => quiet(a), snap);
+  if (scene === 'valley') await (await import('./valley.ts')).valley(a, out, phone, flags, () => quiet(a));
   if (scene === 'gift') await giftScene(a,phone,snap);
   if (scene === 'flop') await flopScene(a, out, snap, () => join_('bank', phone ? 'q=low' : ''));
   if (scene === 'folk') await folkScene(a,`http://127.0.0.1:${port}`,out,()=>join_('b'),snap);
@@ -99,7 +138,7 @@ try {
       return new Set(sizes).size === 1;
     }), 'the note stays the same size on every side');
     await choose('Show me a place'); await wait(400); assert(await run(a,'!!beaver.lead && beaver.save.done.some(d=>d.startsWith("sight-"))'),'it leads the way'); await wait(1500); await snap(a,'light-leads');
-    await a.keyboard.press('KeyQ'); await wait(300); await choose('Invite my AI agent'); await wait(300); assert(await run(a,'beaver.panel==="agent"'),'Q, then an invitation');
+    await a.keyboard.press('KeyQ'); await wait(300); await choose('Bring my AI'); await wait(300); assert(await run(a,'beaver.panel==="agent"'),'Q, then an invitation');
     await a.keyboard.press('Escape');
     await run(a,'beaver.lead=null'); await wait(1200); await target.waitFor({state:'visible'});
     // Fractional camera translations can put a 44px box a few millionths below 44.
@@ -137,14 +176,20 @@ try {
     await a.waitForFunction('beaver.agent.state==="invited"');
     await a.keyboard.press('KeyQ');await wait(200);if(!await run(a,'beaver.panel==="agent"'))throw new Error('invited light should open panel');await a.keyboard.press('Escape');
     const code=await run<string>(a,'beaver.agent.code');
-    await fetch(`http://127.0.0.1:${port}/a/hello`, {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code,name:'Moth',form:{wings:6,hue:190,beat:5}})});
+    const moth=await fetch(`http://127.0.0.1:${port}/a/hello`, {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code,name:'Moth',form:{wings:6,hue:190,beat:5}})}).then(r=>r.json()) as {key:string};
     await a.waitForFunction('beaver.agent.state==="knocking"');await a.keyboard.press('KeyQ');await wait(200);await snap(a,'knocking');
     await run(a,'beaver.agentAsk("mine");beaver.open(null)');await a.waitForFunction('beaver.agent.state==="here"');
+    // An AI that waits on an open line is talked to right here. One that does not is written to where it lives.
+    const look=(q='')=>fetch(`http://127.0.0.1:${port}/a/look${q}`,{headers:{authorization:`Bearer ${moth.key}`}});
+    await a.waitForFunction('beaver.panel==="agent" && !beaver.bringing.arriving',undefined,{timeout:12000});await a.keyboard.press('Escape');await a.keyboard.press('KeyQ');await wait(300);if(!await run(a,'beaver.panel==="agent"'))throw new Error('an AI that does not listen here needs the paper that says where');await a.keyboard.press('Escape');
+    await look();void look('?wait=1');await a.waitForFunction('beaver.agent.listens');
     await a.keyboard.press('KeyQ');await a.locator('textarea').waitFor({state:'visible'});if(await a.locator('textarea').inputValue())throw new Error('Q must not type into its newly opened line');await snap(a,'talk-to-moth');
     await a.keyboard.press('Escape');await run(a,'beaver.agentAsk("home")');
     console.log('invited, knocking and here light routes passed');
     await privateScene(a,`http://127.0.0.1:${port}`,scene,snap);
   }
+  if (scene === 'quests') await questScene(a, out, phone, flags, () => quiet(a), join_, snap);
+  if (FEET.includes(scene)) await feetScene(scene, a, out, phone, quiet, join_, snap);
   if (scene === 'dam') await damScene(a, out, phone, query => join_('b', query), snap);
   if (scene === 'log') {
     await run(a, 'beaver.flights=3'); await quiet(a);
@@ -200,7 +245,9 @@ try {
   if (scene === 'newcomer') {
     // Nothing but the button and one key, the way a stranger would.
     await a.keyboard.down('Space'); await wait(700); await a.keyboard.up('Space'); await wait(17500);
-    await a.keyboard.down('KeyF'); await wait(900); await a.keyboard.up('KeyF'); await wait(9500); await a.keyboard.down('KeyF'); await wait(900); await a.keyboard.up('KeyF'); await wait(5500); await snap(a, 'bump');
+    await a.keyboard.down('KeyF'); await wait(900); await a.keyboard.up('KeyF'); await wait(9500); await a.keyboard.down('KeyF'); await wait(900); await a.keyboard.up('KeyF'); await wait(5500);
+    { const fine = a.getByText('Fine like this'); if (await fine.isVisible().catch(() => false)) { if (phone) await fine.tap(); else await fine.click(); await wait(2500); } }
+    await snap(a, 'bump');
     if (phone) await a.locator('.note:not(.gone) .peg').tap(); else await a.keyboard.press('KeyE');
     await wait(1300);
     if (!await run(a, 'beaver.chew && !beaver.me.inWater')) throw new Error('First chewing close-up must be above the water');

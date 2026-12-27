@@ -8,9 +8,12 @@ import type { Isle } from './isle.ts';
 import { makeShape } from './isle-land.ts';
 import { inPond } from './pond.ts';
 import type { Flop } from './flop.ts';
-import { groundHeight, inTown, SPOTS } from './plan.ts';
+import { nearestRoad } from './rescue.ts';
+import { groundHeight, inTown, inWorld, SPOTS } from './plan.ts';
 import type { P3 } from './plan.ts';
 import type { Person, ToYou } from './protocol.ts';
+import { slopeOf, wildAt } from './slope.ts';
+import { waterAt } from './valley.ts';
 import { Walk } from './walk.ts';
 
 /** Gestures are room-local and never enter the town's facts. */
@@ -62,8 +65,7 @@ export class Gestures {
   }
 }
 
-export const readHidden = (value: unknown): Set<string> => new Set(Array.isArray(value) ?
-  value.slice(0, 240).filter((id): id is string => typeof id === 'string' && /^b[a-z0-9]{10}$/.test(id)) : []);
+export { readHidden } from './small.ts';
 
 export interface BeaverReport { at: number; by: string; id: string; room: string }
 export const REPORTS_KEY = 'meet:reports';
@@ -94,10 +96,24 @@ walk.add(FOLK_DECKS, FOLK_SOLIDS);
 export const islandDoor = (door: Isle['door'], own: boolean, friends: boolean): boolean =>
   own || door === 'open' || (door === 'link' && friends);
 
+/** Out in the valley: dry, level enough to stand on, and beside them. Somebody in the air or in the river is waited for on the nearest road. */
+function landingOutside(person: Pick<Person, 'at' | 'yaw'>, clear: (x: number, y: number, z: number) => boolean): { at: P3; yaw: number } {
+  let [px, py, pz] = person.at;
+  const flatHere = (x: number, z: number) => inWorld(x, z) && waterAt(x, z) === null && slopeOf(groundHeight, x, z).s < 0.62;
+  if (py - groundHeight(px, pz) > 3 || waterAt(px, pz) !== null) [px, py, pz] = nearestRoad(px, pz).at;
+  for (const radius of [1.75, 2.6, 3.7, 5.2, 7.5]) for (let i = 0; i < 12; i++) {
+    const a = person.yaw + (Math.PI * 2 * i) / 12, x = px + Math.sin(a) * radius, z = pz + Math.cos(a) * radius, y = groundHeight(x, z);
+    if (Math.abs(y - py) < 3.5 && flatHere(x, z) && clear(x, y, z)) return { at: [x, y, z], yaw: Math.atan2(px - x, pz - z) };
+  }
+  const road = nearestRoad(px, pz);
+  return { at: road.at, yaw: Math.atan2(px - road.at[0], pz - road.at[2]) };
+}
+
 export function landingBeside(person: Pick<Person, 'at' | 'yaw'>, occupied: P3[], isle: Isle | null): { at: P3; yaw: number } | null {
   const [px, py, pz] = person.at, shape = isle ? makeShape(isle) : null;
   const clear = (x: number, y: number, z: number) => !occupied.some(([ox, oy, oz]) =>
     Math.abs(y - oy) < 1.25 && Math.hypot(x - ox, z - oz) < 1.05);
+  if (!isle && wildAt(px, pz)) return landingOutside(person, clear);
   for (const radius of [1.75, 2.6, 3.7, 5.2]) for (let i = 0; i < 12; i++) {
     const a = person.yaw + Math.PI * 2 * i / 12;
     const x = px + Math.sin(a) * radius, z = pz + Math.cos(a) * radius;
